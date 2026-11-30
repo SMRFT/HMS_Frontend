@@ -96,11 +96,11 @@ const PURCHASE_CATEGORIES = [
 ]
 
 const GRN_TYPE_FILTERS = [
-  { value: "", label: "All Types (IP / OP)" },
+  { value: "", label: "All Types" },
   { value: "IP", label: "IP Pharmacy" },
   { value: "OP", label: "OP Pharmacy" },
+  { value: "OPENING_STOCK", label: "Opening Stock" },
   { value: "DRUG PURCHASE", label: "Drug Purchase" },
-  { value: "OPENING_STOCK_DRUG", label: "Opening Stock" },
 ]
 
 const fmtDate = (d) => {
@@ -788,63 +788,25 @@ const GRNAnalysis = () => {
             totalRecords={totalCount}
             customFilters={
               <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                {/* Status Radio Buttons (All / Draft / Verified / Received) */}
-                <div style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  background: "#f8fafc",
-                  padding: "2px 8px",
-                  borderRadius: "6px",
-                  border: "1px solid #cbd5e1",
-                  height: 30,
-                  whiteSpace: "nowrap"
-                }}>
-                  <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+                {/* Status Dropdown Filter */}
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
                     Status:
                   </span>
-                  {[
-                    { value: "", label: "All" },
-                    { value: "Pending", label: "Draft / Pending" },
-                    { value: "Verified", label: "Verified" },
-                    { value: "Received", label: "Received" }
-                  ].map((opt) => {
-                    const isChecked = statusFilter === opt.value;
-                    return (
-                      <label
-                        key={opt.value}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 3,
-                          fontSize: "0.75rem",
-                          fontWeight: isChecked ? 700 : 500,
-                          color: isChecked
-                            ? (opt.value === "Received" ? "#047857" : opt.value === "Verified" ? "#166534" : opt.value === "Pending" ? "#c2410c" : "#0f766e")
-                            : "#475569",
-                          cursor: "pointer",
-                          userSelect: "none"
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name="grn_status_radio"
-                          value={opt.value}
-                          checked={isChecked}
-                          onChange={() => {
-                            setStatusFilter(opt.value);
-                            setPage(1);
-                          }}
-                          style={{
-                            margin: 0,
-                            cursor: "pointer",
-                            accentColor: opt.value === "Received" ? "#047857" : opt.value === "Verified" ? "#166534" : opt.value === "Pending" ? "#ea580c" : "#0f766e"
-                          }}
-                        />
-                        {opt.label}
-                      </label>
-                    );
-                  })}
+                  <InvNativeSelect
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{ minWidth: 130, height: 30, fontSize: "0.78rem" }}
+                    aria-label="Filter by Status"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="Pending">Draft / Pending</option>
+                    <option value="Verified">Verified</option>
+                    <option value="Received">Received</option>
+                  </InvNativeSelect>
                 </div>
 
                 {/* Vendor Filter */}
