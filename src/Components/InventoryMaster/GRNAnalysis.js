@@ -12,7 +12,7 @@ import styled from "styled-components"
 import dayjs from "dayjs"
 import jsPDF from "jspdf"
 import html2canvas from "html2canvas"
-import { InvTopToolbar, InvPagination, getTodayDateString, useInvDropMenu, InvDropBtn, InvDropMenu, InvMenuItem, InvNativeSelect } from "./InventoryUIHelper"
+import { InvTopToolbar, InvPagination, getTodayDateString, useInvDropMenu, InvDropBtn, InvDropMenu, InvMenuItem, InvNativeSelect, InvFieldGroup, InvFieldLabel } from "./InventoryUIHelper"
 
 /* ─── Styled Components ─────────────────────────────────────────────────── */
 const PageHeader = styled.div`
@@ -97,8 +97,8 @@ const PURCHASE_CATEGORIES = [
 
 const GRN_TYPE_FILTERS = [
   { value: "", label: "All Types" },
-  { value: "IP", label: "IP Pharmacy" },
-  { value: "OP", label: "OP Pharmacy" },
+  { value: "IP", label: "IP" },
+  { value: "OP", label: "OP" },
   { value: "OPENING_STOCK", label: "Opening Stock" },
   { value: "DRUG PURCHASE", label: "Drug Purchase" },
 ]
@@ -755,6 +755,7 @@ const GRNAnalysis = () => {
         <FormContent style={{ padding: "10px 0" }}>
           <InvTopToolbar
             hideQuickDate={true}
+            searchInNextRow={true}
             pageSize={pageSize}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
@@ -787,19 +788,37 @@ const GRNAnalysis = () => {
             }}
             totalRecords={totalCount}
             customFilters={
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <>
+                {/* Type Filter (IP, OP, Opening Stock, Drug Purchase) */}
+                <InvFieldGroup>
+                  <InvFieldLabel>Type:</InvFieldLabel>
+                  <InvNativeSelect
+                    value={typeFilter}
+                    onChange={(e) => {
+                      setTypeFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{ width: 130, height: 28, fontSize: "0.78rem" }}
+                    aria-label="Filter by Type"
+                  >
+                    {GRN_TYPE_FILTERS.map((opt) => (
+                      <option key={opt.value || "all"} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </InvNativeSelect>
+                </InvFieldGroup>
+
                 {/* Status Dropdown Filter */}
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
-                    Status:
-                  </span>
+                <InvFieldGroup>
+                  <InvFieldLabel>Status:</InvFieldLabel>
                   <InvNativeSelect
                     value={statusFilter}
                     onChange={(e) => {
                       setStatusFilter(e.target.value);
                       setPage(1);
                     }}
-                    style={{ minWidth: 130, height: 30, fontSize: "0.78rem" }}
+                    style={{ width: 125, height: 28, fontSize: "0.78rem" }}
                     aria-label="Filter by Status"
                   >
                     <option value="">All Statuses</option>
@@ -807,17 +826,15 @@ const GRNAnalysis = () => {
                     <option value="Verified">Verified</option>
                     <option value="Received">Received</option>
                   </InvNativeSelect>
-                </div>
+                </InvFieldGroup>
 
                 {/* Vendor Filter */}
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
-                    Vendor:
-                  </span>
-                  <div style={{ width: 190 }}>
+                <InvFieldGroup>
+                  <InvFieldLabel>Vendor:</InvFieldLabel>
+                  <div style={{ width: 150 }}>
                     <SearchSelect
-                      height={30}
-                      style={{ height: 30, fontSize: "0.78rem" }}
+                      height={28}
+                      style={{ height: 28, fontSize: "0.76rem" }}
                       value={vendorFilter}
                       onChange={(val) => {
                         setVendorFilter(val);
@@ -833,30 +850,8 @@ const GRNAnalysis = () => {
                       placeholder="All Vendors"
                     />
                   </div>
-                </div>
-
-                {/* Type Filter */}
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
-                    Type:
-                  </span>
-                  <InvNativeSelect
-                    value={typeFilter}
-                    onChange={(e) => {
-                      setTypeFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    style={{ minWidth: 140, height: 30, fontSize: "0.78rem" }}
-                    aria-label="Filter by IP or OP Type"
-                  >
-                    {GRN_TYPE_FILTERS.map((opt) => (
-                      <option key={opt.value || "all"} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </InvNativeSelect>
-                </div>
-              </div>
+                </InvFieldGroup>
+              </>
             }
           />
 
