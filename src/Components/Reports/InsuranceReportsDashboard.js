@@ -33,6 +33,7 @@ import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { colors, PageWrapper, fadeIn } from '../GlobalStyles';
 import { printInsuranceReport } from '../Insurance_report/printInsuranceReport';
+import { compareInsuranceRows } from '../Insurance_report/sortInsuranceRows';
 import { printDischargeBillTemplate } from '../Insurance_report/InsuranceDischargeBillPrintTemplate';
 
 // Lazy-loaded specialized insurance reports
@@ -1022,6 +1023,8 @@ const InsuranceReportsDashboard = () => {
     const [modalSearchingIps, setModalSearchingIps] = useState(false);
     const [modalCompanyName, setModalCompanyName] = useState('ALL');
     const [modalOutletName, setModalOutletName] = useState('ALL');
+    const [modalSortBy, setModalSortBy] = useState('bill_no');
+    const [modalSortOrder, setModalSortOrder] = useState('asc');
 
     const fetchModalIpOptions = useCallback(async (uhidVal) => {
         if (!uhidVal || uhidVal.trim().length < 2) {
@@ -1211,8 +1214,8 @@ const InsuranceReportsDashboard = () => {
             });
         }
 
-        return rows;
-    }, [reportData.data, modalSearch]);
+        return [...rows].sort((a, b) => compareInsuranceRows(a, b, modalSortBy, modalSortOrder));
+    }, [reportData.data, modalSearch, modalSortBy, modalSortOrder]);
 
     // Match selected company to dropdown options code or name
     const selectedCompanyValue = useMemo(() => {
@@ -1673,11 +1676,37 @@ const InsuranceReportsDashboard = () => {
                                                 ))}
                                             </select>
 
+                                            <select
+                                                value={modalSortBy}
+                                                onChange={(e) => {
+                                                    setModalSortBy(e.target.value);
+                                                    setCurrentPage(1);
+                                                }}
+                                                title="Sort Field"
+                                            >
+                                                <option value="bill_no">Sort: Bill No Wise</option>
+                                                <option value="date">Sort: Date Wise</option>
+                                            </select>
+
+                                            <select
+                                                value={modalSortOrder}
+                                                onChange={(e) => {
+                                                    setModalSortOrder(e.target.value);
+                                                    setCurrentPage(1);
+                                                }}
+                                                title="Sort Order"
+                                            >
+                                                <option value="asc">Ascending</option>
+                                                <option value="desc">Descending</option>
+                                            </select>
+
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     setSelectedCompany('all');
                                                     setModalSearch('');
+                                                    setModalSortBy('bill_no');
+                                                    setModalSortOrder('asc');
                                                     setCurrentPage(1);
                                                     fetchReportData(activeReport, modalDateRange, 'all', '');
                                                 }}

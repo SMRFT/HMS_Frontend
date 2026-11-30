@@ -197,7 +197,12 @@ const InsuranceDischargeBillPrintTemplate = ({
             lLabel: "OP NUMBER",
             lVal: pickVal(patient.op_number, patient.uhid, uhid),
             rLabel: "BILL NUMBER",
-            rVal: pickVal(billMeta.bill_number, billMeta.bill_no, patient.bill_no, patient.bill_number),
+            rVal: (() => {
+                const insNo = pickVal(billMeta.insurance_bill_number, patient.insurance_bill_number);
+                const billNo = pickVal(billMeta.bill_no, billMeta.bill_number, patient.bill_no, patient.bill_number);
+                if (insNo !== "-" && billNo !== "-" && insNo !== billNo) return `${insNo} / ${billNo}`;
+                return insNo !== "-" ? insNo : billNo;
+            })(),
         },
         {
             lLabel: "NAME",
