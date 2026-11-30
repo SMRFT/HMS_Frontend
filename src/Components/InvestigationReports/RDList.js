@@ -2251,21 +2251,39 @@ const EditSectionItem = ({ section, index, onChange }) => {
   );
 };
 
-// ─── PDF Print Helper ─────────────────────────────────────────────────────────
-
 const cleanReportHtml = (html) => {
   if (!html) return "";
   return String(html)
+    .replace(/\r\n?/g, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<\/div>/gi, "\n")
+    .replace(/<\/?(div|p|li|ul|ol|h[1-6])\b[^>]*>/gi, "\n")
+    .replace(/<strong\b[^>]*>/gi, "<b>")
+    .replace(/<\/strong>/gi, "</b>")
+    .replace(/<b\s[^>]*>/gi, "<b>")
+    .replace(/<\/?(?!b\b)[a-z][^>]*>/gi, "") // drop mark/span/font/etc, keep <b>
+    .replace(/&nbsp;/gi, " ")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/<\/?(?!b\b)[a-z][^>]*>/gi, "") // drop mark/span/font/etc, keep <b>
-    .replace(/&amp;/g, "&");
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n");
+};
+
+// Soft, print-friendly palette (RGB)
+const PDF_COLORS = {
+  ink: [31, 45, 43],
+  muted: [100, 116, 139],
+  teal: [15, 118, 110],
+  tealDark: [19, 78, 74],
+  headBg: [238, 246, 244], // mild background for titles / headings
+  headBgAlt: [246, 250, 249], // lighter panel background
+  border: [215, 233, 228],
+  rowAlt: [250, 252, 251],
+  impBg: [248, 252, 251],
+  white: [255, 255, 255],
+  black: [0, 0, 0],
 };
 
 const handlePrintReport = async (row, withLetterpad = true) => {
@@ -2300,15 +2318,17 @@ const handlePrintReport = async (row, withLetterpad = true) => {
     const disclaimerList = row._desclaimer || [];
 
     const doc = new jsPDF();
+    const P = PDF_COLORS;
+    const fill = (c) => doc.setFillColor(c[0], c[1], c[2]);
+    const stroke = (c) => doc.setDrawColor(c[0], c[1], c[2]);
+    const ink = (c) => doc.setTextColor(c[0], c[1], c[2]);
+
     let pageCount = 1;
-    const pageLineYs = {}; // Y of the separator line under patient info, per page
-    const pageNoY = {}; // page number -> Y where "Page X of Y" is drawn (under patient info line)
+    const pageLineYs = {}; // bottom Y of the patient info box, per page
 
     const leftMargin = 10;
     const rightMargin = leftMargin + 190;
     const contentWidth = rightMargin - leftMargin;
-    // Header/footer heights follow the images' real aspect ratio (full page width),
-    // so neither is stretched and both match each other.
     const pageW = doc.internal.pageSize.width;
     const getScaledHeight = (img, fallback, width = pageW) => {
       try {
@@ -2320,7 +2340,6 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       return fallback;
     };
     const headerHeight = withLetterpad ? getScaledHeight(headerImage, 25) : 25;
-    // Footer is drawn inside the left/right margins, so its height scales to contentWidth
     const footerWidth = contentWidth;
     const footerX = leftMargin;
     const footerHeight = withLetterpad
@@ -2328,7 +2347,7 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       : 20;
     const contentYStart = headerHeight + 15;
 
-    // ── Font sizes (pt) — change these to resize the whole report ──────────────
+    // ── Font sizes (pt) ────────────────────────────────────────────────────────
     const FS = {
       patientInfo: 11,
       department: 13,
@@ -2350,6 +2369,8 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       disclaimerBody: 9,
       pageNo: 9,
     };
+
+    const TITLE_H = 7; // height of a section title bar (mm)
 
     const billDateFormatted = row.investBillDate
       ? format(new Date(row.investBillDate), "dd MMM yy / HH:mm")
@@ -2398,7 +2419,7 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       return doc.splitTextToSize(text, maxWidth);
     };
 
-    // Plain text (all tags removed)
+    // Plain text (all tags removed, newlines preserved)
     const htmlToPlainText = (html) =>
       cleanReportHtml(html).replace(/<\/?b>/gi, "").trim();
 
@@ -2420,14 +2441,7 @@ const handlePrintReport = async (row, withLetterpad = true) => {
 
     const addHeaderFooter = () => {
       if (withLetterpad) {
-        doc.addImage(
-          headerImage,
-          "PNG",
-          0,
-          10,
-          doc.internal.pageSize.width,
-          headerHeight,
-        );
+        doc.addImage(headerImage, "PNG", 0, 10, pageW, headerHeight);
         doc.addImage(
           FooterImage,
           "PNG",
@@ -2439,17 +2453,32 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       }
     };
 
-    const calculateMaxLabelWidth = (details) => {
-      const tempDoc = new jsPDF();
-      tempDoc.setFont("helvetica", "bold");
-      tempDoc.setFontSize(FS.patientInfo);
-      return Math.max(...details.map((d) => tempDoc.getTextWidth(d.label)));
+    // ── Section title bar: mild background + teal accent on the left ──────────
+    const drawTitleBar = (text, top, fontSize = FS.sectionTitle) => {
+      fill(P.headBg);
+      doc.roundedRect(leftMargin, top, contentWidth, TITLE_H, 1.2, 1.2, "F");
+      fill(P.teal);
+      doc.rect(leftMargin, top, 1.3, TITLE_H, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(fontSize);
+      ink(P.tealDark);
+      doc.text(String(text || "").toUpperCase(), leftMargin + 4.5, top + 4.9);
+      ink(P.black);
+      doc.setFont("helvetica", "normal");
+      return top + TITLE_H;
     };
 
-    const addPatientInfo = (yPos) => {
+    const calculateMaxLabelWidth = (details) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(FS.patientInfo);
+      return Math.max(...details.map((d) => doc.getTextWidth(d.label)));
+    };
+
+    // draw = false → only measure (used to size the background box)
+    const addPatientInfo = (yPos, draw = true) => {
       const leftMaxW = calculateMaxLabelWidth(leftDetails);
       const rightMaxW = calculateMaxLabelWidth(rightDetails);
-      const leftLabelX = leftMargin;
+      const leftLabelX = leftMargin + 4;
       const leftColonX = leftLabelX + leftMaxW + 2;
       const leftValueX = leftColonX + 3;
       const rightLabelX = 115;
@@ -2461,38 +2490,53 @@ const handlePrintReport = async (row, withLetterpad = true) => {
       doc.setFontSize(FS.patientInfo);
       let infoY = yPos;
       const maxLen = Math.max(leftDetails.length, rightDetails.length);
+
+      const drawPair = (item, labelX, colonX, valueX, maxW) => {
+        doc.setFont("helvetica", "bold");
+        if (draw) {
+          ink(P.tealDark);
+          doc.text(item.label, labelX, infoY);
+          doc.text(":", colonX, infoY);
+        }
+        doc.setFont("helvetica", "normal");
+        const lines = wrapText(String(item.value || ""), maxW);
+        if (draw) {
+          ink(P.ink);
+          lines.forEach((line, li) =>
+            doc.text(line, valueX, infoY + li * infoLineH),
+          );
+        }
+        return lines.length * infoLineH;
+      };
+
       for (let i = 0; i < maxLen; i++) {
         const left = leftDetails[i];
         const right = rightDetails[i];
-        let leftRowH = infoRowMin;
-        if (left) {
-          doc.setFont("helvetica", "bold");
-          doc.text(left.label, leftLabelX, infoY);
-          doc.text(":", leftColonX, infoY);
-          doc.setFont("helvetica", "normal");
-          const maxLeftW = rightLabelX - 4 - leftValueX;
-          const leftLines = wrapText(String(left.value || ""), maxLeftW);
-          leftLines.forEach((line, li) =>
-            doc.text(line, leftValueX, infoY + li * infoLineH),
-          );
-          leftRowH = leftLines.length * infoLineH;
-        }
-        let rightRowH = infoRowMin;
-        if (right) {
-          doc.setFont("helvetica", "bold");
-          doc.text(right.label, rightLabelX, infoY);
-          doc.text(":", rightColonX, infoY);
-          doc.setFont("helvetica", "normal");
-          const maxRightW = rightMargin - rightValueX;
-          const rightLines = wrapText(String(right.value || ""), maxRightW);
-          rightLines.forEach((line, li) =>
-            doc.text(line, rightValueX, infoY + li * infoLineH),
-          );
-          rightRowH = rightLines.length * infoLineH;
-        }
+        const leftRowH = left
+          ? drawPair(left, leftLabelX, leftColonX, leftValueX, rightLabelX - 4 - leftValueX)
+          : infoRowMin;
+        const rightRowH = right
+          ? drawPair(right, rightLabelX, rightColonX, rightValueX, rightMargin - 4 - rightValueX)
+          : infoRowMin;
         infoY += Math.max(leftRowH, rightRowH, infoRowMin);
       }
+      ink(P.black);
       return infoY;
+    };
+
+    // Patient info inside a soft rounded panel. Returns the panel's bottom Y.
+    const drawPatientBlock = (startY) => {
+      const endY = addPatientInfo(startY, false);
+      const top = startY - 5;
+      const bottom = endY - 2;
+      fill(P.headBgAlt);
+      stroke(P.border);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(leftMargin, top, contentWidth, bottom - top, 2, 2, "FD");
+      doc.setLineWidth(0.2);
+      stroke(P.black);
+      addPatientInfo(startY, true);
+      return bottom;
     };
 
     const addSignatures = (yPos) => {
@@ -2514,19 +2558,21 @@ const handlePrintReport = async (row, withLetterpad = true) => {
         }
       }
       sy += 16;
-      doc.setDrawColor(100, 100, 100);
+      stroke(P.muted);
       doc.line(sigX, sy, sigX + 52, sy);
-      doc.setDrawColor(0, 0, 0);
+      stroke(P.black);
       sy += 4;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(FS.sigName);
-      doc.text(signatureData.employeeName || "", sigX + 29, sy, {
+      ink(P.tealDark);
+      doc.text(signatureData.employeeName || "", sigX + 26, sy, {
         align: "center",
       });
       sy += 5;
       doc.setFont("helvetica", "normal");
       doc.setFontSize(FS.sigDesignation);
-      doc.text(signatureData.designation || "", sigX + 29, sy, {
+      ink(P.muted);
+      doc.text(signatureData.designation || "", sigX + 26, sy, {
         align: "center",
       });
       sy += 4.5;
@@ -2534,41 +2580,27 @@ const handlePrintReport = async (row, withLetterpad = true) => {
         doc.setFontSize(FS.sigReg);
         doc.text(
           `Reg. No: ${signatureData.registrationNumber}`,
-          sigX + 29,
+          sigX + 26,
           sy,
           { align: "center" },
         );
         sy += 4.5;
       }
+      ink(P.black);
       doc.setFont("helvetica", "normal");
       return sy;
     };
 
     const checkNewPage = (yPos, needed = 0) => {
       const pageH = doc.internal.pageSize.height;
-      const footerStart = pageH - footerHeight - 12; // extra safety margin
+      const footerStart = pageH - footerHeight - 12;
       if (yPos + needed > footerStart) {
-        if (withLetterpad) {
-          doc.addImage(
-            FooterImage,
-            "PNG",
-            footerX,
-            pageH - footerHeight,
-            footerWidth,
-            footerHeight,
-          );
-        }
         doc.addPage();
         pageCount++;
         addHeaderFooter();
-        let ny = contentYStart;
-        ny = addPatientInfo(ny);
-        ny += 13;
-        pageLineYs[pageCount] = ny - 7;
-        doc.setDrawColor(200, 200, 200);
-        doc.line(leftMargin, ny - 7, rightMargin, ny - 7);
-        doc.setDrawColor(0, 0, 0);
-        return ny;
+        const bottom = drawPatientBlock(contentYStart);
+        pageLineYs[pageCount] = bottom;
+        return bottom + 12;
       }
       return yPos;
     };
@@ -2576,78 +2608,86 @@ const handlePrintReport = async (row, withLetterpad = true) => {
     // ── BUILD PDF ──────────────────────────────────────────────────────────────
 
     addHeaderFooter();
-    let yPos = addPatientInfo(contentYStart);
-
-    pageLineYs[1] = yPos;
-    doc.setDrawColor(180, 180, 180);
-    doc.line(leftMargin, yPos, rightMargin, yPos);
-    doc.setDrawColor(0, 0, 0);
-    yPos += 7;
+    const firstBottom = drawPatientBlock(contentYStart);
+    pageLineYs[1] = firstBottom;
+    let yPos = firstBottom + 12;
 
     const centerX = leftMargin + contentWidth / 2;
     const department = row.department ? row.department.toUpperCase() : "";
     const headingStr = row.heading ? row.heading.toUpperCase() : "";
     const subHeading = row.sub_heading || "";
 
-    // ── Department ────────────────────────────────────────────────────────────
-    if (department) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(FS.department);
-      doc.setTextColor(0, 0, 0);
-      doc.text(department, centerX, yPos, { align: "center" });
-      yPos += 8;
-    }
+    // ── Heading block: department / PNA / heading / sub-heading ───────────────
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(FS.heading);
+    const headingLines = headingStr
+      ? doc.splitTextToSize(headingStr, contentWidth - 16)
+      : [];
+    const headBlockH =
+      (department ? 6.5 : 0) +
+      pnaDetails.length * 5.5 +
+      headingLines.length * 6.5 +
+      (subHeading ? 5.5 : 0);
 
-    // ── PNA Details ───────────────────────────────────────────────────────────
-    if (pnaDetails && pnaDetails.length > 0) {
+    if (headBlockH > 0) {
+      const top = yPos - 5.5;
+      const boxH = headBlockH + 3.5;
+      fill(P.headBg);
+      stroke(P.border);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(leftMargin, top, contentWidth, boxH, 2, 2, "FD");
+      doc.setLineWidth(0.2);
+      stroke(P.black);
+
+      let ty = yPos;
+      if (department) {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(FS.department);
+        ink(P.teal);
+        doc.text(department, centerX, ty, { align: "center" });
+        ty += 6.5;
+      }
+      if (pnaDetails.length > 0) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(FS.pna);
+        ink(P.muted);
+        pnaDetails.forEach((pna) => {
+          doc.text(
+            `PNA: ${pna.pna}   Registration date: ${pna.registration_date}`,
+            centerX,
+            ty,
+            { align: "center" },
+          );
+          ty += 5.5;
+        });
+      }
+      if (headingLines.length) {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(FS.heading);
+        ink(P.tealDark);
+        headingLines.forEach((line) => {
+          doc.text(line, centerX, ty, { align: "center" });
+          ty += 6.5;
+        });
+      }
+      if (subHeading) {
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(FS.subHeading);
+        ink(P.muted);
+        doc.text(subHeading, centerX, ty, { align: "center" });
+      }
+      ink(P.black);
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(FS.pna);
-      doc.setTextColor(60, 60, 60);
-      pnaDetails.forEach((pna) => {
-        const pnaText = `PNA: ${pna.pna}   Registration date: ${pna.registration_date}`;
-        doc.text(pnaText, centerX, yPos, { align: "center" });
-        yPos += 6;
-      });
-      doc.setTextColor(0, 0, 0);
+      yPos = top + boxH + 9;
     }
-
-    // ── Heading with underline ─────────────────────────────────────────────────
-    if (headingStr) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(FS.heading);
-      doc.setTextColor(0, 0, 0);
-      const headingLines = doc.splitTextToSize(headingStr, contentWidth - 10);
-      headingLines.forEach((line, li) => {
-        doc.text(line, centerX, yPos + li * 7, { align: "center" });
-        const lineW = doc.getTextWidth(line);
-        doc.line(
-          centerX - lineW / 2,
-          yPos + li * 7 + 1.5,
-          centerX + lineW / 2,
-          yPos + li * 7 + 1.5,
-        );
-      });
-      yPos += headingLines.length * 7 + 1;
-    }
-
-    // ── Sub heading ────────────────────────────────────────────────────────────
-    if (subHeading) {
-      doc.setFont("helvetica", "italic");
-      doc.setFontSize(FS.subHeading);
-      doc.setTextColor(100, 100, 100);
-      doc.text(subHeading, centerX, yPos, { align: "center" });
-      doc.setTextColor(0, 0, 0);
-      doc.setFont("helvetica", "normal");
-      yPos += 6;
-    }
-    yPos += 2;
 
     // ── ANC Fields Row ─────────────────────────────────────────────────────────
     const ancData = row.report?.valuedetails?.anc_fields;
     if (
       ancData &&
-      (ancData.guh || ancData.lmp || ancData.ga_weeks || ancData.edd_usg)
+      (ancData.guh || ancData.lmp || ancData.ga_lmp || ancData.ga_usg || ancData.edd_usg)
     ) {
+      const ancTop = yPos - 4;
       const ancRowH = 18;
       const ancCellW = contentWidth / 5;
       const ancLabels = [
@@ -2677,439 +2717,474 @@ const handlePrintReport = async (row, withLetterpad = true) => {
         fmtAncDate(ancData.edd_usg),
       ];
 
-      doc.setFillColor(232, 245, 233);
-      doc.rect(leftMargin, yPos, contentWidth, ancRowH, "F");
-      doc.setDrawColor(178, 223, 219);
-      doc.rect(leftMargin, yPos, contentWidth, ancRowH, "S");
-      doc.setDrawColor(0, 105, 92);
-      doc.setLineWidth(1.2);
-      doc.line(leftMargin, yPos, leftMargin, yPos + ancRowH);
+      fill(P.headBgAlt);
+      stroke(P.border);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(leftMargin, ancTop, contentWidth, ancRowH, 2, 2, "FD");
+      fill(P.teal);
+      doc.rect(leftMargin, ancTop, 1.3, ancRowH, "F");
       doc.setLineWidth(0.2);
-      doc.setDrawColor(178, 223, 219);
 
       ancLabels.forEach((label, i) => {
         const cellX = leftMargin + i * ancCellW;
-        if (i > 0) doc.line(cellX, yPos, cellX, yPos + ancRowH);
+        if (i > 0) {
+          stroke(P.border);
+          doc.line(cellX, ancTop + 3, cellX, ancTop + ancRowH - 3);
+        }
         doc.setFont("helvetica", "bold");
         doc.setFontSize(FS.ancLabel);
-        doc.setTextColor(0, 105, 92);
-        doc.text(label, cellX + ancCellW / 2, yPos + 6, { align: "center" });
+        ink(P.teal);
+        doc.text(label, cellX + ancCellW / 2, ancTop + 6.5, { align: "center" });
         doc.setFont("helvetica", "normal");
         doc.setFontSize(FS.ancValue);
-        doc.setTextColor(40, 40, 40);
-        doc.text(String(ancVals[i]), cellX + ancCellW / 2, yPos + 13.5, {
+        ink(P.ink);
+        doc.text(String(ancVals[i]), cellX + ancCellW / 2, ancTop + 13.5, {
           align: "center",
         });
       });
 
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.2);
-      yPos += ancRowH + 4;
+      stroke(P.black);
+      ink(P.black);
+      yPos = ancTop + ancRowH + 9;
     }
 
     // ── Sections ───────────────────────────────────────────────────────────────
 
-    if (sections.length > 0) {
-      sections.forEach((section) => {
-        if (section.isTable) {
-          // ── TABLE SECTION ─────────────────────────────────────────────────
-          const entry = section.value;
-          const { rows: tRows, cols } = parseTableDimensions(entry.table_id);
-          const grid = extractTableCells(entry, tRows, cols);
-          if (!grid.length) return;
+    sections.forEach((section) => {
+      if (section.isTable) {
+        // ── TABLE SECTION (yPos used as TOP of the block here) ──────────────
+        const entry = section.value;
+        const { rows: tRows, cols } = parseTableDimensions(entry.table_id);
+        const grid = extractTableCells(entry, tRows, cols);
+        if (!grid.length || !cols) return;
 
-          const cellPadX = 3;
-          const cellPadY = 2.5;
-          const lineH = 5.5;
-          const minRowH = 9;
-          const fontSize = FS.table;
+        yPos -= 4;
 
-          doc.setFontSize(fontSize);
-          const colWidth = contentWidth / cols;
+        const cellPadX = 3;
+        const cellPadY = 2.5;
+        const lineH = 5.5;
+        const minRowH = 9;
+        const fontSize = FS.table;
+        const colWidth = contentWidth / cols;
+        const hasHeaderRow = grid.length > 1;
 
-          // Pre-calculate row heights
-          const rowHeights = grid.map((rowCells) => {
-            let maxLines = 1;
-            rowCells.forEach((cell) => {
-              const plain = htmlToPlainText(cell).replace(/\/\/\//g, "");
-              doc.setFont("helvetica", "normal");
-              const wrapped = doc.splitTextToSize(
-                plain,
-                colWidth - cellPadX * 2,
-              );
-              if (wrapped.length > maxLines) maxLines = wrapped.length;
-            });
-            return Math.max(minRowH, maxLines * lineH + cellPadY * 2);
-          });
-
-          // ── Table name heading ─────────────────────────────────────────────
-          const tableName = section.tableName || "";
-          const tableNameHeight = tableName ? 10 : 0;
-
-          const totalTableHeight =
-            rowHeights.reduce((a, b) => a + b, 0) + tableNameHeight + 6;
-          yPos = checkNewPage(yPos, totalTableHeight);
-
-          if (tableName) {
+        doc.setFontSize(fontSize);
+        const rowHeights = grid.map((rowCells) => {
+          let maxLines = 1;
+          rowCells.forEach((cell) => {
+            const plain = htmlToPlainText(cell).replace(/\/\/\//g, "");
             doc.setFont("helvetica", "bold");
-            doc.setFontSize(FS.sectionTitle);
-            doc.setTextColor(0, 105, 92);
-            doc.text(tableName.toUpperCase(), leftMargin, yPos);
-            doc.setTextColor(0, 0, 0);
-            doc.setFont("helvetica", "normal");
-            yPos += 7;
-          }
-
-          grid.forEach((rowCells, ri) => {
-            const rowH = rowHeights[ri];
-            yPos = checkNewPage(yPos, rowH + 2);
-
-            doc.setFillColor(
-              ri % 2 === 0 ? 240 : 248,
-              ri % 2 === 0 ? 248 : 252,
-              ri % 2 === 0 ? 245 : 250,
-            );
-            doc.rect(leftMargin, yPos, contentWidth, rowH, "F");
-
-            rowCells.forEach((cell, ci) => {
-              const x = leftMargin + ci * colWidth;
-              doc.setDrawColor(200, 225, 220);
-              doc.rect(x, yPos, colWidth, rowH, "S");
-
-              doc.setFontSize(fontSize);
-              const maxW = colWidth - cellPadX * 2;
-              const segments = parseHtmlSegments(cell);
-
-              const words = [];
-              segments.forEach(({ text, bold }) => {
-                const parts = text.split("\n");
-                parts.forEach((part, pi) => {
-                  if (pi > 0) words.push({ text: "\n", bold: false });
-                  part.split(" ").forEach((w) => {
-                    if (w) words.push({ text: w.replace(/\/\/\//g, ""), bold });
-                  });
-                });
-              });
-
-              const wrappedLines = [];
-              let curLine = [];
-              let curLineW = 0;
-              const pushLine = () => {
-                wrappedLines.push(curLine);
-                curLine = [];
-                curLineW = 0;
-              };
-
-              words.forEach((word) => {
-                if (word.text === "\n") {
-                  pushLine();
-                  return;
-                }
-                if (!word.text) return;
-                doc.setFont("helvetica", word.bold ? "bold" : "normal");
-                const spaceW = curLine.length > 0 ? doc.getTextWidth(" ") : 0;
-                const wordW = doc.getTextWidth(word.text);
-                if (curLineW + spaceW + wordW > maxW && curLine.length > 0)
-                  pushLine();
-                const spacedText =
-                  curLine.length > 0 ? " " + word.text : word.text;
-                const last = curLine[curLine.length - 1];
-                if (last && last.bold === word.bold) {
-                  last.text += " " + word.text;
-                  last.w += doc.getTextWidth(spacedText);
-                } else {
-                  curLine.push({
-                    text: spacedText,
-                    bold: word.bold,
-                    w: doc.getTextWidth(spacedText),
-                  });
-                }
-                curLineW += doc.getTextWidth(spacedText);
-              });
-              if (curLine.length > 0) pushLine();
-
-              const nonEmpty = wrappedLines.filter(
-                (l) => l.length > 0 && l.some((s) => s.text.trim()),
-              );
-              const blockH = nonEmpty.length * lineH;
-              const startY = yPos + (rowH - blockH) / 2 + lineH * 0.75;
-
-              nonEmpty.forEach((lineSegs, li) => {
-                const totalW = lineSegs.reduce((acc, s) => acc + s.w, 0);
-                let cx = x + (colWidth - totalW) / 2;
-                lineSegs.forEach(({ text, bold }) => {
-                  doc.setFont("helvetica", bold ? "bold" : "normal");
-                  doc.setTextColor(40, 40, 40);
-                  doc.text(text, cx, startY + li * lineH);
-                  cx += doc.getTextWidth(text);
-                });
-              });
-            });
-
-            doc.setTextColor(0, 0, 0);
-            doc.setFont("helvetica", "normal");
-            yPos += rowH;
+            const wrapped = doc.splitTextToSize(plain, colWidth - cellPadX * 2);
+            if (wrapped.length > maxLines) maxLines = wrapped.length;
           });
+          return Math.max(minRowH, maxLines * lineH + cellPadY * 2);
+        });
 
-          doc.setDrawColor(0, 0, 0);
-          yPos += 5;
-        } else {
-          // ── TEXT SECTION ──────────────────────────────────────────────────
-          if (!section.value) return;
+        const tableName = section.tableName || "";
+        const tableNameHeight = tableName ? TITLE_H + 2 : 0;
+        const totalTableHeight =
+          rowHeights.reduce((a, b) => a + b, 0) + tableNameHeight + 6;
+        yPos = checkNewPage(yPos, totalTableHeight);
 
-          const lineH = 5.5;
-          const segments = parseHtmlSegments(section.value);
+        if (tableName) yPos = drawTitleBar(tableName, yPos) + 2;
 
-          // Build all lines first (word-wrap)
-          const maxW = contentWidth - 6;
-          const allLines = [];
-          let currentLine = [];
-          let currentLineWidth = 0;
-          // justify = true only when the line was ended by auto-wrapping
-          const pushLine = (justify = false) => {
-            allLines.push({ segs: currentLine, justify });
-            currentLine = [];
-            currentLineWidth = 0;
-          };
-          doc.setFontSize(FS.body);
-          segments.forEach(({ text, bold }) => {
-            const parts = text.split("\n");
-            parts.forEach((part, partIdx) => {
-              if (partIdx > 0) pushLine(false); // hard line break
-              const words = part.split(" ");
-              words.forEach((word, wi) => {
-                if (word === "" && wi === 0 && currentLine.length === 0) return;
-                doc.setFont("helvetica", bold ? "bold" : "normal");
-                const spaceW =
-                  currentLine.length > 0 ? doc.getTextWidth(" ") : 0;
-                const wordW = doc.getTextWidth(word);
-                if (
-                  currentLineWidth + spaceW + wordW > maxW &&
-                  currentLine.length > 0
-                )
-                  pushLine(true); // wrapped line, so justify
-                const space = currentLine.length > 0 ? " " : "";
-                const last = currentLine[currentLine.length - 1];
-                if (last && last.bold === bold) {
-                  last.text += space + word;
-                  last.width += doc.getTextWidth(space + word);
-                } else {
-                  const segText = space + word;
-                  currentLine.push({
-                    text: segText,
-                    bold,
-                    width: doc.getTextWidth(segText),
-                  });
-                }
-                currentLineWidth += doc.getTextWidth(space + word);
-              });
-            });
-          });
-          if (currentLine.length > 0) pushLine(false); // last line, never justified
+        grid.forEach((rowCells, ri) => {
+          const rowH = rowHeights[ri];
+          yPos = checkNewPage(yPos, rowH + 2);
+          const isHead = hasHeaderRow && ri === 0;
 
-          const nonEmptyLines = allLines.filter(
-            (l) => l.segs.length > 0 && l.segs.some((s) => s.text.trim()),
-          );
+          fill(isHead ? P.headBg : ri % 2 === 0 ? P.rowAlt : P.white);
+          doc.rect(leftMargin, yPos, contentWidth, rowH, "F");
 
-          if (nonEmptyLines.length === 0) return;
+          rowCells.forEach((cell, ci) => {
+            const x = leftMargin + ci * colWidth;
+            stroke(P.border);
+            doc.rect(x, yPos, colWidth, rowH, "S");
 
-          yPos = checkNewPage(yPos, 7 + lineH);
+            doc.setFontSize(fontSize);
+            const maxW = colWidth - cellPadX * 2;
+            const segments = parseHtmlSegments(cell);
 
-          // Section title
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(FS.sectionTitle);
-          doc.setTextColor(0, 105, 92);
-          doc.text(section.title.toUpperCase(), leftMargin, yPos);
-          doc.setTextColor(0, 0, 0);
-          yPos += 7;
-
-          doc.setFontSize(FS.body);
-          nonEmptyLines.forEach(({ segs, justify }) => {
-            yPos = checkNewPage(yPos, lineH);
-            const startX = leftMargin + 3;
-
-            // Split into word tokens, keeping bold info
-            const tokens = [];
-            segs.forEach(({ text, bold }) => {
-              text
-                .split(" ")
-                .filter(Boolean)
-                .forEach((w) => tokens.push({ w, bold }));
-            });
-
-            let drawn = false;
-            if (justify && tokens.length > 1) {
-              let wordsW = 0;
-              tokens.forEach(({ w, bold }) => {
-                doc.setFont("helvetica", bold ? "bold" : "normal");
-                wordsW += doc.getTextWidth(w);
-              });
-              const gap = (maxW - wordsW) / (tokens.length - 1);
-              doc.setFont("helvetica", "normal");
-              const normalSpace = doc.getTextWidth(" ");
-              // skip justification if it would create ugly big gaps
-              if (gap <= normalSpace * 3) {
-                let x = startX;
-                tokens.forEach(({ w, bold }) => {
-                  doc.setFont("helvetica", bold ? "bold" : "normal");
-                  doc.text(w, x, yPos);
-                  x += doc.getTextWidth(w) + gap;
+            const words = [];
+            segments.forEach(({ text, bold }) => {
+              text.split("\n").forEach((part, pi) => {
+                if (pi > 0) words.push({ text: "\n", bold: false });
+                part.split(" ").forEach((w) => {
+                  if (w)
+                    words.push({
+                      text: w.replace(/\/\/\//g, ""),
+                      bold: bold || isHead,
+                    });
                 });
-                drawn = true;
+              });
+            });
+
+            const wrappedLines = [];
+            let curLine = [];
+            let curLineW = 0;
+            const pushLine = () => {
+              wrappedLines.push(curLine);
+              curLine = [];
+              curLineW = 0;
+            };
+
+            words.forEach((word) => {
+              if (word.text === "\n") {
+                pushLine();
+                return;
               }
-            }
+              if (!word.text) return;
+              doc.setFont("helvetica", word.bold ? "bold" : "normal");
+              const spaceW = curLine.length > 0 ? doc.getTextWidth(" ") : 0;
+              const wordW = doc.getTextWidth(word.text);
+              if (curLineW + spaceW + wordW > maxW && curLine.length > 0)
+                pushLine();
+              const spacedText = curLine.length > 0 ? " " + word.text : word.text;
+              const last = curLine[curLine.length - 1];
+              if (last && last.bold === word.bold) {
+                last.text += spacedText;
+                last.w += doc.getTextWidth(spacedText);
+              } else {
+                curLine.push({
+                  text: spacedText,
+                  bold: word.bold,
+                  w: doc.getTextWidth(spacedText),
+                });
+              }
+              curLineW += doc.getTextWidth(spacedText);
+            });
+            if (curLine.length > 0) pushLine();
 
-            if (!drawn) {
-              let cx = startX;
-              segs.forEach(({ text, bold }) => {
+            const nonEmpty = wrappedLines.filter(
+              (l) => l.length > 0 && l.some((s) => s.text.trim()),
+            );
+            const blockH = nonEmpty.length * lineH;
+            const startY = yPos + (rowH - blockH) / 2 + lineH * 0.75;
+
+            nonEmpty.forEach((lineSegs, li) => {
+              const totalW = lineSegs.reduce((acc, s) => acc + s.w, 0);
+              let cx = x + (colWidth - totalW) / 2;
+              lineSegs.forEach(({ text, bold }) => {
                 doc.setFont("helvetica", bold ? "bold" : "normal");
-                doc.text(text, cx, yPos);
+                ink(isHead ? P.tealDark : P.ink);
+                doc.text(text, cx, startY + li * lineH);
                 cx += doc.getTextWidth(text);
               });
-            }
-            yPos += lineH;
+            });
           });
+
+          ink(P.black);
           doc.setFont("helvetica", "normal");
-          yPos += 3;
+          yPos += rowH;
+        });
+
+        stroke(P.black);
+        yPos += 9; // back to a text baseline below the table
+      } else {
+        // ── TEXT SECTION (yPos used as text BASELINE) ────────────────────────
+        if (!section.value) return;
+
+        const lineH = 5.5;
+        // Re-flow sentences that were typed with manual line breaks:
+        // a single line break followed by a lowercase word is a soft wrap,
+        // so join it with a space. Breaks before a capital letter
+        // (new sentence / new finding) and blank lines are kept.
+        const segments = parseHtmlSegments(section.value).map((s) => ({
+          ...s,
+          text: s.text.replace(/([^\n])\n(?=[ \t]*[a-z(])/g, "$1 "),
+        }));
+        for (let i = 0; i < segments.length - 1; i++) {
+          if (
+            /[^\n]\n$/.test(segments[i].text) &&
+            /^[ \t]*[a-z(]/.test(segments[i + 1].text)
+          ) {
+            segments[i].text = segments[i].text.replace(/\n$/, " ");
+          }
         }
-      });
+        const maxW = contentWidth - 6;
+        const allLines = [];
+        let currentLine = [];
+        let currentLineWidth = 0;
+        const pushLine = (justify = false) => {
+          allLines.push({ segs: currentLine, justify });
+          currentLine = [];
+          currentLineWidth = 0;
+        };
+        doc.setFontSize(FS.body);
+        segments.forEach(({ text, bold }) => {
+          text.split("\n").forEach((part, partIdx) => {
+            if (partIdx > 0) pushLine(false); // hard line break
+            part.split(" ").forEach((word) => {
+              if (word === "") return;
+              doc.setFont("helvetica", bold ? "bold" : "normal");
+              const spaceW = currentLine.length > 0 ? doc.getTextWidth(" ") : 0;
+              const wordW = doc.getTextWidth(word);
+              if (
+                currentLineWidth + spaceW + wordW > maxW &&
+                currentLine.length > 0
+              )
+                pushLine(true); // wrapped line → justify
+              const space = currentLine.length > 0 ? " " : "";
+              const last = currentLine[currentLine.length - 1];
+              if (last && last.bold === bold) {
+                last.text += space + word;
+                last.width += doc.getTextWidth(space + word);
+              } else {
+                currentLine.push({
+                  text: space + word,
+                  bold,
+                  width: doc.getTextWidth(space + word),
+                });
+              }
+              currentLineWidth += doc.getTextWidth(space + word);
+            });
+          });
+        });
+        if (currentLine.length > 0) pushLine(false);
+
+        const nonEmptyLines = allLines.filter(
+          (l) => l.segs.length > 0 && l.segs.some((s) => s.text.trim()),
+        );
+        if (nonEmptyLines.length === 0) return;
+
+        yPos = checkNewPage(yPos, TITLE_H + lineH + 6);
+        const titleTop = yPos - 4.8;
+        drawTitleBar(section.title, titleTop);
+        yPos = titleTop + TITLE_H + 5.5;
+
+        doc.setFontSize(FS.body);
+        ink(P.ink);
+        nonEmptyLines.forEach(({ segs, justify }) => {
+          yPos = checkNewPage(yPos, lineH);
+          ink(P.ink);
+          doc.setFontSize(FS.body);
+          const startX = leftMargin + 3;
+
+          const tokens = [];
+          segs.forEach(({ text, bold }) => {
+            text
+              .split(" ")
+              .filter(Boolean)
+              .forEach((w) => tokens.push({ w, bold }));
+          });
+
+          let drawn = false;
+          // Natural width of the line
+          let lineW = 0;
+          segs.forEach(({ text, bold }) => {
+            doc.setFont("helvetica", bold ? "bold" : "normal");
+            lineW += doc.getTextWidth(text);
+          });
+          // Justify wrapped lines, and also long lines that end with a hard
+          // break (≥ 75% of the width). Short lines like "NO RWMA" and the
+          // last line of a paragraph stay left-aligned.
+          const shouldJustify =
+            tokens.length > 1 && (justify || lineW >= maxW * 0.75);
+          if (shouldJustify) {
+            let wordsW = 0;
+            tokens.forEach(({ w, bold }) => {
+              doc.setFont("helvetica", bold ? "bold" : "normal");
+              wordsW += doc.getTextWidth(w);
+            });
+            const gap = (maxW - wordsW) / (tokens.length - 1);
+            doc.setFont("helvetica", "normal");
+            const normalSpace = doc.getTextWidth(" ");
+            if (gap <= normalSpace * 4) {
+              let x = startX;
+              tokens.forEach(({ w, bold }) => {
+                doc.setFont("helvetica", bold ? "bold" : "normal");
+                doc.text(w, x, yPos);
+                x += doc.getTextWidth(w) + gap;
+              });
+              drawn = true;
+            }
+          }
+
+          if (!drawn) {
+            let cx = startX;
+            segs.forEach(({ text, bold }) => {
+              doc.setFont("helvetica", bold ? "bold" : "normal");
+              doc.text(text, cx, yPos);
+              cx += doc.getTextWidth(text);
+            });
+          }
+          yPos += lineH;
+        });
+        ink(P.black);
+        doc.setFont("helvetica", "normal");
+        yPos += 3;
+      }
+    });
+
+    // ── Impression — flows straight after the findings ────────────────────────
+    // No more "whole card must fit" check: it starts on the current page and
+    // continues on the next page only when it runs out of room.
+
+    // Strip bullets the doctor typed ("•", "-", "*", "·" …) so we never get "• •"
+    const stripBullet = (l) => l.replace(/^[\s•●▪◦·\-–*]+/, "").trim();
+    // Sub-headings inside the impression, e.g. "ADVICE", "SUGGESTION:".
+    // Only known words or short lines ending with ":" — so findings like
+    // "MILD MR/TR" or "NO RWMA" are still treated as bullets.
+    const SUB_HEADINGS =
+      /^(ADVICE|ADVISE|SUGGESTIONS?|RECOMMENDATIONS?|NOTE|CONCLUSION|DIAGNOSIS|FINAL IMPRESSION|OPINION|COMMENTS?)\s*:?$/i;
+    const isSubHeading = (l) =>
+      SUB_HEADINGS.test(l) || (l.length <= 30 && /^[^.]+:$/.test(l));
+
+    let impressionLines = htmlToPlainText(impression)
+      .split("\n")
+      .map(stripBullet)
+      .filter(Boolean);
+
+    // Don't repeat "IMPRESSION" if the text already starts with it
+    if (
+      impressionLines.length &&
+      /^IMPRESSION\s*:?$/i.test(impressionLines[0])
+    ) {
+      impressionLines = impressionLines.slice(1);
     }
 
-    // ── Impression ─────────────────────────────────────────────────────────────
+    if (impressionLines.length) {
+      const impLineH = 5.8;
+      const bulletX = leftMargin + 5;
+      const textX = leftMargin + 9;
+      const maxW = rightMargin - 4 - textX;
 
-    yPos = checkNewPage(yPos, 14);
-    if (impression) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(FS.impressionTitle);
-      doc.setTextColor(0, 105, 92);
-      doc.text("IMPRESSION:", leftMargin + 3, yPos + 3);
-      doc.setTextColor(0, 0, 0);
-      yPos += 9;
+      // Soft background strip behind each line → looks like one card,
+      // even when it is split across two pages
+      const drawStrip = (by, h) => {
+        fill(P.impBg);
+        doc.rect(leftMargin, by - 4.3, contentWidth, h, "F");
+        fill(P.teal);
+        doc.rect(leftMargin, by - 4.3, 0.8, h, "F");
+      };
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(FS.impressionBody);
-      const impressionLines = htmlToPlainText(impression)
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean);
+      const firstLines = doc.splitTextToSize(impressionLines[0], maxW);
 
-      const impLineH = 6;
-      const bulletX = leftMargin + 3;
-      const textX = leftMargin + 9;
-      const bulletMaxWidth = contentWidth - 9;
+      // Keep the title together with at least its first line
+      let top = yPos - 4.8;
+      top = checkNewPage(top, TITLE_H + impLineH * Math.min(firstLines.length, 2) + 4);
+      drawTitleBar("Impression", top, FS.impressionTitle);
+      let by = top + TITLE_H + 5.5;
 
-      impressionLines.forEach((line) => {
+      impressionLines.forEach((line, idx) => {
+        if (isSubHeading(line)) {
+          // Sub-heading (e.g. ADVICE) — teal text, no bullet
+          by = checkNewPage(by, impLineH * 2 + 1.5);
+          if (idx > 0) by += 1.5;
+          drawStrip(by, impLineH);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(FS.impressionBody);
+          ink(P.teal);
+          doc.text(line.replace(/:$/, "").toUpperCase(), leftMargin + 4, by);
+          by += impLineH;
+          return;
+        }
+
         doc.setFont("helvetica", "bold");
         doc.setFontSize(FS.impressionBody);
-        const wrapped = doc.splitTextToSize(line, bulletMaxWidth);
-        yPos = checkNewPage(yPos, impLineH);
-        doc.setTextColor(0, 105, 92);
-        doc.text("•", bulletX, yPos);
-        doc.setTextColor(0, 0, 0);
-        doc.setFont("helvetica", "bold");
-        wrapped.forEach((wline, wi) => {
-          if (wi > 0) {
-            yPos += impLineH;
-            yPos = checkNewPage(yPos, impLineH);
+        const wrapped = doc.splitTextToSize(line, maxW);
+        wrapped.forEach((w, wi) => {
+          by = checkNewPage(by, impLineH);
+          drawStrip(by, impLineH);
+          if (wi === 0) {
+            fill(P.teal);
+            doc.circle(bulletX, by - 1.4, 0.85, "F");
           }
-          doc.text(wline, textX, yPos);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(FS.impressionBody);
+          ink(P.ink);
+          doc.text(w, textX, by); // hanging indent: wrapped lines align with text
+          by += impLineH;
         });
-        yPos += impLineH + 0.5;
       });
+
+      // small padding at the bottom of the card
+      drawStrip(by, 1.5);
+      yPos = by + 8;
+
+      stroke(P.black);
+      ink(P.black);
       doc.setFont("helvetica", "normal");
-      yPos += 1;
     }
 
+    // ── End of report ──────────────────────────────────────────────────────────
+    yPos = checkNewPage(yPos, 8);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(FS.endReport);
-    doc.setTextColor(0, 0, 0);
-    doc.text("**End of the Report**", leftMargin + contentWidth / 2, yPos, {
-      align: "center",
-    });
+    ink(P.muted);
+    doc.text("** End of the Report **", centerX, yPos, { align: "center" });
+    ink(P.black);
     yPos += 7;
 
     // ── Signatures ─────────────────────────────────────────────────────────────
     yPos = checkNewPage(yPos, signatureData ? 36 : 0);
-    const afterSigY = addSignatures(yPos);
-    yPos = afterSigY + 8;
+    yPos = addSignatures(yPos) + 8;
 
-    // ── Disclaimer — after signature ──────────────────────────────────────────
-    if (disclaimerList && disclaimerList.length > 0) {
-      disclaimerList.forEach((disc) => {
-        const titleText = disc.title || "DISCLAIMER";
-        const bodyText = htmlToPlainText(disc.title_value || "")
-          .replace(/\r?\n+/g, " ")
-          .replace(/\s{2,}/g, " ")
-          .trim();
-        if (!bodyText) return;
+    // ── Disclaimer — soft panel after signature ───────────────────────────────
+    disclaimerList.forEach((disc) => {
+      const titleText = disc.title || "DISCLAIMER";
+      const bodyText = htmlToPlainText(disc.title_value || "")
+        .replace(/\r?\n+/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      if (!bodyText) return;
 
-        const discLineH = 5;
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(FS.disclaimerBody);
+      const discLineH = 5;
+      const innerX = leftMargin + 4;
+      const innerW = contentWidth - 8;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(FS.disclaimerBody);
+      const bodyLines = doc.splitTextToSize(bodyText, innerW);
+      const discH = 10 + bodyLines.length * discLineH + 3;
 
-        const bodyLines = doc.splitTextToSize(bodyText, contentWidth);
-        const discH = 6 + 6 + bodyLines.length * discLineH + 6;
-        yPos = checkNewPage(yPos, discH + 10);
+      yPos = checkNewPage(yPos, discH + 6);
+      const top = yPos;
 
-        // Separator
-        doc.setDrawColor(180, 180, 180);
-        doc.line(leftMargin, yPos, rightMargin, yPos);
-        doc.setDrawColor(0, 0, 0);
-        yPos += 5;
+      fill(P.headBgAlt);
+      stroke(P.border);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(leftMargin, top, contentWidth, discH, 2, 2, "FD");
+      doc.setLineWidth(0.2);
 
-        // Title
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(FS.disclaimerTitle);
-        doc.setTextColor(0, 0, 0);
-        doc.text(titleText, leftMargin, yPos);
-        const titleW = doc.getTextWidth(titleText);
-        doc.line(leftMargin, yPos + 1, leftMargin + titleW, yPos + 1);
-        yPos += 6;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(FS.disclaimerTitle);
+      ink(P.tealDark);
+      doc.text(titleText.toUpperCase(), innerX, top + 5.5);
 
-        // Justified body text
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(FS.disclaimerBody);
-        doc.setTextColor(50, 50, 50);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(FS.disclaimerBody);
+      ink([71, 85, 105]);
 
-        bodyLines.forEach((line, lineIdx) => {
-          yPos = checkNewPage(yPos, discLineH + 1);
-
-          const isLastLine = lineIdx === bodyLines.length - 1;
-
-          if (isLastLine || doc.getTextWidth(line) < contentWidth * 0.6) {
-            doc.text(line, leftMargin, yPos);
-          } else {
-            const words = line.split(" ").filter((w) => w.length > 0);
-            if (words.length <= 1) {
-              doc.text(line, leftMargin, yPos);
-            } else {
-              const totalWordsWidth = words.reduce(
-                (sum, w) => sum + doc.getTextWidth(w),
-                0,
-              );
-              const totalSpace = contentWidth - totalWordsWidth;
-              const spacePerGap = totalSpace / (words.length - 1);
-              let x = leftMargin;
-              words.forEach((word) => {
-                doc.text(word, x, yPos);
-                x += doc.getTextWidth(word) + spacePerGap;
-              });
-            }
-          }
-          yPos += discLineH;
-        });
-
-        doc.setTextColor(0, 0, 0);
-        yPos += 4;
+      let ly = top + 11;
+      bodyLines.forEach((line, lineIdx) => {
+        ly = checkNewPage(ly, discLineH + 1);
+        const isLastLine = lineIdx === bodyLines.length - 1;
+        const words = line.split(" ").filter(Boolean);
+        if (isLastLine || words.length <= 1 || doc.getTextWidth(line) < innerW * 0.6) {
+          doc.text(line, innerX, ly);
+        } else {
+          const wordsW = words.reduce((s, w) => s + doc.getTextWidth(w), 0);
+          const gap = (innerW - wordsW) / (words.length - 1);
+          let x = innerX;
+          words.forEach((w) => {
+            doc.text(w, x, ly);
+            x += doc.getTextWidth(w) + gap;
+          });
+        }
+        ly += discLineH;
       });
-    }
+
+      stroke(P.black);
+      ink(P.black);
+      yPos = Math.max(ly, top + discH) + 5;
+    });
 
     // ── Page numbers ───────────────────────────────────────────────────────────
-    const finalPageCount = pageCount;
-    for (let i = 1; i <= finalPageCount; i++) {
+    for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);
       const pageH = doc.internal.pageSize.height;
-
       if (withLetterpad) {
         doc.addImage(
           FooterImage,
@@ -3120,18 +3195,16 @@ const handlePrintReport = async (row, withLetterpad = true) => {
           footerHeight,
         );
       }
-
       doc.setFont("helvetica", "normal");
       doc.setFontSize(FS.pageNo);
-      doc.setTextColor(100, 100, 100);
-      // Right corner, just under the patient info separator line
+      ink(P.muted);
       doc.text(
-        `Page ${i} of ${finalPageCount}`,
+        `Page ${i} of ${pageCount}`,
         rightMargin,
-        (pageLineYs[i] ?? contentYStart) + 4,
+        (pageLineYs[i] ?? contentYStart) + 4.5,
         { align: "right" },
       );
-      doc.setTextColor(0, 0, 0);
+      ink(P.black);
     }
 
     const pdfBlob = doc.output("blob");
