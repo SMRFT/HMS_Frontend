@@ -755,6 +755,7 @@ const GRNAnalysis = () => {
         <FormContent style={{ padding: "10px 0" }}>
           <InvTopToolbar
             hideQuickDate={true}
+            searchInNextRow={true}
             pageSize={pageSize}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);

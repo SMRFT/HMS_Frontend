@@ -282,6 +282,7 @@ export const InvTopToolbar = ({
   totalCount,
   customFilters,
   customFilter,
+  searchInNextRow = false,
 }) => {
   const currentSearch = search !== undefined ? search : (searchValue !== undefined ? searchValue : "");
   const activeCustomFilters = customFilters || customFilter;
@@ -303,103 +304,167 @@ export const InvTopToolbar = ({
   };
 
   return (
-    <InvToolbarWrapper>
-      {/* Left: Show Entries, Date Filters & Custom Filters */}
-      <InvToolbarLeft>
-        {onPageSizeChange && (
-          <InvFieldGroup>
-            <InvFieldLabel>Show:</InvFieldLabel>
-            <InvNativeSelect
-              style={{ width: 54, minWidth: 54, height: 28 }}
-              value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            >
-              {pageSizeOptions.map((sz) => (
-                <option key={sz} value={sz}>{sz}</option>
-              ))}
-            </InvNativeSelect>
-          </InvFieldGroup>
-        )}
+    <InvToolbarWrapper style={searchInNextRow ? { flexDirection: "column", alignItems: "stretch", padding: "6px 10px" } : undefined}>
+      {/* Top Row: Entries, Date Filters & Custom Filters */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", flexWrap: "nowrap", gap: 8 }}>
+        <InvToolbarLeft style={{ flex: "1 1 auto" }}>
+          {onPageSizeChange && (
+            <InvFieldGroup>
+              <InvFieldLabel>Show:</InvFieldLabel>
+              <InvNativeSelect
+                style={{ width: 54, minWidth: 54, height: 28 }}
+                value={pageSize}
+                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              >
+                {pageSizeOptions.map((sz) => (
+                  <option key={sz} value={sz}>{sz}</option>
+                ))}
+              </InvNativeSelect>
+            </InvFieldGroup>
+          )}
 
-        {/* Date Filter (Single or From - To Range) */}
-        {onFromDateChange ? (
-          <InvFieldGroup>
-            <InvFieldLabel>From:</InvFieldLabel>
-            <InvInput
-              type="date"
-              style={{ width: 105, height: 28 }}
-              value={fromDate || ""}
-              onChange={(e) => onFromDateChange(e.target.value)}
-            />
-            {onToDateChange && (
-              <>
-                <InvFieldLabel style={{ marginLeft: 2 }}>To:</InvFieldLabel>
+          {/* Date Filter (Single or From - To Range) */}
+          {onFromDateChange ? (
+            <InvFieldGroup>
+              <InvFieldLabel>From:</InvFieldLabel>
+              <InvInput
+                type="date"
+                style={{ width: 105, height: 28 }}
+                value={fromDate || ""}
+                onChange={(e) => onFromDateChange(e.target.value)}
+              />
+              {onToDateChange && (
+                <>
+                  <InvFieldLabel style={{ marginLeft: 2 }}>To:</InvFieldLabel>
+                  <InvInput
+                    type="date"
+                    style={{ width: 105, height: 28 }}
+                    value={toDate || ""}
+                    onChange={(e) => onToDateChange(e.target.value)}
+                  />
+                </>
+              )}
+            </InvFieldGroup>
+          ) : onDateChange ? (
+            <InvFieldGroup>
+              <InvFieldLabel>Date:</InvFieldLabel>
+              <InvInput
+                type="date"
+                style={{ width: 105, height: 28 }}
+                value={activeDateVal}
+                onChange={(e) => onDateChange(e.target.value)}
+              />
+            </InvFieldGroup>
+          ) : null}
+
+          {/* Quick Date Pills */}
+          {!hideQuickDate && (onSetToday || (onFromDateChange && !onSetToday)) && (
+            <InvPillBtn onClick={onSetToday || handleDefaultToday} title="Set filter to today">
+              Today
+            </InvPillBtn>
+          )}
+          {!hideQuickDate && (onClearDate || (onFromDateChange && !onClearDate)) && isDateActive && (
+            <InvPillBtn onClick={onClearDate || handleDefaultClear} title="Show all dates">
+              ✕ Clear
+            </InvPillBtn>
+          )}
+
+          {/* Custom Filters (e.g. Category Filter) on the same line */}
+          {activeCustomFilters && (
+            <InvCustomFiltersWrapper>
+              {activeCustomFilters}
+            </InvCustomFiltersWrapper>
+          )}
+        </InvToolbarLeft>
+
+        {/* Right: Search & Live Count (only if NOT in next row) */}
+        {!searchInNextRow && (
+          <InvToolbarRight>
+            {onSearchChange && (
+              <InvFieldGroup>
                 <InvInput
-                  type="date"
-                  style={{ width: 105, height: 28 }}
-                  value={toDate || ""}
-                  onChange={(e) => onToDateChange(e.target.value)}
+                  style={{ width: 165, minWidth: 120, maxWidth: 200, height: 28 }}
+                  type="text"
+                  placeholder={searchPlaceholder}
+                  value={currentSearch}
+                  onChange={(e) => onSearchChange(e.target.value)}
                 />
-              </>
+                {currentSearch && (
+                  <InvPillBtn onClick={() => onSearchChange("")} title="Clear search">
+                    ✕
+                  </InvPillBtn>
+                )}
+              </InvFieldGroup>
             )}
-          </InvFieldGroup>
-        ) : onDateChange ? (
-          <InvFieldGroup>
-            <InvFieldLabel>Date:</InvFieldLabel>
-            <InvInput
-              type="date"
-              style={{ width: 105, height: 28 }}
-              value={activeDateVal}
-              onChange={(e) => onDateChange(e.target.value)}
-            />
-          </InvFieldGroup>
-        ) : null}
 
-        {/* Quick Date Pills */}
-        {!hideQuickDate && (onSetToday || (onFromDateChange && !onSetToday)) && (
-          <InvPillBtn onClick={onSetToday || handleDefaultToday} title="Set filter to today">
-            Today
-          </InvPillBtn>
-        )}
-        {!hideQuickDate && (onClearDate || (onFromDateChange && !onClearDate)) && isDateActive && (
-          <InvPillBtn onClick={onClearDate || handleDefaultClear} title="Show all dates">
-            ✕ Clear
-          </InvPillBtn>
-        )}
-
-        {/* Custom Filters (e.g. Category Filter) on the same line */}
-        {activeCustomFilters && (
-          <InvCustomFiltersWrapper>
-            {activeCustomFilters}
-          </InvCustomFiltersWrapper>
-        )}
-      </InvToolbarLeft>
-
-      {/* Right: Search & Live Count */}
-      <InvToolbarRight>
-        {onSearchChange && (
-          <InvFieldGroup>
-            <InvInput
-              style={{ width: 165, minWidth: 120, maxWidth: 200, height: 28 }}
-              type="text"
-              placeholder={searchPlaceholder}
-              value={currentSearch}
-              onChange={(e) => onSearchChange(e.target.value)}
-            />
-            {currentSearch && (
-              <InvPillBtn onClick={() => onSearchChange("")} title="Clear search">
-                ✕
-              </InvPillBtn>
+            {displayTotal !== undefined && (
+              <InvCountBadge>
+                {displayTotal} record{displayTotal === 1 ? "" : "s"}
+              </InvCountBadge>
             )}
-          </InvFieldGroup>
+          </InvToolbarRight>
         )}
+      </div>
 
-        {displayTotal !== undefined && (
-          <InvCountBadge>
-            {displayTotal} record{displayTotal === 1 ? "" : "s"}
-          </InvCountBadge>
-        )}
-      </InvToolbarRight>
+      {/* Next Row: Search & Records Count */}
+      {searchInNextRow && (
+        <div style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          width: "100%",
+          paddingTop: 6,
+          marginTop: 2,
+          borderTop: "1px dashed #e2e8f0",
+          gap: 10
+        }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "1 1 auto", maxWidth: 360 }}>
+            {onSearchChange && (
+              <div style={{ position: "relative", width: "100%" }}>
+                <InvInput
+                  style={{ width: "100%", height: 30, fontSize: "0.78rem", paddingLeft: 28 }}
+                  type="text"
+                  placeholder={searchPlaceholder}
+                  value={currentSearch}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                />
+                <span style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "#94a3b8", fontSize: "0.85rem", pointerEvents: "none" }}>
+                  🔍
+                </span>
+                {currentSearch && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchChange("")}
+                    style={{
+                      position: "absolute",
+                      right: 8,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      background: "none",
+                      border: "none",
+                      color: "#94a3b8",
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      padding: 2
+                    }}
+                    title="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            {displayTotal !== undefined && (
+              <InvCountBadge>
+                {displayTotal} record{displayTotal === 1 ? "" : "s"}
+              </InvCountBadge>
+            )}
+          </div>
+        </div>
+      )}
     </InvToolbarWrapper>
   );
 };
