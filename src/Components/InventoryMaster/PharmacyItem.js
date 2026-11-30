@@ -614,6 +614,8 @@ const PharmacyItem = () => {
       const q = historySearch.toLowerCase();
       return (
         (r.ref || "").toLowerCase().includes(q) ||
+        (r.invoice_no || "").toLowerCase().includes(q) ||
+        (r.draft_no || "").toLowerCase().includes(q) ||
         (r.batch || "").toLowerCase().includes(q) ||
         (r.supplier || "").toLowerCase().includes(q) ||
         (r.type || "").toLowerCase().includes(q) ||
@@ -627,7 +629,7 @@ const PharmacyItem = () => {
       if (historySortCol === "p_date") {
         vA = a.p_date_sort || a.p_date || "";
         vB = b.p_date_sort || b.p_date || "";
-      } else if (["p_rate", "mrp", "p_cost", "cst", "tps", "quantity", "unit", "free"].includes(historySortCol)) {
+      } else if (["p_rate", "packing_price", "mrp", "pack_mrp", "p_cost", "total_purchase_cost", "cst", "tps", "quantity", "unit", "packing", "free"].includes(historySortCol)) {
         const numA = parseFloat(vA) || 0;
         const numB = parseFloat(vB) || 0;
         return historySortDir === "asc" ? numA - numB : numB - numA;
@@ -1250,7 +1252,7 @@ const PharmacyItem = () => {
                     </label>
                     <input
                       type="text"
-                      placeholder="Search batch, GRN..."
+                      placeholder="Search batch, GRN, Inv..."
                       value={historySearch}
                       onChange={(e) => setHistorySearch(e.target.value)}
                       style={{
@@ -1326,7 +1328,7 @@ const PharmacyItem = () => {
                       <th
                         onClick={() => handleHistorySort("ref")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
@@ -1335,12 +1337,40 @@ const PharmacyItem = () => {
                           width: "14%",
                         }}
                       >
-                        Ref <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
+                        Ref / Inv No <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
                       </th>
                       <th
                         onClick={() => handleHistorySort("p_date")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
+                          fontWeight: 600,
+                          color: "#1e293b",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          whiteSpace: "nowrap",
+                          width: "9%",
+                        }}
+                      >
+                        P.Date <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
+                      </th>
+                      <th
+                        onClick={() => handleHistorySort("supplier")}
+                        style={{
+                          padding: "10px 10px",
+                          fontWeight: 600,
+                          color: "#1e293b",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          whiteSpace: "nowrap",
+                          width: "18%",
+                        }}
+                      >
+                        Supplier <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
+                      </th>
+                      <th
+                        onClick={() => handleHistorySort("batch")}
+                        style={{
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
@@ -1349,46 +1379,18 @@ const PharmacyItem = () => {
                           width: "10%",
                         }}
                       >
-                        P.Date <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
-                      </th>
-                      <th
-                        onClick={() => handleHistorySort("supplier")}
-                        style={{
-                          padding: "10px 12px",
-                          fontWeight: 600,
-                          color: "#1e293b",
-                          cursor: "pointer",
-                          userSelect: "none",
-                          whiteSpace: "nowrap",
-                          width: "20%",
-                        }}
-                      >
-                        Supplier <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
-                      </th>
-                      <th
-                        onClick={() => handleHistorySort("batch")}
-                        style={{
-                          padding: "10px 12px",
-                          fontWeight: 600,
-                          color: "#1e293b",
-                          cursor: "pointer",
-                          userSelect: "none",
-                          whiteSpace: "nowrap",
-                          width: "12%",
-                        }}
-                      >
                         Batch <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
                       </th>
                       <th
                         onClick={() => handleHistorySort("expiry")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
                           userSelect: "none",
                           whiteSpace: "nowrap",
-                          width: "9%",
+                          width: "8%",
                         }}
                       >
                         Expiry <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
@@ -1396,13 +1398,13 @@ const PharmacyItem = () => {
                       <th
                         onClick={() => handleHistorySort("quantity")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
                           userSelect: "none",
                           whiteSpace: "nowrap",
-                          width: "7%",
+                          width: "8%",
                           textAlign: "center",
                         }}
                       >
@@ -1411,41 +1413,56 @@ const PharmacyItem = () => {
                       <th
                         onClick={() => handleHistorySort("p_rate")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
                           userSelect: "none",
                           textAlign: "right",
                           whiteSpace: "nowrap",
-                          width: "9%",
+                          width: "8%",
                         }}
                       >
                         P.Rate <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
                       </th>
                       <th
+                        onClick={() => handleHistorySort("p_cost")}
+                        style={{
+                          padding: "10px 10px",
+                          fontWeight: 600,
+                          color: "#0f766e",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          textAlign: "right",
+                          whiteSpace: "nowrap",
+                          width: "8%",
+                        }}
+                      >
+                        P.Cost <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
+                      </th>
+                      <th
                         onClick={() => handleHistorySort("mrp")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
                           userSelect: "none",
                           textAlign: "right",
                           whiteSpace: "nowrap",
-                          width: "9%",
+                          width: "8%",
                         }}
                       >
                         MRP <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
                       </th>
                       <th
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           whiteSpace: "nowrap",
                           textAlign: "center",
-                          width: "7%",
+                          width: "6%",
                         }}
                       >
                         GST%
@@ -1453,13 +1470,14 @@ const PharmacyItem = () => {
                       <th
                         onClick={() => handleHistorySort("type")}
                         style={{
-                          padding: "10px 12px",
+                          padding: "10px 10px",
                           fontWeight: 600,
                           color: "#1e293b",
                           cursor: "pointer",
                           userSelect: "none",
                           whiteSpace: "nowrap",
-                          width: "12%",
+                          width: "9%",
+                          textAlign: "center",
                         }}
                       >
                         Type <span style={{ color: "#94a3b8", fontSize: "0.75rem", marginLeft: 4 }}>⇅</span>
@@ -1469,13 +1487,13 @@ const PharmacyItem = () => {
                   <tbody>
                     {historyLoading ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: "center", padding: 30, color: "#64748b" }}>
+                        <td colSpan={11} style={{ textAlign: "center", padding: 30, color: "#64748b" }}>
                           Loading purchase history...
                         </td>
                       </tr>
                     ) : displayHistoryData.length === 0 ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: "center", padding: 30, color: "#94a3b8" }}>
+                        <td colSpan={11} style={{ textAlign: "center", padding: 30, color: "#94a3b8" }}>
                           No purchase history found for this item.
                         </td>
                       </tr>
@@ -1488,25 +1506,33 @@ const PharmacyItem = () => {
                             background: idx % 2 === 0 ? "#ffffff" : "#fbfcfd",
                           }}
                         >
-                          <td style={{ padding: "10px 12px", color: "#0e6b6e", fontWeight: 600, whiteSpace: "nowrap" }}>
-                            {row.ref}
+                          <td style={{ padding: "8px 10px", color: "#0e6b6e", fontWeight: 600, whiteSpace: "nowrap" }}>
+                            <div>{row.ref}</div>
+                            {row.invoice_no && (
+                              <div style={{ fontSize: "0.72rem", color: "#475569", fontWeight: 500, marginTop: 1 }}>
+                                Inv: <span style={{ fontFamily: "monospace", color: "#0f172a" }}>{row.invoice_no}</span>
+                              </div>
+                            )}
                             {row.order_number && (
                               <div style={{ fontSize: "0.7rem", color: "#64748b", fontWeight: 400 }}>
                                 PO: {row.order_number}
                               </div>
                             )}
                           </td>
-                          <td style={{ padding: "10px 12px", color: "#475569", whiteSpace: "nowrap" }}>
-                            {row.p_date}
+                          <td style={{ padding: "8px 10px", color: "#475569", whiteSpace: "nowrap" }}>
+                            <div>{row.p_date}</div>
+                            {row.inv_date && row.inv_date !== "—" && row.inv_date !== row.p_date && (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b" }}>Inv: {row.inv_date}</div>
+                            )}
                           </td>
-                          <td style={{ padding: "10px 12px", color: "#1e293b", fontWeight: 600, whiteSpace: "nowrap" }}>
+                          <td style={{ padding: "8px 10px", color: "#1e293b", fontWeight: 600, whiteSpace: "nowrap" }}>
                             {row.supplier && row.supplier !== "—" ? (
                               row.supplier
                             ) : (
                               <span style={{ color: "#94a3b8" }}>—</span>
                             )}
                           </td>
-                          <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                          <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>
                             <span
                               style={{
                                 background: "#f1f5f9",
@@ -1522,26 +1548,58 @@ const PharmacyItem = () => {
                               {row.batch}
                             </span>
                           </td>
-                          <td style={{ padding: "10px 12px", color: "#475569", whiteSpace: "nowrap" }}>
+                          <td style={{ padding: "8px 10px", color: "#475569", whiteSpace: "nowrap" }}>
                             {row.expiry || "—"}
                           </td>
-                          <td style={{ padding: "10px 12px", color: "#1e293b", fontWeight: 600, textAlign: "center", whiteSpace: "nowrap" }}>
-                            {row.quantity}
-                            {row.free && Number(row.free) > 0 ? (
-                              <span style={{ marginLeft: 4, fontSize: "0.7rem", color: "#16a34a", fontWeight: 500 }}>
-                                +{row.free} free
-                              </span>
+                          <td style={{ padding: "8px 10px", color: "#1e293b", fontWeight: 600, textAlign: "center", whiteSpace: "nowrap" }}>
+                            <div>
+                              <span style={{ fontSize: "0.85rem" }}>{row.quantity}</span>
+                              {row.free && Number(row.free) > 0 ? (
+                                <span style={{ marginLeft: 4, fontSize: "0.7rem", color: "#16a34a", fontWeight: 500 }}>
+                                  +{row.free} free
+                                </span>
+                              ) : null}
+                            </div>
+                            {Number(row.packing) > 1 && (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b", fontWeight: 400 }}>
+                                {row.unit ? `${row.unit} pk × ${row.packing}` : `Pack: ${row.packing}`}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <div>
+                              <span style={{ fontSize: "0.75rem", color: "#64748b", marginRight: 2 }}>₹</span>
+                              <span style={{ fontWeight: 600, color: "#1e293b" }}>{row.p_rate}</span>
+                            </div>
+                            {Number(row.packing) > 1 && row.packing_price ? (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                ₹{row.packing_price}/pk
+                              </div>
                             ) : null}
                           </td>
-                          <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
-                            <span style={{ fontSize: "0.75rem", color: "#64748b", marginRight: 2 }}>₹</span>
-                            <span style={{ fontWeight: 600, color: "#1e293b" }}>{row.p_rate}</span>
+                          <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <div>
+                              <span style={{ fontSize: "0.75rem", color: "#0f766e", marginRight: 2 }}>₹</span>
+                              <span style={{ fontWeight: 700, color: "#0f766e" }}>{row.p_cost}</span>
+                            </div>
+                            {row.total_purchase_cost && Number(row.total_purchase_cost) > 0 && Number(row.quantity) > 1 ? (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                Tot: ₹{row.total_purchase_cost}
+                              </div>
+                            ) : null}
                           </td>
-                          <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
-                            <span style={{ fontSize: "0.75rem", color: "#64748b", marginRight: 2 }}>₹</span>
-                            <span style={{ fontWeight: 600, color: "#1e293b" }}>{row.mrp}</span>
+                          <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <div>
+                              <span style={{ fontSize: "0.75rem", color: "#64748b", marginRight: 2 }}>₹</span>
+                              <span style={{ fontWeight: 600, color: "#1e293b" }}>{row.mrp}</span>
+                            </div>
+                            {Number(row.packing) > 1 && row.pack_mrp ? (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                ₹{row.pack_mrp}/pk
+                              </div>
+                            ) : null}
                           </td>
-                          <td style={{ padding: "10px 12px", textAlign: "center", whiteSpace: "nowrap" }}>
+                          <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
                             <span
                               style={{
                                 background: "#ecfdf5",
@@ -1556,7 +1614,7 @@ const PharmacyItem = () => {
                               {row.tax_percent || (row.p_cst ? `${Number(row.p_cst) + Number(row.p_tps)}%` : "0%")}
                             </span>
                           </td>
-                          <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                          <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
                             <span
                               style={{
                                 background:

@@ -1793,7 +1793,7 @@ const GRNGeneration = () => {
     const raw = e.target.value
     const v = vendors.find(x => String(x.vendor_id) === String(raw)) || null
     setVendorInfo(v)
-    setGrnData(p => ({ ...p, vendor_id: raw }))
+    setGrnData(p => ({ ...p, vendor_id: raw, vendor_name: v?.name || "" }))
   }
 
   const handleGrnChange = (e) => {
@@ -1999,6 +1999,7 @@ const GRNGeneration = () => {
     const toDateTime = (d) => d ? (d.includes("T") ? d : `${d}T00:00:00`) : d
     return {
       ...grnData,
+      vendor_name:  vendorInfo?.name || grnData.vendor_name || "",
       grn_type:     "INVOICE",
       status:       "Draft",
       date:         toDateTime(grnData.date),
