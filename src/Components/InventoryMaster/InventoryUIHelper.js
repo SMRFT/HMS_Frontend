@@ -90,16 +90,15 @@ export const InvAddBtn = styled.button`
 export const InvCustomFiltersWrapper = styled.div`
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: nowrap;
   & > * {
-    max-width: 135px !important;
-    min-width: 95px !important;
+    height: 28px !important;
+  }
+  & select {
     height: 28px !important;
   }
   & .search-select-wrapper, & div[data-search-select-trigger] {
-    width: 125px !important;
-    max-width: 135px !important;
     height: 28px !important;
     min-height: 28px !important;
     font-size: 0.74rem !important;
