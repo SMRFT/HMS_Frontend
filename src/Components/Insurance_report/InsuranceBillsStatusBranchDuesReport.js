@@ -308,7 +308,8 @@ const InsuranceBillsStatusBranchDuesReport = ({ embedded = false }) => {
             reportTitle: 'Insurance Bills Status (Report Branch Wise) Dues',
             fromDate: dateRange[0]?.format('DD/MM/YYYY'),
             toDate: dateRange[1]?.format('DD/MM/YYYY'),
-            orientation: 'landscape'
+            orientation: 'landscape',
+            compact: true
         });
     };
 
@@ -402,17 +403,18 @@ const InsuranceBillsStatusBranchDuesReport = ({ embedded = false }) => {
                     }
                 }
             `}</style>
-            {!embedded && (
-                <ControlBar>
-                    <div className="left-side">
+            <ControlBar>
+                <div className="left-side">
+                    {!embedded && (
                         <button className="back-btn" onClick={() => navigate(-1)} title="Go back">
                             <ArrowLeft size={18} />
                         </button>
-                        <div className="title-box">
-                            <h2>Insurance Bills Status(Report Branch Wise) Dues</h2>
-                            <p>Multi-branch (PVT / SH) insurance billing audit with admitting & discharge dates, advances, and dues</p>
-                        </div>
+                    )}
+                    <div className="title-box">
+                        <h2>Insurance Bills Status(Report Branch Wise) Dues</h2>
+                        <p>Multi-branch (PVT / SH) insurance billing audit with admitting &amp; discharge dates, advances, and dues</p>
                     </div>
+                </div>
 
                     <div className="filters-side">
                         <DatePicker.RangePicker
@@ -453,7 +455,6 @@ const InsuranceBillsStatusBranchDuesReport = ({ embedded = false }) => {
                         </button>
                     </div>
                 </ControlBar>
-            )}
 
             {loading ? (
                 <div style={{ textAlign: 'center', padding: '100px 0' }}>

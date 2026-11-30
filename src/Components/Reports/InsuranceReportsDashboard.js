@@ -492,6 +492,13 @@ const ReportTableWrapper = styled.div`
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 `;
 
+const TableScrollContainer = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 58vh;
+`;
+
 const StyledTable = styled.table`
   width: 100%;
   border-collapse: collapse;
@@ -502,6 +509,10 @@ const StyledTable = styled.table`
     border-bottom: 2px solid #94a3b8;
 
     th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #e2e8f0;
       padding: 12px 14px;
       font-weight: 800;
       font-size: 0.95rem;
@@ -1251,11 +1262,15 @@ const InsuranceReportsDashboard = () => {
             printDischargeBillTemplate('printable-discharge-bill-sheet', activeReport?.title || activeReport?.name || 'DISCHARGE BILL');
             return;
         }
-        printInsuranceReport('insurance-modal-report-content', {
-            reportTitle: activeReport?.title || activeReport?.name || 'Insurance Report',
+        const printTargetId = (!activeReport?.component && document.getElementById('insurance-print-view'))
+            ? 'insurance-print-view'
+            : 'insurance-modal-report-content';
+        printInsuranceReport(printTargetId, {
+            reportTitle: reportData?.title || activeReport?.title || activeReport?.name || 'Insurance Report',
             fromDate: modalDateRange?.[0]?.format('DD/MM/YYYY') || dateRange?.[0]?.format('DD/MM/YYYY'),
             toDate: modalDateRange?.[1]?.format('DD/MM/YYYY') || dateRange?.[1]?.format('DD/MM/YYYY'),
-            orientation: 'landscape'
+            orientation: 'landscape',
+            compact: (reportData?.columns || []).length >= 10
         });
     };
 
@@ -1707,6 +1722,7 @@ const InsuranceReportsDashboard = () => {
                                         </div>
                                     ) : (
                                         <ReportTableWrapper>
+                                            <TableScrollContainer>
                                             <StyledTable>
                                                 <thead>
                                                     <tr>
@@ -1743,7 +1759,7 @@ const InsuranceReportsDashboard = () => {
                                                                     col.key.includes('price') ||
                                                                     col.key.includes('cost') ||
                                                                     col.key.includes('net')
-                                                                );
+                                                                ) && col.key !== 'total_bills';
                                                                 return (
                                                                     <td
                                                                         key={col.key}
@@ -1769,6 +1785,7 @@ const InsuranceReportsDashboard = () => {
                                                     )}
                                                 </tbody>
                                             </StyledTable>
+                                            </TableScrollContainer>
 
                                             {/* Pagination */}
                                             <PaginationBar>
@@ -1798,11 +1815,11 @@ const InsuranceReportsDashboard = () => {
 
                                     {/* Print Version for A4 Printing */}
                                     <PrintWrapper id="insurance-print-view">
-                                        <div className="print-header">
+                                        <div className="print-header report-header">
                                             <h2>SHANMUGA HOSPITAL LIMITED</h2>
                                             <p>51/24. Saradha College Road, Salem - 636007 | Phone: 0427-2706666</p>
                                             <div className="title">
-                                                {reportData.title || activeReport.title} (From {dateRange[0]?.format('DD/MM/YYYY')} To {dateRange[1]?.format('DD/MM/YYYY')})
+                                                {reportData.title || activeReport.title} (From {(modalDateRange?.[0] || dateRange[0])?.format('DD/MM/YYYY')} To {(modalDateRange?.[1] || dateRange[1])?.format('DD/MM/YYYY')})
                                             </div>
                                             <p style={{ fontSize: '8pt', color: '#555', marginTop: '2px' }}>
                                                 Printed As On: {dayjs().format('DD/MM/YYYY HH:mm:ss')}
@@ -1839,7 +1856,7 @@ const InsuranceReportsDashboard = () => {
                                                                 col.key.includes('price') ||
                                                                 col.key.includes('cost') ||
                                                                 col.key.includes('net')
-                                                            );
+                                                            ) && col.key !== 'total_bills';
                                                             return (
                                                                 <td
                                                                     key={col.key}
@@ -1850,13 +1867,45 @@ const InsuranceReportsDashboard = () => {
                                                                         color: '#000000'
                                                                     }}
                                                                 >
-                                                                    {isCur ? `₹${val.toFixed(2)}` : (val != null ? String(val) : '—')}
+                                                                    {isCur ? `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (val != null ? String(val) : '—')}
                                                                 </td>
                                                             );
                                                         })}
                                                     </tr>
                                                 ))}
                                             </tbody>
+                                            {filteredTableRows.length > 0 && (reportData.columns || []).some((c) =>
+                                                c.key !== 'sno' && (
+                                                    c.key === 'total_bills' || c.key.includes('amount') ||
+                                                    c.key.includes('due') || c.key.includes('net') || c.key.includes('settled')
+                                                )
+                                            ) && (
+                                                <tfoot>
+                                                    <tr style={{ fontWeight: 'bold', background: '#f1f5f9', borderTop: '2px solid #000' }}>
+                                                        {(reportData.columns || []).map((col, cIdx) => {
+                                                            if (cIdx === 0) {
+                                                                return <td key={col.key} style={{ textAlign: 'left', fontWeight: 'bold' }}>Total</td>;
+                                                            }
+                                                            const isCount = col.key === 'total_bills';
+                                                            const isCurCol = col.key !== 'sno' && !isCount && (
+                                                                col.key.includes('amount') || col.key.includes('fee') ||
+                                                                col.key.includes('due') || col.key.includes('total') ||
+                                                                col.key.includes('paid') || col.key.includes('balance') ||
+                                                                col.key.includes('net')
+                                                            );
+                                                            if (!isCount && !isCurCol) {
+                                                                return <td key={col.key} />;
+                                                            }
+                                                            const sum = filteredTableRows.reduce((acc, r) => acc + (Number(r[col.key]) || 0), 0);
+                                                            return (
+                                                                <td key={col.key} style={{ textAlign: col.align || 'right', fontWeight: 'bold' }}>
+                                                                    {isCount ? sum : `₹${sum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                                                </td>
+                                                            );
+                                                        })}
+                                                    </tr>
+                                                </tfoot>
+                                            )}
                                         </table>
                                     </PrintWrapper>
                                 </>

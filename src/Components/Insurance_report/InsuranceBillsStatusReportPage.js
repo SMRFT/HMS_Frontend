@@ -234,29 +234,30 @@ const PrintableSheet = styled.div`
   }
 `;
 
-const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
+const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, companyName }) => {
     const navigate = useNavigate();
     const location = useLocation();
 
     const queryParams = new URLSearchParams(location.search);
-    const initialFrom = queryParams.get('from_date') || dayjs().subtract(14, 'days').format('YYYY-MM-DD');
-    const initialTo = queryParams.get('to_date') || dayjs().format('YYYY-MM-DD');
-    const initialCompany = queryParams.get('company_name') || 'ALL';
+    const initialFrom = startDate || queryParams.get('from_date') || dayjs().subtract(14, 'days').format('YYYY-MM-DD');
+    const initialTo = endDate || queryParams.get('to_date') || dayjs().format('YYYY-MM-DD');
+    const initialCompany = companyName || queryParams.get('company_name') || 'ALL';
 
     const [dateRange, setDateRange] = useState([dayjs(initialFrom), dayjs(initialTo)]);
     const [selectedCompany, setSelectedCompany] = useState(initialCompany);
+    const [searchText, setSearchText] = useState('');
     const [companiesList, setCompaniesList] = useState([]);
     const [loading, setLoading] = useState(false);
     const [payload, setPayload] = useState(null);
 
-    const loadData = useCallback(async (dates = dateRange, comp = selectedCompany) => {
+    const loadData = useCallback(async (dates, comp) => {
         try {
             setLoading(true);
             const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
             const fDate = dates && dates[0] ? dates[0].format('YYYY-MM-DD') : '';
             const tDate = dates && dates[1] ? dates[1].format('YYYY-MM-DD') : '';
 
-            const url = `${getBaseUrl.replace(/\/$/, '')}/report-insurance-bills-status/?from_date=${fDate}&to_date=${tDate}&company_name=${encodeURIComponent(comp)}`;
+            const url = `${getBaseUrl.replace(/\/$/, '')}/report-insurance-bills-status/?from_date=${fDate}&to_date=${tDate}&company_name=${encodeURIComponent(comp || 'ALL')}`;
             const res = await apiRequest(url, 'GET');
 
             if (res && res.success) {
@@ -275,18 +276,19 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
         } finally {
             setLoading(false);
         }
-    }, [dateRange, selectedCompany]);
+    }, []);
 
     useEffect(() => {
-        loadData([dayjs(initialFrom), dayjs(initialTo)], initialCompany);
-    }, [initialFrom, initialTo, initialCompany, loadData]);
+        loadData(dateRange, selectedCompany);
+    }, [dateRange, selectedCompany, loadData]);
 
     const handlePrint = () => {
         printInsuranceReport('printable-insurance-bills-status-sheet', {
             reportTitle: 'Insurance Bills Status Report',
             fromDate: dateRange[0]?.format('DD/MM/YYYY'),
             toDate: dateRange[1]?.format('DD/MM/YYYY'),
-            orientation: 'landscape'
+            orientation: 'landscape',
+            compact: true
         });
     };
 
@@ -301,9 +303,10 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
             const rows = [];
             Object.entries(grouped).forEach(([compName, items]) => {
                 const itemList = Array.isArray(items) ? items : [];
-                itemList.forEach(r => {
+                itemList.forEach((r, idx) => {
                     rows.push({
-                        'Company Name': compName,
+                        'Sl No': r.sl_no || idx + 1,
+                        'Company Name': r.company_name || compName,
                         'Bill Date': r.bill_date,
                         'OP Number': r.op_number,
                         'IP Number': r.ip_number,
@@ -336,8 +339,43 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
         }
     };
 
-    const groupedData = (payload?.grouped_data && typeof payload.grouped_data === 'object') ? payload.grouped_data : {};
-    const grandTotal = payload?.grand_total || {};
+    const rawGroupedData = (payload?.grouped_data && typeof payload.grouped_data === 'object') ? payload.grouped_data : {};
+    const qLower = searchText.trim().toLowerCase();
+    const groupedData = {};
+    let calcBill = 0, calcSettled = 0, calcTds = 0, calcPaid = 0, calcDisallowed = 0, calcDue = 0;
+
+    Object.entries(rawGroupedData).forEach(([compName, items]) => {
+        const list = Array.isArray(items) ? items : [];
+        const matched = !qLower
+            ? list
+            : list.filter((r) =>
+                `${compName} ${r.bill_date} ${r.op_number} ${r.ip_number} ${r.bill_id} ${r.patient_name} ${r.card_number} ${r.service_no} ${r.claim_reference} ${r.place}`
+                    .toLowerCase()
+                    .includes(qLower)
+            );
+        if (matched.length > 0) {
+            groupedData[compName] = matched;
+            matched.forEach((r) => {
+                calcBill += Number(r.bill_amount || 0);
+                calcSettled += Number(r.settled_amount || 0);
+                calcTds += Number(r.tds || 0);
+                calcPaid += Number(r.paid_by_patient || 0);
+                calcDisallowed += Number(r.disallowed_amount || 0);
+                calcDue += Number(r.due_amount || 0);
+            });
+        }
+    });
+
+    const grandTotal = qLower
+        ? {
+            total_bill_amount: calcBill,
+            total_settled_amount: calcSettled,
+            total_tds: calcTds,
+            total_paid_by_patient: calcPaid,
+            total_disallowed_amount: calcDisallowed,
+            total_due_amount: calcDue,
+        }
+        : (payload?.grand_total || {});
 
     return (
         <Container>
@@ -370,58 +408,75 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
                     }
                 }
             `}</style>
-            {!embedded && (
-                <ControlBar>
-                    <div className="left-side">
+            <ControlBar>
+                <div className="left-side">
+                    {!embedded && (
                         <button className="back-btn" onClick={() => navigate(-1)} title="Go back">
                             <ArrowLeft size={18} />
                         </button>
-                        <div className="title-box">
-                            <h2>Insurance Bills Status</h2>
-                            <p>Real-time corporate claim dispatch, settlement, TDS, disallowed and pending dues audit</p>
-                        </div>
+                    )}
+                    <div className="title-box">
+                        <h2>Insurance Bills Status</h2>
+                        <p>Real-time corporate claim dispatch, settlement, TDS, disallowed and pending dues audit</p>
                     </div>
+                </div>
 
-                    <div className="filters-side">
-                        <DatePicker.RangePicker
-                            value={dateRange}
-                            onChange={(dates) => {
+                <div className="filters-side">
+                    <DatePicker.RangePicker
+                        value={dateRange}
+                        onChange={(dates) => {
+                            if (dates) {
                                 setDateRange(dates);
-                                if (dates) loadData(dates, selectedCompany);
-                            }}
-                            format="DD/MM/YYYY"
-                            allowClear={false}
-                            style={{ height: '36px', borderRadius: '8px' }}
-                        />
+                                loadData(dates, selectedCompany);
+                            }
+                        }}
+                        format="DD/MM/YYYY"
+                        allowClear={false}
+                        style={{ height: '36px', borderRadius: '8px' }}
+                    />
 
-                        <select
-                            value={selectedCompany}
-                            onChange={(e) => {
-                                const val = e.target.value;
-                                setSelectedCompany(val);
-                                loadData(dateRange, val);
-                            }}
-                        >
-                            <option value="ALL">COMPANYNAME: ALL</option>
-                            {companiesList.map(c => (
-                                <option key={c} value={c}>{c}</option>
-                            ))}
-                        </select>
+                    <select
+                        value={selectedCompany}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedCompany(val);
+                            loadData(dateRange, val);
+                        }}
+                    >
+                        <option value="ALL">COMPANYNAME: ALL</option>
+                        {companiesList.map(c => (
+                            <option key={c} value={c}>{c}</option>
+                        ))}
+                    </select>
 
-                        <button className="btn-query" onClick={() => loadData()}>
-                            <Search size={15} /> Search
-                        </button>
+                    <input
+                        type="text"
+                        placeholder="Search patient, IP, OP, bill, company..."
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        style={{
+                            height: '36px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            padding: '0 10px',
+                            fontSize: '0.84rem',
+                            minWidth: '210px'
+                        }}
+                    />
 
-                        <button className="btn-excel" onClick={handleExportExcel}>
-                            <Download size={15} /> Export Excel
-                        </button>
+                    <button className="btn-query" onClick={() => loadData(dateRange, selectedCompany)}>
+                        <Search size={15} /> Search
+                    </button>
 
-                        <button className="btn-print" onClick={handlePrint}>
-                            <Printer size={15} /> Print
-                        </button>
-                    </div>
-                </ControlBar>
-            )}
+                    <button className="btn-excel" onClick={handleExportExcel}>
+                        <Download size={15} /> Export Excel
+                    </button>
+
+                    <button className="btn-print" onClick={handlePrint}>
+                        <Printer size={15} /> Print
+                    </button>
+                </div>
+            </ControlBar>
 
             {loading ? (
                 <div style={{ textAlign: 'center', padding: '100px 0' }}>
@@ -447,22 +502,24 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
                     <table className="report-table">
                         <thead>
                             <tr>
+                                <th>Sl No</th>
                                 <th>Bill date</th>
                                 <th>OP Number</th>
                                 <th>IP Number</th>
                                 <th>Bill ID</th>
                                 <th>Patient Name</th>
+                                <th>Company Name</th>
                                 <th>Card Number</th>
                                 <th>Service No</th>
                                 <th>Claim Reference</th>
                                 <th>Place</th>
                                 <th className="num-col">Bill Amount</th>
-                                <th>Despatch Date</th>
+                                <th className="no-print">Despatch Date</th>
                                 <th>Settlement Date</th>
                                 <th className="num-col">Settled Amount</th>
                                 <th className="num-col">TDS</th>
                                 <th className="num-col">Paid By Patient</th>
-                                <th className="num-col">Disallowed Amount</th>
+                                <th className="num-col no-print">Disallowed Amount</th>
                                 <th className="num-col">DUE</th>
                                 <th>Settlement Duration</th>
                             </tr>
@@ -470,33 +527,35 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
                         <tbody>
                             {Object.keys(groupedData).length === 0 ? (
                                 <tr>
-                                    <td colSpan={18} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+                                    <td colSpan={20} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                         No record found
                                     </td>
                                 </tr>
                             ) : Object.entries(groupedData).map(([compName, items]) => (
                                 <React.Fragment key={compName}>
                                     <tr className="company-row">
-                                        <td colSpan={18}>Company Name : {compName}</td>
+                                        <td colSpan={20}>Company Name : {compName}</td>
                                     </tr>
                                     {items.map((r, idx) => (
                                         <tr key={idx}>
+                                            <td>{r.sl_no || idx + 1}</td>
                                             <td>{r.bill_date}</td>
                                             <td>{r.op_number}</td>
                                             <td>{r.ip_number}</td>
                                             <td>{r.bill_id}</td>
                                             <td>{r.patient_name}</td>
+                                            <td>{r.company_name || compName}</td>
                                             <td>{r.card_number || ''}</td>
                                             <td>{r.service_no || ''}</td>
                                             <td>{r.claim_reference || ''}</td>
                                             <td>{r.place || ''}</td>
                                             <td className="num-col">{Number(r.bill_amount || 0).toFixed(2)}</td>
-                                            <td>{r.despatch_date || ''}</td>
+                                            <td className="no-print">{r.despatch_date || ''}</td>
                                             <td>{r.settlement_date || ''}</td>
                                             <td className="num-col">{r.settled_amount ? Number(r.settled_amount).toFixed(2) : ''}</td>
                                             <td className="num-col">{r.tds ? Number(r.tds).toFixed(2) : ''}</td>
                                             <td className="num-col">{r.paid_by_patient ? Number(r.paid_by_patient).toFixed(2) : ''}</td>
-                                            <td className="num-col">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
+                                            <td className="num-col no-print">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
                                             <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
                                             <td>{r.settlement_duration || ''}</td>
                                         </tr>
@@ -506,13 +565,14 @@ const InsuranceBillsStatusReportPage = ({ embedded = false }) => {
 
                             {/* Grand Total Row */}
                             <tr className="grand-total-row">
-                                <td colSpan={9} style={{ textAlign: 'right', fontWeight: 'bold' }}>Grand Total</td>
+                                <td colSpan={11} style={{ textAlign: 'right', fontWeight: 'bold' }}>Grand Total</td>
                                 <td className="num-col">{Number(grandTotal.total_bill_amount || 0).toFixed(2)}</td>
-                                <td colSpan={2}></td>
+                                <td className="no-print"></td>
+                                <td></td>
                                 <td className="num-col">{Number(grandTotal.total_settled_amount || 0).toFixed(2)}</td>
                                 <td className="num-col">{Number(grandTotal.total_tds || 0).toFixed(2)}</td>
                                 <td className="num-col">{Number(grandTotal.total_paid_by_patient || 0).toFixed(2)}</td>
-                                <td className="num-col">{Number(grandTotal.total_disallowed_amount || 0).toFixed(2)}</td>
+                                <td className="num-col no-print">{Number(grandTotal.total_disallowed_amount || 0).toFixed(2)}</td>
                                 <td className="num-col">{Number(grandTotal.total_due_amount || 0).toFixed(2)}</td>
                                 <td></td>
                             </tr>

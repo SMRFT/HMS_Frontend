@@ -517,7 +517,8 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
             reportTitle: 'Insurance Bills Due List',
             fromDate: fromDateStr,
             toDate: toDateStr,
-            orientation: 'landscape'
+            orientation: 'landscape',
+            compact: true
         });
     };
 
@@ -733,16 +734,16 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                             <thead>
                                 {/* Two-Tier Headers matching PDF */}
                                 <tr>
-                                    <th style={{ width: '90px' }}>Bill date</th>
-                                    <th>Patient Name</th>
-                                    <th className="text-right" style={{ width: '100px' }}>Bill Amount</th>
-                                    <th style={{ width: '95px' }}>Despatch Date</th>
-                                    <th style={{ width: '95px' }}>Settlement Date</th>
-                                    <th className="text-right" style={{ width: '95px' }}>Settled Amount</th>
-                                    <th className="text-right" style={{ width: '105px' }}>Disallowed Amount</th>
-                                    <th className="text-right" style={{ width: '100px' }}>DUE</th>
+                                    <th style={{ width: '9%' }}>Bill date</th>
+                                    <th style={{ width: '23%' }}>Patient Name</th>
+                                    <th className="text-right" style={{ width: '11%' }}>Bill Amount</th>
+                                    <th style={{ width: '10%' }}>Despatch Date</th>
+                                    <th style={{ width: '10%' }}>Settlement Date</th>
+                                    <th className="text-right" style={{ width: '12%' }}>Settled Amount</th>
+                                    <th className="text-right" style={{ width: '13%' }}>Disallowed Amount</th>
+                                    <th className="text-right" style={{ width: '12%' }}>DUE</th>
                                 </tr>
-                                <tr>
+                                <tr className="no-print">
                                     <th colSpan="8" style={{ background: '#f8fafc', color: '#64748b', fontSize: '0.73rem', padding: '6px 10px', fontWeight: 600, borderBottom: '1px solid #cbd5e1' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                             <FileText size={13} color="#0891b2" />
