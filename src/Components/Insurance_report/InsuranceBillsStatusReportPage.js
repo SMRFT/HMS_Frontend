@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { DatePicker, Spin, message } from 'antd';
 import dayjs from 'dayjs';
 import styled from 'styled-components';
@@ -14,6 +14,7 @@ import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
 import { printInsuranceReport } from './printInsuranceReport';
+import { compareInsuranceRows } from './sortInsuranceRows';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -188,9 +189,9 @@ const PrintableSheet = styled.div`
     margin-top: 6px;
 
     th, td {
-      border: 1px solid #475569;
-      padding: 3px 4px;
-      font-size: 9px;
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      font-size: 13px;
       white-space: nowrap;
     }
 
@@ -198,7 +199,8 @@ const PrintableSheet = styled.div`
       background: #f1f5f9;
       font-weight: bold;
       text-align: left;
-      color: #000000;
+      color: #0f172a;
+      font-size: 12.5px;
     }
 
     .num-col {
@@ -206,31 +208,84 @@ const PrintableSheet = styled.div`
     }
 
     .company-row {
-      background: #ffffff;
+      background: #f8fafc;
       font-weight: bold;
       td {
-        border-left: 1px solid #475569;
-        border-right: 1px solid #475569;
-        padding: 5px 6px;
-        font-size: 9.5px;
+        border-left: 1px solid #cbd5e1;
+        border-right: 1px solid #cbd5e1;
+        padding: 8px 10px;
+        font-size: 13.5px;
       }
     }
 
     .grand-total-row {
-      background: #ffffff;
+      background: #f1f5f9;
       font-weight: bold;
       td {
-        border-top: 1.5px solid #000000;
-        border-bottom: 1.5px solid #000000;
-        padding: 5px 4px;
+        border-top: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        padding: 8px 10px;
+        font-size: 13.5px;
       }
     }
   }
 
   .end-footer {
     text-align: center;
-    margin-top: 8px;
-    font-size: 9px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+`;
+
+const PaginationBar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  font-weight: 600;
+
+  .pg-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    select {
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+
+    button {
+      padding: 6px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      &:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      &:hover:not(:disabled) {
+        background: #f1f5f9;
+      }
+    }
+  }
+
+  @media print {
+    display: none !important;
   }
 `;
 
@@ -249,6 +304,14 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
     const [companiesList, setCompaniesList] = useState([]);
     const [loading, setLoading] = useState(false);
     const [payload, setPayload] = useState(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(50);
+    const [sortBy, setSortBy] = useState('bill_no');
+    const [sortOrder, setSortOrder] = useState('asc');
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchText, selectedCompany, dateRange, sortBy, sortOrder]);
 
     const loadData = useCallback(async (dates, comp) => {
         try {
@@ -283,7 +346,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
     }, [dateRange, selectedCompany, loadData]);
 
     const handlePrint = () => {
-        printInsuranceReport('printable-insurance-bills-status-sheet', {
+        printInsuranceReport('printable-insurance-bills-status-sheet-all', {
             reportTitle: 'Insurance Bills Status Report',
             fromDate: dateRange[0]?.format('DD/MM/YYYY'),
             toDate: dateRange[1]?.format('DD/MM/YYYY'),
@@ -312,6 +375,8 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                         'IP Number': r.ip_number,
                         'Bill ID': r.bill_id,
                         'Patient Name': r.patient_name,
+                        'Admission Date': r.admission_date || '-',
+                        'Discharge Date': r.discharge_date || '-',
                         'Card Number': r.card_number,
                         'Service No': r.service_no,
                         'Claim Reference': r.claim_reference,
@@ -354,7 +419,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                     .includes(qLower)
             );
         if (matched.length > 0) {
-            groupedData[compName] = matched;
+            groupedData[compName] = [...matched].sort((a, b) => compareInsuranceRows(a, b, sortBy, sortOrder));
             matched.forEach((r) => {
                 calcBill += Number(r.bill_amount || 0);
                 calcSettled += Number(r.settled_amount || 0);
@@ -376,6 +441,33 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
             total_due_amount: calcDue,
         }
         : (payload?.grand_total || {});
+
+    const totalRecordsCount = useMemo(
+        () => Object.values(groupedData).reduce((acc, items) => acc + items.length, 0),
+        [groupedData]
+    );
+    const totalPages = Math.max(1, Math.ceil(totalRecordsCount / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+
+    const paginatedGroupedData = useMemo(() => {
+        const start = (safePage - 1) * pageSize;
+        const end = start + pageSize;
+        const result = {};
+        let idx = 0;
+        for (const [compName, items] of Object.entries(groupedData)) {
+            const slice = [];
+            for (const item of items) {
+                if (idx >= start && idx < end) {
+                    slice.push(item);
+                }
+                idx++;
+                if (idx >= end) break;
+            }
+            if (slice.length > 0) result[compName] = slice;
+            if (idx >= end) break;
+        }
+        return result;
+    }, [groupedData, safePage, pageSize]);
 
     return (
         <Container>
@@ -449,6 +541,16 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                         ))}
                     </select>
 
+                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} title="Sort Field">
+                        <option value="bill_no">Sort: Bill No Wise</option>
+                        <option value="date">Sort: Date Wise</option>
+                    </select>
+
+                    <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} title="Sort Order">
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                    </select>
+
                     <input
                         type="text"
                         placeholder="Search patient, IP, OP, bill, company..."
@@ -508,6 +610,8 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                 <th>IP Number</th>
                                 <th>Bill ID</th>
                                 <th>Patient Name</th>
+                                <th>Admission Date</th>
+                                <th>Discharge Date</th>
                                 <th>Company Name</th>
                                 <th>Card Number</th>
                                 <th>Service No</th>
@@ -525,16 +629,16 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                             </tr>
                         </thead>
                         <tbody>
-                            {Object.keys(groupedData).length === 0 ? (
+                            {Object.keys(paginatedGroupedData).length === 0 ? (
                                 <tr>
-                                    <td colSpan={20} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+                                    <td colSpan={22} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                         No record found
                                     </td>
                                 </tr>
-                            ) : Object.entries(groupedData).map(([compName, items]) => (
+                            ) : Object.entries(paginatedGroupedData).map(([compName, items]) => (
                                 <React.Fragment key={compName}>
                                     <tr className="company-row">
-                                        <td colSpan={20}>Company Name : {compName}</td>
+                                        <td colSpan={22}>Company Name : {compName}</td>
                                     </tr>
                                     {items.map((r, idx) => (
                                         <tr key={idx}>
@@ -544,6 +648,8 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                             <td>{r.ip_number}</td>
                                             <td>{r.bill_id}</td>
                                             <td>{r.patient_name}</td>
+                                            <td>{r.admission_date || '-'}</td>
+                                            <td>{r.discharge_date || '-'}</td>
                                             <td>{r.company_name || compName}</td>
                                             <td>{r.card_number || ''}</td>
                                             <td>{r.service_no || ''}</td>
@@ -565,7 +671,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
 
                             {/* Grand Total Row */}
                             <tr className="grand-total-row">
-                                <td colSpan={11} style={{ textAlign: 'right', fontWeight: 'bold' }}>Grand Total</td>
+                                <td colSpan={13} style={{ textAlign: 'right', fontWeight: 'bold' }}>Grand Total</td>
                                 <td className="num-col">{Number(grandTotal.total_bill_amount || 0).toFixed(2)}</td>
                                 <td className="no-print"></td>
                                 <td></td>
@@ -578,6 +684,104 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                             </tr>
                         </tbody>
                     </table>
+
+                    <PaginationBar>
+                        <div>
+                            Showing {totalRecordsCount > 0 ? (safePage - 1) * pageSize + 1 : 0} to {Math.min(safePage * pageSize, totalRecordsCount)} of {totalRecordsCount} records
+                        </div>
+                        <div className="pg-controls">
+                            <span>Rows:</span>
+                            <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
+                                <option value={10}>10</option>
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                                <option value={100}>100</option>
+                                <option value={200}>200</option>
+                            </select>
+                            <button disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>Prev</button>
+                            <span>Page {safePage} / {totalPages}</span>
+                            <button disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>Next</button>
+                        </div>
+                    </PaginationBar>
+
+                    {/* Hidden full-data table for Print */}
+                    <div id="printable-insurance-bills-status-sheet-all" style={{ display: 'none' }}>
+                        <table className="report-table">
+                            <thead>
+                                <tr>
+                                    <th>Sl No</th>
+                                    <th>Bill date</th>
+                                    <th>OP Number</th>
+                                    <th>IP Number</th>
+                                    <th>Bill ID</th>
+                                    <th>Patient Name</th>
+                                    <th>Admission Date</th>
+                                    <th>Discharge Date</th>
+                                    <th>Company Name</th>
+                                    <th>Card Number</th>
+                                    <th>Service No</th>
+                                    <th>Claim Reference</th>
+                                    <th>Place</th>
+                                    <th className="num-col">Bill Amount</th>
+                                    <th className="no-print">Despatch Date</th>
+                                    <th>Settlement Date</th>
+                                    <th className="num-col">Settled Amount</th>
+                                    <th className="num-col">TDS</th>
+                                    <th className="num-col">Paid By Patient</th>
+                                    <th className="num-col no-print">Disallowed Amount</th>
+                                    <th className="num-col">DUE</th>
+                                    <th>Settlement Duration</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {Object.entries(groupedData).map(([compName, items]) => (
+                                    <React.Fragment key={compName}>
+                                        <tr className="company-row">
+                                            <td colSpan={22}>Company Name : {compName}</td>
+                                        </tr>
+                                        {items.map((r, idx) => (
+                                            <tr key={idx}>
+                                                <td>{r.sl_no || idx + 1}</td>
+                                                <td>{r.bill_date}</td>
+                                                <td>{r.op_number}</td>
+                                                <td>{r.ip_number}</td>
+                                                <td>{r.bill_id}</td>
+                                                <td>{r.patient_name}</td>
+                                                <td>{r.admission_date || '-'}</td>
+                                                <td>{r.discharge_date || '-'}</td>
+                                                <td>{r.company_name || compName}</td>
+                                                <td>{r.card_number || ''}</td>
+                                                <td>{r.service_no || ''}</td>
+                                                <td>{r.claim_reference || ''}</td>
+                                                <td>{r.place || ''}</td>
+                                                <td className="num-col">{Number(r.bill_amount || 0).toFixed(2)}</td>
+                                                <td className="no-print">{r.despatch_date || ''}</td>
+                                                <td>{r.settlement_date || ''}</td>
+                                                <td className="num-col">{r.settled_amount ? Number(r.settled_amount).toFixed(2) : ''}</td>
+                                                <td className="num-col">{r.tds ? Number(r.tds).toFixed(2) : ''}</td>
+                                                <td className="num-col">{r.paid_by_patient ? Number(r.paid_by_patient).toFixed(2) : ''}</td>
+                                                <td className="num-col no-print">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
+                                                <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
+                                                <td>{r.settlement_duration || ''}</td>
+                                            </tr>
+                                        ))}
+                                    </React.Fragment>
+                                ))}
+                                <tr className="grand-total-row">
+                                    <td colSpan={13} style={{ textAlign: 'right', fontWeight: 'bold' }}>Grand Total</td>
+                                    <td className="num-col">{Number(grandTotal.total_bill_amount || 0).toFixed(2)}</td>
+                                    <td className="no-print"></td>
+                                    <td></td>
+                                    <td className="num-col">{Number(grandTotal.total_settled_amount || 0).toFixed(2)}</td>
+                                    <td className="num-col">{Number(grandTotal.total_tds || 0).toFixed(2)}</td>
+                                    <td className="num-col">{Number(grandTotal.total_paid_by_patient || 0).toFixed(2)}</td>
+                                    <td className="num-col no-print">{Number(grandTotal.total_disallowed_amount || 0).toFixed(2)}</td>
+                                    <td className="num-col">{Number(grandTotal.total_due_amount || 0).toFixed(2)}</td>
+                                    <td></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
 
                     <div className="end-footer">
                         (End.)
