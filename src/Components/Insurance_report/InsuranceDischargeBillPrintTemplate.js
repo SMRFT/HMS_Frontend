@@ -59,12 +59,15 @@ const fmtAmount = (v) => {
 /**
  * Hidden-iframe print helper matching DischargeBillPrintModal.js
  */
-export const printDischargeBillTemplate = (elementId, title = "DISCHARGE BILL") => {
+export const printDischargeBillTemplate = (elementId, title = "DISCHARGE BILL", options = {}) => {
     const el = document.getElementById(elementId);
     if (!el) {
         window.print();
         return;
     }
+    const withHeader = options?.withHeader !== false;
+    const headerSpacerHeight = Number(options?.headerSpacerHeight) || 200;
+    const topMarginMm = !withHeader ? `${(headerSpacerHeight * 0.264583).toFixed(1)}mm` : "8mm";
 
     try {
         let iframe = document.getElementById("insurance-discharge-print-iframe");
@@ -91,7 +94,11 @@ export const printDischargeBillTemplate = (elementId, title = "DISCHARGE BILL") 
                     <style>
                         @page {
                             size: A4 portrait;
-                            margin: 8mm 10mm;
+                            margin: ${topMarginMm} 10mm 8mm 10mm;
+                        }
+                        .letterpad-spacer {
+                            display: none !important;
+                            height: 0 !important;
                         }
                         * {
                             box-sizing: border-box;
@@ -178,6 +185,8 @@ const InsuranceDischargeBillPrintTemplate = ({
     diagnosis = "",
     details = [],
     totalAmount = 0,
+    withHeader = true,
+    headerSpacerHeight = 200,
 }) => {
     const pickVal = (...vals) => {
         for (const v of vals) {
@@ -256,13 +265,17 @@ const InsuranceDischargeBillPrintTemplate = ({
             }}
         >
             {/* Hospital Header Image matching DischargeBillPrintModal.js */}
-            <div style={{ textAlign: "center", paddingTop: "4px", marginBottom: "8px" }}>
-                <img
-                    src={headerImg}
-                    alt="HOSPITAL HEADER"
-                    style={{ maxWidth: "100%", height: "auto", maxHeight: "68px" }}
-                />
-            </div>
+            {withHeader ? (
+                <div style={{ textAlign: "center", paddingTop: "4px", marginBottom: "8px" }}>
+                    <img
+                        src={headerImg}
+                        alt="HOSPITAL HEADER"
+                        style={{ maxWidth: "100%", height: "auto", maxHeight: "68px" }}
+                    />
+                </div>
+            ) : (
+                <div className="letterpad-spacer" style={{ height: `${headerSpacerHeight}px`, minHeight: `${headerSpacerHeight}px` }} />
+            )}
 
             {/* Bill Title Banner */}
             <table
