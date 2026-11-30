@@ -541,6 +541,7 @@ const MasterAccountsDashboard = () => {
     const [reportCardMachines, setReportCardMachines] = useState([]);
     const [selectedDoctor, setSelectedDoctor] = useState("all");
     const [reportDoctors, setReportDoctors] = useState([]);
+    const [auditChangeType, setAuditChangeType] = useState("all");
 
     const handleLoadOptions = useCallback(({ categories, cardMachines, doctors }) => {
         if (Array.isArray(categories) && categories.length > 0) {
@@ -1245,6 +1246,7 @@ const MasterAccountsDashboard = () => {
                     company={selectedCompany}
                     initialCompany={selectedCompany}
                     doctor={selectedDoctor}
+                    changeType={auditChangeType}
                     cardMachine={cardMachine}
                     selectedCardMachine={cardMachine}
                     setCardMachine={setCardMachine}
@@ -1761,6 +1763,8 @@ const MasterAccountsDashboard = () => {
                     selectedDoctor={selectedDoctor}
                     setSelectedDoctor={setSelectedDoctor}
                     availableDoctors={reportDoctors}
+                    auditChangeType={auditChangeType}
+                    setAuditChangeType={setAuditChangeType}
                     isMaximized={isMaximized}
                     setIsMaximized={setIsMaximized}
                     onClose={handleCloseModal}

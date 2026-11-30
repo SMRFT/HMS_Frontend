@@ -53,10 +53,10 @@ const isNumericalHeader = (text) => {
 /**
  * Common Print CSS stylesheet matching Shanmuga Hospital official report templates
  */
-const getInsurancePdfStyle = (orientation = "landscape") => `
+const getInsurancePdfStyle = (orientation = "landscape", compact = false) => `
     @page {
         size: ${orientation};
-        margin: 6mm 8mm 8mm 8mm;
+        margin: ${compact ? "4mm 5mm 6mm 5mm" : "6mm 8mm 8mm 8mm"};
         @bottom-right {
             content: "Page " counter(page);
             font-family: Arial, Helvetica, sans-serif;
@@ -243,6 +243,44 @@ const getInsurancePdfStyle = (orientation = "landscape") => `
         text-align: right !important;
         font-weight: 800 !important;
         color: #000000 !important;
+        white-space: nowrap !important;
+    }
+
+    ${compact ? `
+    table, table.ledger-table {
+        font-size: 6.5pt !important;
+        table-layout: auto !important;
+        width: 100% !important;
+    }
+    th, thead tr th, tr.col-headers th {
+        font-size: 6pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        letter-spacing: 0 !important;
+        vertical-align: middle !important;
+    }
+    td, tbody tr td {
+        font-size: 6.5pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        vertical-align: middle !important;
+    }
+    td:not([colspan]):nth-child(1), td:not([colspan]):nth-child(2), td:not([colspan]):nth-child(3), td:not([colspan]):nth-child(4), td:not([colspan]):nth-child(12) {
+        white-space: nowrap !important;
+    }
+    th[colspan], td[colspan] {
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    tr.grand-total-row td, .grand-total-row td {
+        font-size: 7pt !important;
+        padding: 4px 2px !important;
+    }
+    ` : ""}
     }
     .text-left {
         text-align: left !important;
@@ -429,6 +467,11 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
     const subtitle = options.subtitle || (fromDate && toDate ? `From ${formatDate(fromDate)} To ${formatDate(toDate)}` : "");
     const headerSubline = options.headerSubline || "";
     const orientation = options.orientation || "landscape";
+    const maxCols = Array.from(clone.querySelectorAll("table thead tr")).reduce(
+        (mx, tr) => Math.max(mx, tr.children.length),
+        0
+    );
+    const compact = Boolean(options.compact) || maxCols >= 14;
 
     // Extract patient info if available
     const patientInfo = options.patientInfo || null;
@@ -529,7 +572,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
             <meta charset="utf-8" />
             <title>${hospitalName} - ${reportTitle}</title>
             <style>
-                ${getInsurancePdfStyle(orientation)}
+                ${getInsurancePdfStyle(orientation, compact)}
             </style>
         </head>
         <body>

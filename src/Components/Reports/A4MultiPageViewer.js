@@ -765,6 +765,8 @@ const A4MultiPageViewer = ({
     selectedDoctor = "all",
     setSelectedDoctor,
     availableDoctors = [],
+    auditChangeType = "all",
+    setAuditChangeType,
     isMaximized,
     setIsMaximized,
     onClose,
@@ -1171,6 +1173,22 @@ const A4MultiPageViewer = ({
                                         {o.outlet_name || o.name} ({o.outlet_code || o.outlet_id})
                                     </option>
                                 ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {selectedReport?.id === "accounts_audit" && (
+                        <div className="filter-item">
+                            <span className="filter-label">Change Type:</span>
+                            <select
+                                value={auditChangeType}
+                                onChange={(e) => {
+                                    if (setAuditChangeType) setAuditChangeType(e.target.value);
+                                }}
+                            >
+                                <option value="all">All Changes</option>
+                                <option value="amount_change">Amount Changed</option>
+                                <option value="item_edited">Item Edited</option>
                             </select>
                         </div>
                     )}

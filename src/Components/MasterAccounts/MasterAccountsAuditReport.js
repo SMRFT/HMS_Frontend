@@ -245,12 +245,20 @@ const MasterAccountsAuditReport = ({
     billType,
     initialBillType,
     category,
+    changeType,
     onLoadOptions
 }) => {
     const effectiveCategory = billType || initialBillType || category || "all";
     const [fromDate, setFromDate] = useState(startDate || format(new Date(), "yyyy-MM-dd"));
     const [toDate, setToDate] = useState(endDate || format(new Date(), "yyyy-MM-dd"));
     const [sourceFilter, setSourceFilter] = useState(effectiveCategory);
+    const [changeTypeFilter, setChangeTypeFilter] = useState(changeType || "all");
+
+    useEffect(() => {
+        if (changeType !== undefined) {
+            setChangeTypeFilter(changeType || "all");
+        }
+    }, [changeType]);
     const [reportData, setReportData] = useState([]);
     const [summary, setSummary] = useState({ count: 0, by_source: {} });
     const [loading, setLoading] = useState(false);
@@ -319,12 +327,25 @@ const MasterAccountsAuditReport = ({
     const handlePrint = () => printAccountsReport("printable-report-area", "landscape");
 
     const filteredData = useMemo(() => {
-        if (!sourceFilter || sourceFilter.toLowerCase() === "all") return reportData;
-        return (reportData || []).filter(r => 
-            matchCategoryOrBillType(r.source, sourceFilter) || 
-            matchCategoryOrBillType(r.bill_type, sourceFilter)
-        );
-    }, [reportData, sourceFilter]);
+        return (reportData || []).filter(r => {
+            if (sourceFilter && sourceFilter.toLowerCase() !== "all") {
+                const matchSrc = matchCategoryOrBillType(r.source, sourceFilter) || matchCategoryOrBillType(r.bill_type, sourceFilter);
+                if (!matchSrc) return false;
+            }
+            if (changeTypeFilter === "amount_change") {
+                const ov = String(r.old_value ?? "").trim();
+                const nv = String(r.new_value ?? "").trim();
+                const desc = String(r.description ?? "").toLowerCase();
+                return Boolean(r.is_amount_change) || (ov !== nv && ov !== "-" && nv !== "-") || /fee|amount|rate|total_fees|refund|return/.test(desc);
+            }
+            if (changeTypeFilter === "item_edited") {
+                const bt = String(r.bill_type ?? "").toLowerCase();
+                const desc = String(r.description ?? "").toLowerCase();
+                return Boolean(r.is_item_edited) || bt.includes("pharmacy") || bt.includes("refund") || bt.includes("admission") || /item|qty|doctor/.test(desc);
+            }
+            return true;
+        });
+    }, [reportData, sourceFilter, changeTypeFilter]);
 
     // 3-Level Grouping: Edited Date -> Source -> Bill Type
     const groupedData = useMemo(() => {
@@ -519,6 +540,14 @@ const MasterAccountsAuditReport = ({
                                 <option value="Pharmacy Billing">Pharmacy Billing</option>
                                 <option value="Sales Return">Sales Return</option>
                                 <option value="Investigation Billing">Investigation Billing</option>
+                            </Select>
+                        </InputWrapper>
+                        <InputWrapper>
+                            <Label>Change Type</Label>
+                            <Select value={changeTypeFilter} onChange={(e) => setChangeTypeFilter(e.target.value)} style={{ height: "38px" }}>
+                                <option value="all">All Changes</option>
+                                <option value="amount_change">Amount Changed</option>
+                                <option value="item_edited">Item Edited</option>
                             </Select>
                         </InputWrapper>
                         <div style={{ display: "flex", gap: "8px", alignItems: "flex-end" }}>
