@@ -5,6 +5,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -269,6 +270,7 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
     const [uhid, setUhid] = useState(initialUhid);
     const [billNumber, setBillNumber] = useState(initialBillNumber);
     const [withHeader, setWithHeader] = useState(true);
+    const [headerSpacerHeight, setHeaderSpacerHeight] = useState(200);
     const [loading, setLoading] = useState(false);
     const [payload, setPayload] = useState(null);
 
@@ -301,7 +303,7 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
     }, [initialIp, initialUhid, initialBillNumber, loadData]);
 
     const handlePrint = () => {
-        printDischargeBillTemplate('printable-discharge-bill-sheet', activeReportTitle, { withHeader });
+        printDischargeBillTemplate('printable-discharge-bill-sheet', activeReportTitle, { withHeader, headerSpacerHeight });
     };
 
     const handleExportExcel = () => {
@@ -332,6 +334,73 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
         } catch (e) {
             console.error('Export error:', e);
             message.error('Export failed.');
+        }
+    };
+
+    const handleDownloadWord = () => {
+        const el = document.getElementById('printable-discharge-bill-sheet');
+        if (!el) {
+            message.warning('No discharge bill content available to export.');
+            return;
+        }
+        try {
+            const clone = el.cloneNode(true);
+            clone.querySelectorAll('.no-print').forEach((n) => n.remove());
+            clone.style.boxShadow = 'none';
+            clone.style.border = 'none';
+            clone.style.margin = '0';
+            clone.style.padding = '8px 12px';
+            clone.style.width = '100%';
+            clone.style.maxWidth = '100%';
+
+            const topMarginPt = withHeader ? '18pt' : `${(headerSpacerHeight * 0.75).toFixed(1)}pt`;
+            const docTitle = `${activeReportTitle || 'Discharge_Bill'}_${billNumber || ipNumber || 'Report'}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+  <meta charset='utf-8'>
+  <title>${docTitle}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page Section1 {
+      size: 595.35pt 841.95pt;
+      margin: ${topMarginPt} 22pt 18pt 22pt;
+      mso-header-margin: 10pt;
+      mso-footer-margin: 10pt;
+      mso-paper-source: 0;
+    }
+    div.Section1 { page: Section1; }
+    body { font-family: 'Times New Roman', Times, serif; font-size: 9.5pt; color: #000; margin: 0; padding: 0; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { font-family: 'Times New Roman', Times, serif; font-size: 9pt; padding: 3px 4px; }
+    img { max-width: 100%; }
+    .no-print, .letterpad-spacer { display: none !important; height: 0 !important; mso-hide: all; }
+  </style>
+</head>
+<body>
+  <div class="Section1">${clone.outerHTML}</div>
+</body>
+</html>`;
+
+            const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${docTitle}.doc`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            console.error('Word export error:', e);
+            message.error('Word export failed.');
         }
     };
 
@@ -463,6 +532,68 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
                             With Header
                         </label>
 
+                        {!withHeader && (
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    background: '#f1f5f9',
+                                    border: '1px solid #cbd5e1',
+                                    padding: '0 8px',
+                                    height: '36px',
+                                    borderRadius: '8px',
+                                    fontSize: '0.78rem',
+                                    color: '#1e293b'
+                                }}
+                            >
+                                <span style={{ fontWeight: 600 }}>Header Gap:</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setHeaderSpacerHeight((prev) => Math.max(30, prev - 10))}
+                                    style={{
+                                        background: '#e2e8f0',
+                                        border: '1px solid #cbd5e1',
+                                        color: '#0f172a',
+                                        borderRadius: '4px',
+                                        width: '22px',
+                                        height: '22px',
+                                        cursor: 'pointer',
+                                        fontWeight: 700,
+                                        padding: 0
+                                    }}
+                                    title="Decrease header space by 10px"
+                                >
+                                    -
+                                </button>
+                                <span style={{ fontWeight: 800, minWidth: '42px', textAlign: 'center', color: '#0891b2' }}>
+                                    {headerSpacerHeight}px
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setHeaderSpacerHeight((prev) => Math.min(400, prev + 10))}
+                                    style={{
+                                        background: '#e2e8f0',
+                                        border: '1px solid #cbd5e1',
+                                        color: '#0f172a',
+                                        borderRadius: '4px',
+                                        width: '22px',
+                                        height: '22px',
+                                        cursor: 'pointer',
+                                        fontWeight: 700,
+                                        padding: 0
+                                    }}
+                                    title="Increase header space by 10px"
+                                >
+                                    +
+                                </button>
+                            </div>
+                        )}
+
+                        <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                            <FileText size={15} /> Word
+                        </button>
+
                         <button className="btn-print" onClick={handlePrint}>
                             <Printer size={15} /> Print
                         </button>
@@ -486,6 +617,7 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
                     details={details}
                     totalAmount={totalAmount}
                     withHeader={withHeader}
+                    headerSpacerHeight={headerSpacerHeight}
                 />
             )}
         </Container>
