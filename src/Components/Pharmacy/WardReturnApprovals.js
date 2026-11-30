@@ -1298,6 +1298,7 @@ export default function WardReturnApprovals() {
                       <th style={{ padding: "4px 6px", textAlign: "left", fontSize: 10 }}>Batch</th>
                       <th style={{ padding: "4px 6px", textAlign: "center", fontSize: 10 }}>Expiry</th>
                       <th style={{ padding: "4px 6px", textAlign: "center", fontSize: 10 }}>Return Qty</th>
+                      <th style={{ padding: "4px 6px", textAlign: "right", fontSize: 10 }}>MRP (₹)</th>
                       <th style={{ padding: "4px 6px", textAlign: "right", fontSize: 10 }}>Rate (₹)</th>
                       <th style={{ padding: "4px 6px", textAlign: "center", fontSize: 10 }}>CGST %</th>
                       <th style={{ padding: "4px 6px", textAlign: "center", fontSize: 10 }}>SGST %</th>
@@ -1307,10 +1308,12 @@ export default function WardReturnApprovals() {
                   <tbody>
                     {(selectedPrintBill.medicine_particulars || []).map((med, idx) => {
                       const retQty = parseFloat(med.return_qty || med.qty || 0);
-                      const rate = parseFloat(med.price || med.mrp || 0);
-                      const amt = parseFloat(med.return_amount || (retQty * rate) || 0);
-                      const cgst = parseFloat(med.CGST_Percentage || 2.5);
-                      const sgst = parseFloat(med.SGST_Percentage || 2.5);
+                      const mrpVal = parseFloat(med.mrp || med.price || 0);
+                      const amt = parseFloat(med.return_amount || (retQty * mrpVal) || 0);
+                      const cgst = parseFloat(med.CGST_Percentage ?? 2.5);
+                      const sgst = parseFloat(med.SGST_Percentage ?? 2.5);
+                      const totalGstPct = cgst + sgst;
+                      const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
 
                       return (
                         <tr key={idx} style={{ borderBottom: "1px solid #e2e8f0" }}>
@@ -1319,7 +1322,8 @@ export default function WardReturnApprovals() {
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5 }}>{med.batch_number || "—"}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center" }}>{med.expiry_date || "—"}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center", fontWeight: 700 }}>{retQty}</td>
-                          <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right" }}>{rate.toFixed(2)}</td>
+                          <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right" }}>{mrpVal.toFixed(2)}</td>
+                          <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right" }}>{baseRate.toFixed(2)}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center" }}>{cgst}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center" }}>{sgst}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right", fontWeight: 700 }}>{amt.toFixed(2)}</td>

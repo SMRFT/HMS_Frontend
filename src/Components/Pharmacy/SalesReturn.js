@@ -2439,21 +2439,25 @@ const SalesReturn = () => {
                     <tr style={{ borderBottom: "1px dashed #000" }}>
                       <th style={{ textAlign: "left", padding: "3px 4px", width: "35px", fontWeight: "bold" }}>Qty</th>
                       <th style={{ textAlign: "left", padding: "3px 4px", fontWeight: "bold" }}>Particulars</th>
-                      <th style={{ textAlign: "right", padding: "3px 4px", width: "65px", fontWeight: "bold" }}>Re.cost</th>
-                      <th style={{ textAlign: "right", padding: "3px 4px", width: "55px", fontWeight: "bold" }}>Re.Qty</th>
+                      <th style={{ textAlign: "right", padding: "3px 4px", width: "60px", fontWeight: "bold" }}>Re.cost</th>
+                      <th style={{ textAlign: "right", padding: "3px 4px", width: "60px", fontWeight: "bold" }}>Rate</th>
+                      <th style={{ textAlign: "right", padding: "3px 4px", width: "50px", fontWeight: "bold" }}>Re.Qty</th>
                       <th style={{ textAlign: "center", padding: "3px 4px", width: "45px", fontWeight: "bold" }}>Gst</th>
-                      <th style={{ textAlign: "left", padding: "3px 4px", width: "95px", fontWeight: "bold" }}>Batch</th>
-                      <th style={{ textAlign: "center", padding: "3px 4px", width: "75px", fontWeight: "bold" }}>Expiry</th>
-                      <th style={{ textAlign: "right", padding: "3px 4px", width: "75px", fontWeight: "bold" }}>Amount</th>
+                      <th style={{ textAlign: "left", padding: "3px 4px", width: "90px", fontWeight: "bold" }}>Batch</th>
+                      <th style={{ textAlign: "center", padding: "3px 4px", width: "70px", fontWeight: "bold" }}>Expiry</th>
+                      <th style={{ textAlign: "right", padding: "3px 4px", width: "70px", fontWeight: "bold" }}>Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(printSlipData.items || []).map((it, idx) => {
                       const qty = it.billed_qty ?? it.qty ?? 1;
                       const name = (it.item_name || it.name || "Item").toUpperCase();
-                      const cost = parseFloat(it.re_cost ?? it.return_cost ?? 0).toFixed(2);
+                      const costNum = parseFloat(it.re_cost ?? it.return_cost ?? it.mrp ?? 0);
+                      const cost = costNum.toFixed(2);
                       const reQty = it.re_qty ?? it.return_qty ?? 1;
-                      const gst = it.gst ? (String(it.gst).includes("%") ? it.gst : `${it.gst}%`) : "5%";
+                      const gstStr = it.gst ? (String(it.gst).includes("%") ? it.gst : `${it.gst}%`) : "5%";
+                      const gstNum = parseFloat(String(gstStr).replace("%", "")) || 0;
+                      const baseRate = (gstNum > 0 ? (costNum / (1 + gstNum / 100)) : costNum).toFixed(2);
                       const batch = it.batch_number || it.batch || "—";
                       const expiry = it.expiry_date || it.expiry || "—";
                       const amt = parseFloat(it.amount ?? it.return_amount ?? 0).toFixed(2);
@@ -2463,8 +2467,9 @@ const SalesReturn = () => {
                           <td style={{ textAlign: "left", padding: "3px 4px", verticalAlign: "top" }}>{qty}</td>
                           <td style={{ textAlign: "left", padding: "3px 4px", verticalAlign: "top", wordBreak: "break-word" }}>{name}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{cost}</td>
+                          <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{baseRate}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{reQty}</td>
-                          <td style={{ textAlign: "center", padding: "3px 4px", verticalAlign: "top" }}>{gst}</td>
+                          <td style={{ textAlign: "center", padding: "3px 4px", verticalAlign: "top" }}>{gstStr}</td>
                           <td style={{ textAlign: "left", padding: "3px 4px", verticalAlign: "top" }}>{batch}</td>
                           <td style={{ textAlign: "center", padding: "3px 4px", verticalAlign: "top" }}>{expiry}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{amt}</td>
