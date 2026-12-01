@@ -947,6 +947,9 @@ const InvestigationBilling = () => {
     return name.startsWith("LAB") || no.startsWith("LAB");
   };
 
+  const isShBillType = (billName) =>
+    /\(SH\)\s*$/i.test(String(billName || ""));
+
   const handleBillTypeChange = async (
     billName,
     billType,
@@ -1014,11 +1017,16 @@ const InvestigationBilling = () => {
       }
     }
 
+    const payLaterDisabled = isShBillType(billName);
     setFormData((prev) => ({
       ...prev,
       billType: billName,
       bill_type: billType,
       billTypeNo: billTypeNo,
+      ...(payLaterDisabled &&
+        String(prev.paymentMethod || "").trim().toLowerCase() === "credit"
+        ? { paymentMethod: "", paymentStatus: "Pending" }
+        : {}),
       ...(billTypeNo !== "PACK" ? { package_id: "" } : {}),
       ...(clearProducts && {
         item: JSON.stringify(isLab ? [syringeProduct] : []),
@@ -1408,6 +1416,15 @@ const InvestigationBilling = () => {
     }
     if (!formData.paymentMethod?.trim()) {
       toast.warning("Please select a Payment Method!");
+      const pmSelect = document.querySelector('select[name="paymentMethod"]');
+      if (pmSelect) pmSelect.focus();
+      return false;
+    }
+    if (
+      isShBillType(formData.billType) &&
+      String(formData.paymentMethod || "").trim().toLowerCase() === "credit"
+    ) {
+      toast.warning("Pay Later is disabled for (SH) bill types. Please select Pay Now!");
       const pmSelect = document.querySelector('select[name="paymentMethod"]');
       if (pmSelect) pmSelect.focus();
       return false;
@@ -2453,7 +2470,9 @@ const InvestigationBilling = () => {
                 >
                   <option value="">Select Payment Method</option>
                   <option value="Cash">Pay Now</option>
-                  <option value="Credit">Pay Later</option>
+                  <option value="Credit" disabled={isShBillType(formData.billType)}>
+                    Pay Later
+                  </option>
                 </Select>
               </InputWrapper>
             </SummaryGrid>

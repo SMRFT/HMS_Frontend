@@ -48,16 +48,57 @@ export const isBillDeleted = (bill) =>
 export const isBillDeletePending = (bill) =>
   Boolean(
     bill &&
-    bill.is_delete_requested &&
+    (bill.is_delete_requested || bill.paymentStatus === "Delete Initiated") &&
     !isBillDeleted(bill) &&
     bill.is_approved !== true,
   );
 
+export const isBillRefundInitiated = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    ((Array.isArray(bill.refunds) &&
+      bill.refunds.some((r) => !r.is_approved)) ||
+      bill.paymentStatus === "Sales Refund Initiated"),
+  );
+
+export const isBillPartiallyRefunded = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    !isBillRefundInitiated(bill) &&
+    (bill.paymentStatus === "Partially Refunded" ||
+      (Array.isArray(bill.refunds) &&
+        bill.refunds.length > 0 &&
+        bill.refunds.every((r) => r.is_approved === true) &&
+        !bill.is_fully_refunded &&
+        Array.isArray(bill.item) &&
+        bill.item.length > 0)),
+  );
+
+export const isBillRefunded = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    !isBillRefundInitiated(bill) &&
+    !isBillPartiallyRefunded(bill) &&
+    ((Array.isArray(bill.refunds) &&
+      bill.refunds.length > 0 &&
+      bill.refunds.every((r) => r.is_approved === true)) ||
+      bill.is_fully_refunded ||
+      bill.paymentStatus === "Sales Refunded" ||
+      bill.paymentStatus === "Sales Returned"),
+  );
+
 export const getBillStatus = (bill) => {
   if (isBillDeleted(bill)) return "Deleted";
-  if (isBillDeletePending(bill)) return "Delete Pending";
-  if (bill.is_fully_refunded || bill.paymentStatus === "Sales Returned")
-    return "Sales Returned";
+  if (isBillDeletePending(bill)) return "Delete Initiated";
+  if (isBillRefundInitiated(bill)) return "Sales Refund Initiated";
+  if (isBillPartiallyRefunded(bill)) return "Partially Refunded";
+  if (isBillRefunded(bill)) return "Sales Refunded";
   return bill.paymentStatus || "Unknown";
 };
 
@@ -1237,7 +1278,7 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
               marginTop: 2,
             }}
           >
-            🗑 Delete Pending
+            🗑 Delete Initiated
           </span>
         )}
 
@@ -1369,7 +1410,7 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
                   color: colors.textMain,
                 }}
               >
-                {h.editRemarks || "—"}
+                {h.deleteRemarks || h.editRemarks || "—"}
               </span>
               {h.modified_by && (
                 <span
@@ -1422,10 +1463,41 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
               whiteSpace: "nowrap",
             }}
           >
-            ⏳ Delete Pending
+            ⏳ Delete Initiated
           </span>
-        ) : bill.is_fully_refunded ||
-          bill.paymentStatus === "Sales Returned" ? (
+        ) : isBillRefundInitiated(bill) ? (
+          <span
+            style={{
+              background: "#dbeafe",
+              color: "#1e40af",
+              border: "1px solid #93c5fd",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            ⏳ Sales Refund Initiated
+          </span>
+        ) : isBillPartiallyRefunded(bill) ? (
+          <span
+            style={{
+              background: "#ffedd5",
+              color: "#c2410c",
+              border: "1px solid #fdba74",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            🔁 Partially Refunded
+          </span>
+        ) : isBillRefunded(bill) ? (
           <span
             style={{
               background: "#fef3c7",
@@ -1439,7 +1511,7 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
               whiteSpace: "nowrap",
             }}
           >
-            🔁 Sales Returned
+            🔁 Sales Refunded
           </span>
         ) : (
           bill.paymentStatus
@@ -1490,8 +1562,10 @@ const BillsReport = () => {
       { value: "Paid", label: "Paid" },
       { value: "Pending", label: "Pending" },
       { value: "Deleted", label: "Deleted" },
-      { value: "Delete Pending", label: "Delete Pending" },
-      { value: "Sales Returned", label: "Sales Returned" },
+      { value: "Delete Initiated", label: "Delete Initiated" },
+      { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
+      { value: "Partially Refunded", label: "Partially Refunded" },
+      { value: "Sales Refunded", label: "Sales Refunded" },
       { value: "Cancelled", label: "Cancelled" },
     ],
     [],
@@ -1871,10 +1945,16 @@ const BillsReport = () => {
         paymentMethod: deleteBill.paymentMethod,
       });
       if (result.success) {
-        toast.success("Bill deleted successfully.");
-        setEstimateBills((prev) =>
-          prev.filter((b) => (b.investBillNo || b.EstBillNo) !== billNo),
+        const isCredit =
+          String(deleteBill.paymentMethod || "").trim().toLowerCase() ===
+          "credit";
+        toast.success(
+          result.data?.message ||
+            (isCredit
+              ? "Bill deleted successfully."
+              : "Delete request submitted for approval."),
         );
+        await fetchBills();
         handleDeleteCancel();
       } else {
         toast.error(result.error || "Failed to delete bill");
@@ -2738,8 +2818,12 @@ const BillsReport = () => {
           };
           const isDeleted = isBillDeleted(b);
           const deletePending = isBillDeletePending(b);
-          const isSalesReturned =
-            b.is_fully_refunded === true || b.paymentStatus === "Sales Returned";
+          const refundInitiated = isBillRefundInitiated(b);
+          const isPartiallyRefunded = isBillPartiallyRefunded(b);
+          const isRefunded = isBillRefunded(b);
+          const isFullyRefunded =
+            b.is_fully_refunded === true ||
+            b.paymentStatus === "Sales Returned";
 
           const isCash =
             String(b.paymentMethod || "")
@@ -2750,11 +2834,21 @@ const BillsReport = () => {
           const isEditApproved = b.is_approved === true || !isCash;
 
           const editDisabled =
-            isDeleted || isSalesReturned || !isPending || locked || deletePending;
+            isDeleted ||
+            isFullyRefunded ||
+            refundInitiated ||
+            !isPending ||
+            locked ||
+            deletePending;
           const deleteDisabled =
-            isDeleted || isSalesReturned || !isPending || locked || deletePending;
+            isDeleted ||
+            isFullyRefunded ||
+            refundInitiated ||
+            !isPending ||
+            locked ||
+            deletePending;
           const refundDisabled =
-            isDeleted || isSalesReturned || isPending || locked || deletePending;
+            isDeleted || isFullyRefunded || isPending || locked || deletePending;
           const printDisabled =
             isDeleted ||
             (isCash && isEdited && !isEditApproved) ||
@@ -2833,15 +2927,17 @@ const BillsReport = () => {
               title: "Edit Bill",
               sub: isDeleted
                 ? "Disabled (Bill is Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Sales Returned)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : !isPending
-                        ? "Locked (Not pending)"
-                        : "Modify bill items",
+                : refundInitiated
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Sales Refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : !isPending
+                          ? "Locked (Not pending)"
+                          : "Modify bill items",
               disabled: editDisabled,
               theme: {
                 bg: "#fffbeb",
@@ -2857,15 +2953,17 @@ const BillsReport = () => {
               title: "Delete Bill",
               sub: isDeleted
                 ? "Disabled (Already Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Sales Returned)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : !isPending
-                        ? "Locked (Not pending)"
-                        : "Permanently remove",
+                : refundInitiated
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Sales Refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : !isPending
+                          ? "Locked (Not pending)"
+                          : "Permanently remove",
               disabled: deleteDisabled,
               theme: {
                 bg: "#fef2f2",
@@ -2881,15 +2979,17 @@ const BillsReport = () => {
               title: "Refund",
               sub: isDeleted
                 ? "Disabled (Bill is Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Already fully refunded)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : isPending
-                        ? "Not available (Pending)"
-                        : "Refund selected items",
+                : refundInitiated && isFullyRefunded
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Already fully refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : isPending
+                          ? "Not available (Pending)"
+                          : "Refund selected items",
               disabled: refundDisabled,
               theme: {
                 bg: "#ecfeff",
@@ -2948,7 +3048,14 @@ const BillsReport = () => {
                         ) || "Patient"}
                       </strong>
                       <StatusBadge
-                        $ok={!isPending && !isDeleted && !isSalesReturned}
+                        $ok={
+                          !isPending &&
+                          !isDeleted &&
+                          !isRefunded &&
+                          !isPartiallyRefunded &&
+                          !refundInitiated &&
+                          !deletePending
+                        }
                         style={
                           isDeleted
                             ? {
@@ -2956,20 +3063,44 @@ const BillsReport = () => {
                               color: "#b91c1c",
                               border: "1.5px solid #fca5a5",
                             }
-                            : isSalesReturned
+                            : deletePending
                               ? {
-                                background: "#fef3c7",
-                                color: "#92400e",
-                                border: "1.5px solid #fcd34d",
+                                background: "#fffbeb",
+                                color: "#b45309",
+                                border: "1.5px solid #fde68a",
                               }
-                              : {}
+                              : refundInitiated
+                                ? {
+                                  background: "#dbeafe",
+                                  color: "#1e40af",
+                                  border: "1.5px solid #93c5fd",
+                                }
+                                : isPartiallyRefunded
+                                  ? {
+                                    background: "#ffedd5",
+                                    color: "#c2410c",
+                                    border: "1.5px solid #fdba74",
+                                  }
+                                  : isRefunded
+                                    ? {
+                                      background: "#fef3c7",
+                                      color: "#92400e",
+                                      border: "1.5px solid #fcd34d",
+                                    }
+                                    : {}
                         }
                       >
                         {isDeleted
                           ? "🗑️ Deleted"
-                          : isSalesReturned
-                            ? "🔁 Sales Returned"
-                            : b.paymentStatus || "—"}
+                          : deletePending
+                            ? "⏳ Delete Initiated"
+                            : refundInitiated
+                              ? "⏳ Sales Refund Initiated"
+                              : isPartiallyRefunded
+                                ? "🔁 Partially Refunded"
+                                : isRefunded
+                                  ? "🔁 Sales Refunded"
+                                  : b.paymentStatus || "—"}
                       </StatusBadge>
                     </div>
                     <ActionsInfoGrid>
@@ -3093,9 +3224,13 @@ const BillsReport = () => {
                           viewBill.original_items.length > 0
                           ? viewBill.original_items
                           : [];
-                    const isBillReturned =
+                    const isBillReturned = Boolean(
                       viewBill.is_fully_refunded ||
-                      viewBill.paymentStatus === "Sales Returned";
+                      viewBill.paymentStatus === "Sales Returned",
+                    );
+                    const refundBadgeLabel = isBillRefundInitiated(viewBill)
+                      ? "Refund Initiated"
+                      : "Refunded";
 
                     return displayItems.length > 0 ? (
                       displayItems.map((item, idx) => (
@@ -3116,7 +3251,7 @@ const BillsReport = () => {
                                   fontWeight: 600,
                                 }}
                               >
-                                Refunded
+                                {refundBadgeLabel}
                               </span>
                             ) : null}
                           </ModalTd>
@@ -3571,15 +3706,19 @@ const BillsReport = () => {
                         >
                           <span
                             style={{
-                              background: "#fef3c7",
-                              color: "#92400e",
+                              background:
+                                entry.action === "delete" ? "#fee2e2" : "#fef3c7",
+                              color:
+                                entry.action === "delete" ? "#b91c1c" : "#92400e",
                               fontWeight: 700,
                               fontSize: "0.74rem",
                               padding: "2px 8px",
                               borderRadius: 4,
                             }}
                           >
-                            Edit #{editNum}
+                            {entry.action === "delete"
+                              ? "🗑️ Delete"
+                              : `Edit #${editNum}`}
                           </span>
                           <span
                             style={{
@@ -3629,7 +3768,9 @@ const BillsReport = () => {
                               color: colors.textMuted,
                             }}
                           >
-                            👤 Edited by:{" "}
+                            {entry.action === "delete"
+                              ? "👤 Deleted by: "
+                              : "👤 Edited by: "}
                             <strong>
                               {entry.modified_by_name ||
                                 entry.modified_by ||
@@ -3647,8 +3788,8 @@ const BillsReport = () => {
                         </span>
                       </div>
 
-                      {/* Edit Remarks */}
-                      {entry.editRemarks && (
+                      {/* Edit / Delete Remarks */}
+                      {(entry.deleteRemarks || entry.editRemarks) && (
                         <div
                           style={{
                             padding: "6px 12px",
@@ -3658,7 +3799,8 @@ const BillsReport = () => {
                             color: "#92400e",
                           }}
                         >
-                          <strong>Remarks:</strong> {entry.editRemarks}
+                          <strong>Remarks:</strong>{" "}
+                          {entry.deleteRemarks || entry.editRemarks}
                         </div>
                       )}
 
@@ -3674,7 +3816,7 @@ const BillsReport = () => {
                             }}
                           >
                             No specific field value changes recorded; remarks: "
-                            {entry.editRemarks || "—"}"
+                            {entry.deleteRemarks || entry.editRemarks || "—"}"
                           </div>
                         ) : (
                           <table
