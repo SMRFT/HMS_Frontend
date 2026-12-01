@@ -1323,7 +1323,15 @@ const formatBillData = (bills, employeeName = "") => {
       cashier_id:     b.cashier_id     || b.created_by || "",
       medicine_particulars: parseMedicineParticulars(b.medicine_particulars).filter((m) => {
         if (!m || typeof m !== "object") return false;
-        if (m.deleted_is || m.is_deleted || m.is_active === false) return false;
+        if (m.deleted_is || m.is_deleted || m.is_active === false || m.is_out_of_stock) return false;
+        const isEstimate = String(b.billing_status || "").toLowerCase() === "estimate" || Boolean(b.estimate_no);
+        if (!isEstimate) {
+          const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+          const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+          if (bQty !== null && bQty <= 0) return false;
+          if (dQty !== null && dQty <= 0) return false;
+          if (m.save_later || m.is_save_later) return false;
+        }
         const history = m.edit_history || [];
         if (Array.isArray(history) && history.length > 0) {
           const delQty = history
@@ -1432,6 +1440,11 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
 
   // ── Print ─────────────────────────────────────────────────────────────────
   const handlePrint = async (bill) => {
+    const printableItems = Array.isArray(bill?.medicine_particulars) ? bill.medicine_particulars : [];
+    if (printableItems.length === 0) {
+      showToast({ type: "warning", message: "No items to print." });
+      return;
+    }
     setPrintBill(bill);
     if (bill && bill.uhid && (!bill.inpatient_number || !bill.room_no || !bill.insurance_name)) {
       try {
@@ -1472,6 +1485,10 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
   };
 
   const handlePrintNow = () => {
+    if (!printBill?.medicine_particulars || printBill.medicine_particulars.length === 0) {
+      showToast({ type: "warning", message: "No items to print." });
+      return;
+    }
     if (!allowBillPrint(printBill)) return;
     const content = document.getElementById("print-area").innerHTML;
     const win = window.open("", "", "width=960,height=700");
@@ -2128,6 +2145,8 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                   String(printBill.billing_status || "").toLowerCase().includes("processing") ||
                   String(printBill.billing_status || "").toLowerCase().includes("partially")
                 );
+                const isEst = String(printBill.billing_status || "").toLowerCase() === "estimate" || Boolean(printBill.estimate_no);
+                const isPrintPaid = ["paid", "billed", "completed"].includes(String(printBill.billing_status || "").toLowerCase());
                 const allMeds = rawMeds.filter((m) => {
                   if (m.deleted_is || m.is_deleted || m.is_active === false) return false;
                   const history = m.edit_history || [];
@@ -2138,15 +2157,21 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                     const origQty = Number(m.qty || m.quantity || 0);
                     if (delQty >= origQty && origQty > 0) return false;
                   }
-                  if (isPartiallyBilled && m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") {
-                    return Number(m.dispatched_qty || 0) > 0;
+                  if (!isEst) {
+                    if (m.is_out_of_stock || m.save_later || m.is_save_later) return false;
+                    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+                    const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+                    if (bQty !== null && bQty <= 0) return false;
+                    if (dQty !== null && dQty <= 0) return false;
                   }
                   return Number(m.qty || m.quantity || 0) > 0;
                 }).map((m) => {
-                  const dQty = Number(m.dispatched_qty);
-                  if (isPartiallyBilled && !isNaN(dQty) && dQty > 0) {
-                    return { ...m, qty: dQty, quantity: dQty };
-                  }
+                  const bq = Number(m.billed_qty);
+                  const dq = Number(m.dispatched_qty);
+                  const useQty = (!isNaN(bq) && bq > 0) ? bq
+                    : (isPartiallyBilled && !isNaN(dq) && dq > 0) ? dq
+                    : null;
+                  if (useQty) return { ...m, qty: useQty, quantity: useQty };
                   return m;
                 });
                 const previewPages = chunkMedicinesForPrint(allMeds);
@@ -2316,10 +2341,13 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                           {pageMeds && pageMeds.length > 0 ? (
                             pageMeds.map((med, i) => {
                               const qty      = Number(med.qty !== undefined ? med.qty : (med.quantity ?? 0));
+                              const bQty     = Number(med.billed_qty);
                               const dQty     = Number(med.dispatched_qty);
-                              const displayQty = (isPartiallyBilled && med.dispatched_qty !== undefined && med.dispatched_qty !== null && med.dispatched_qty !== "" && !isNaN(dQty))
-                                ? dQty
-                                : qty;
+                              const displayQty = (med.billed_qty !== undefined && med.billed_qty !== null && med.billed_qty !== "" && !isNaN(bQty) && bQty > 0)
+                                ? bQty
+                                : (med.dispatched_qty !== undefined && med.dispatched_qty !== null && med.dispatched_qty !== "" && !isNaN(dQty) && dQty > 0)
+                                  ? dQty
+                                  : qty;
                               const price    = Number(med.mrp !== undefined && Number(med.mrp) > 0 ? med.mrp : (med.price ?? 0));
                               const amt      = Number(
                                 med.total !== undefined && Number(med.total) > 0
