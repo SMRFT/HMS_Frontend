@@ -21,16 +21,41 @@ const monthAgo = () => {
 // ─── Print stylesheet injected once ─────────────────────────
 const PRINT_STYLES = `
   @media print {
+    html, body {
+      height: auto !important;
+      overflow: visible !important;
+      background: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     body * { visibility: hidden !important; }
+    .dds-modal-overlay {
+      position: static !important;
+      inset: auto !important;
+      overflow: visible !important;
+      height: auto !important;
+      background: #fff !important;
+      padding: 0 !important;
+      display: block !important;
+    }
+    .dds-modal-card {
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      max-width: none !important;
+      display: block !important;
+    }
+    .dds-no-print { display: none !important; }
     #dds-print-area, #dds-print-area * { visibility: visible !important; }
     #dds-print-area {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 99999 !important;
+      position: static !important;
+      inset: auto !important;
+      width: 100% !important;
+      height: auto !important;
+      overflow: visible !important;
       background: #fff !important;
       padding: 0 !important;
     }
-    @page { size: A4; margin: 14mm 14mm 14mm 14mm; }
+    @page { size: A4; margin: 12mm; }
   }
 `;
 
@@ -48,6 +73,7 @@ export default function PrintDialysisDischargeSummary() {
   // inject print styles once
   useEffect(() => {
     const tag = document.createElement("style");
+    tag.id = "dds-print-style-tag";
     tag.innerHTML = PRINT_STYLES;
     document.head.appendChild(tag);
     return () => document.head.removeChild(tag);
@@ -94,7 +120,53 @@ export default function PrintDialysisDischargeSummary() {
   };
 
   const handleModalPrint = () => {
-    window.print();
+    const el = printRef.current;
+    if (!el) {
+      window.print();
+      return;
+    }
+    const win = window.open("", "", "width=960,height=750");
+    if (!win) {
+      window.print();
+      return;
+    }
+    const compStyleEl = document.getElementById("dds-component-styles");
+    const rawCss = compStyleEl ? compStyleEl.innerHTML.replace(/@import[^;]+;/g, "") : "";
+    const stylesHtml = rawCss ? `<style>${rawCss}</style>` : "";
+
+    win.document.open();
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Dialysis Discharge Summary</title>
+          ${stylesHtml}
+          <style>
+            @page { size: A4; margin: 12mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; font-family: 'DM Sans','Segoe UI',sans-serif; height: auto !important; overflow: visible !important; }
+            #dds-print-area { display: block !important; position: static !important; width: 100% !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
+            .rpt-card { overflow: visible !important; }
+            .rpt-card-body, .rpt-card-body > div { overflow: visible !important; }
+            table { page-break-inside: auto; }
+            tr { page-break-inside: avoid; page-break-after: auto; }
+            thead { display: table-header-group; }
+          </style>
+        </head>
+        <body><div id="dds-print-area" class="active">${el.innerHTML}</div></body>
+      </html>
+    `);
+    win.document.close();
+    win.focus();
+    win.onafterprint = () => {
+      try { win.close(); } catch (e) { }
+    };
+    win.requestAnimationFrame(() => {
+      setTimeout(() => {
+        win.print();
+      }, 150);
+    });
   };
 
   const handleCloseModal = () => {
@@ -102,9 +174,18 @@ export default function PrintDialysisDischargeSummary() {
     setPrintRecord(null);
   };
 
+  useEffect(() => {
+    if (!showPrintModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") handleCloseModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showPrintModal]);
+
   return (
     <div style={{ fontFamily: "'DM Sans','Segoe UI',sans-serif", minHeight: "100vh", background: "#f0f4f8" }}>
-      <style>{`
+      <style id="dds-component-styles">{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -480,18 +561,27 @@ export default function PrintDialysisDischargeSummary() {
 
       {/* ── Print Modal ── */}
       {showPrintModal && printRecord && (
-        <div style={{
-          position: "fixed", inset: 0, zIndex: 9999,
-          background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)",
-          display: "flex", alignItems: "flex-start", justifyContent: "center",
-          overflowY: "auto", padding: "32px 16px"
-        }}>
-          <div style={{
-            background: "#fff", borderRadius: 16, width: "100%", maxWidth: 900,
-            boxShadow: "0 24px 60px rgba(0,0,0,.22)",
-            display: "flex", flexDirection: "column"
-          }}>
-            <div style={{
+        <div
+          className="dds-modal-overlay"
+          onClick={handleCloseModal}
+          style={{
+            position: "fixed", inset: 0, zIndex: 99999,
+            background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)",
+            display: "flex", alignItems: "flex-start", justifyContent: "center",
+            overflowY: "auto", padding: "32px 16px"
+          }}
+        >
+          <div
+            className="dds-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#fff", borderRadius: 16, width: "100%", maxWidth: 900,
+              boxShadow: "0 24px 60px rgba(0,0,0,.22)",
+              display: "flex", flexDirection: "column"
+            }}
+          >
+            <div className="dds-no-print" style={{
+              position: "relative", zIndex: 10,
               background: "linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #14b8a6 100%)",
               borderRadius: "16px 16px 0 0", padding: "16px 24px",
               display: "flex", alignItems: "center", justifyContent: "space-between"
@@ -501,7 +591,8 @@ export default function PrintDialysisDischargeSummary() {
               </div>
               <div style={{ display: "flex", gap: 10 }}>
                 <button
-                  onClick={handleModalPrint}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleModalPrint(); }}
                   style={{
                     padding: "8px 20px", background: "#fff", color: "#0f766e",
                     border: "none", borderRadius: 8, fontWeight: 700, fontSize: 13.5,
@@ -511,7 +602,8 @@ export default function PrintDialysisDischargeSummary() {
                   🖨️ Print
                 </button>
                 <button
-                  onClick={handleCloseModal}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleCloseModal(); }}
                   style={{
                     padding: "8px 16px", background: "rgba(255,255,255,.18)", color: "#fff",
                     border: "1px solid rgba(255,255,255,.3)", borderRadius: 8, fontWeight: 700,
@@ -547,31 +639,31 @@ function PrintReport({ record: r }) {
     typeof r.hd_sessions === "string"
       ? r.hd_sessions
       : typeof r.hdsessions === "string"
-      ? r.hdsessions
-      : Array.isArray(r.hd_sessions)
-      ? r.hd_sessions
-      : Array.isArray(r.hdsessions)
-      ? r.hdsessions
-      : "";
+        ? r.hdsessions
+        : Array.isArray(r.hd_sessions)
+          ? r.hd_sessions
+          : Array.isArray(r.hdsessions)
+            ? r.hdsessions
+            : "";
   const complications =
     typeof r.complications_during_hd === "string"
       ? r.complications_during_hd
       : typeof r.complications === "string"
-      ? r.complications
-      : Array.isArray(r.complications_during_hd)
-      ? r.complications_during_hd
-      : Array.isArray(r.complications)
-      ? r.complications
-      : "";
+        ? r.complications
+        : Array.isArray(r.complications_during_hd)
+          ? r.complications_during_hd
+          : Array.isArray(r.complications)
+            ? r.complications
+            : "";
   const advice = Array.isArray(r.advice_on_discharge) ? r.advice_on_discharge : [];
   const labList =
     Array.isArray(r.lab_reports) && r.lab_reports.length > 0
       ? r.lab_reports
       : Array.isArray(r.testdetails) && r.testdetails.length > 0
-      ? r.testdetails
-      : Array.isArray(r.blood_investigations)
-      ? r.blood_investigations
-      : [];
+        ? r.testdetails
+        : Array.isArray(r.blood_investigations)
+          ? r.blood_investigations
+          : [];
   const printDate = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
 
   return (
@@ -645,13 +737,13 @@ function PrintReport({ record: r }) {
                     Array.isArray(t.parameters) && t.parameters.length > 0
                       ? t.parameters
                       : [
-                          {
-                            name: t.testname || "Result",
-                            value: t.value || "-",
-                            unit: t.unit || "",
-                            reference_range: t.reference_range || "-",
-                          },
-                        ];
+                        {
+                          name: t.testname || "Result",
+                          value: t.value || "-",
+                          unit: t.unit || "",
+                          reference_range: t.reference_range || "-",
+                        },
+                      ];
                   return params.map((p, pIdx) => (
                     <tr key={`${tIdx}-${pIdx}`}>
                       {pIdx === 0 && (
