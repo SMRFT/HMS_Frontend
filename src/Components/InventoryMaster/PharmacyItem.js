@@ -476,7 +476,9 @@ const PharmacyItem = () => {
         String(c.composition_id).trim() === strId ||
         String(c.composition_name || "").trim().toLowerCase() === strId.toLowerCase()
     );
-    return comp ? comp.composition_name : String(id);
+    if (!comp) return /^\d+$/.test(strId) ? "—" : strId;
+    const cname = String(comp.composition_name || "").trim();
+    return !cname || cname.toUpperCase() === "NONE" ? "—" : cname;
   };
 
   const getCategoryName = (id) => {
@@ -1083,7 +1085,11 @@ const PharmacyItem = () => {
                     </InvTd>
                     <InvTd style={{ textTransform: "uppercase" }}>{String(item.brand_name || "—").toUpperCase()}</InvTd>
                     <InvTd style={{ fontSize: "0.8rem", maxWidth: 240, textTransform: "uppercase" }}>
-                      {String(item.chemical_composition_name || getCompositionName(item.chemical_composition) || "").toUpperCase()}
+                      {String(
+                        item.chemical_composition_name && item.chemical_composition_name !== "NONE"
+                          ? item.chemical_composition_name
+                          : getCompositionName(item.chemical_composition) || "—"
+                      ).toUpperCase()}
                     </InvTd>
                     <InvTd style={{ fontFamily: "monospace", fontSize: "0.8rem" }}>{item.hsn || "—"}</InvTd>
                     <InvTd style={{ fontWeight: 700, color: InvTheme.accent }}>
@@ -1510,7 +1516,7 @@ const PharmacyItem = () => {
                             <div>{row.ref}</div>
                             {row.invoice_no && (
                               <div style={{ fontSize: "0.72rem", color: "#475569", fontWeight: 500, marginTop: 1 }}>
-                                Inv: <span style={{ fontFamily: "monospace", color: "#0f172a" }}>{row.invoice_no}</span>
+                                Inv: <span style={{ color: "#0f172a" }}>{row.invoice_no}</span>
                               </div>
                             )}
                             {row.order_number && (
@@ -1532,21 +1538,8 @@ const PharmacyItem = () => {
                               <span style={{ color: "#94a3b8" }}>—</span>
                             )}
                           </td>
-                          <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>
-                            <span
-                              style={{
-                                background: "#f1f5f9",
-                                padding: "2px 7px",
-                                borderRadius: 4,
-                                fontFamily: "monospace",
-                                fontSize: "0.78rem",
-                                fontWeight: 600,
-                                color: "#334155",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              {row.batch}
-                            </span>
+                          <td style={{ padding: "8px 10px", color: "#334155", fontWeight: 600, whiteSpace: "nowrap" }}>
+                            {row.batch || "—"}
                           </td>
                           <td style={{ padding: "8px 10px", color: "#475569", whiteSpace: "nowrap" }}>
                             {row.expiry || "—"}
@@ -1599,20 +1592,8 @@ const PharmacyItem = () => {
                               </div>
                             ) : null}
                           </td>
-                          <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
-                            <span
-                              style={{
-                                background: "#ecfdf5",
-                                color: "#065f46",
-                                padding: "2px 8px",
-                                borderRadius: 12,
-                                fontWeight: 600,
-                                fontSize: "0.75rem",
-                                border: "1px solid #a7f3d0",
-                              }}
-                            >
-                              {row.tax_percent || (row.p_cst ? `${Number(row.p_cst) + Number(row.p_tps)}%` : "0%")}
-                            </span>
+                          <td style={{ padding: "8px 10px", textAlign: "center", color: "#1e293b", fontWeight: 600, whiteSpace: "nowrap" }}>
+                            {row.tax_percent || (row.p_cst ? `${Number(row.p_cst) + Number(row.p_tps)}%` : "0%")}
                           </td>
                           <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
                             <span
