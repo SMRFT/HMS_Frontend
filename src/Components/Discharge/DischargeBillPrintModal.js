@@ -700,8 +700,9 @@ const NormalBillSheet = ({
   const roomNumber = String(bill.room_no || pd.room_no || pd.roomNo || pd.bed_no || "—").toUpperCase();
   const billId = String(bill.estimate_number || bill.bill_id || bill.discharge_id || bill.bill_no || "—").toUpperCase();
 
-  // Address lines formatting matching reference
+  // Address line formatting (1 or 2 lines, not vertical list)
   const addrParts = String(address).split(",").map(p => p.trim()).filter(Boolean);
+  const addressLine = addrParts.join(", ");
 
   return (
     <div className="bill-page" style={{
@@ -714,144 +715,172 @@ const NormalBillSheet = ({
       fontSize: isA5 ? "10.5px" : "12px",
       lineHeight: isA5 ? "1.3" : "1.4"
     }}>
-      {/* ── TOP HEADER (LOGO + HOSPITAL DETAILS + BILL TYPE) ── */}
-      {withHeader ? (
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: isA5 ? 6 : 10 }}>
-          <tbody>
-            <tr>
-              <td style={{ width: isA5 ? "52px" : "64px", verticalAlign: "middle", padding: "0 8px 0 0" }}>
-                <img
-                  src={smrftLogo}
-                  alt="Shanmuga Logo"
-                  width={isA5 ? 44 : 56}
-                  height={isA5 ? 44 : 56}
-                  style={{ width: isA5 ? 44 : 56, height: isA5 ? 44 : 56, objectFit: "contain", display: "block" }}
-                  onError={(e) => { e.target.style.display = "none"; }}
-                />
-              </td>
-              <td style={{ verticalAlign: "top", textAlign: "left" }}>
-                <div style={{ fontSize: isA5 ? "13px" : "15px", fontWeight: "800", letterSpacing: "0.5px", color: "#111", textTransform: "uppercase" }}>
-                  SHANMUGA HOSPITAL LIMITED
-                </div>
-                <div style={{ fontSize: isA5 ? "10px" : "11.5px", color: "#222", marginTop: 1 }}>
-                  51/24.Saradha College Road, Salem - 636007
-                </div>
-                <div style={{ fontSize: isA5 ? "9.5px" : "11px", color: "#222", marginTop: 1 }}>
-                  04272706666 &nbsp;|&nbsp; CIN: L85110TZ2020PLC033974
-                </div>
-                <div style={{ fontSize: isA5 ? "9.5px" : "11px", color: "#222" }}>
-                  GST No: 33ABDCS8326A1ZP
-                </div>
-              </td>
-              <td style={{ width: isA5 ? "110px" : "140px", verticalAlign: "bottom", textAlign: "right", paddingBottom: 2 }}>
-                <div style={{ fontSize: isA5 ? "13px" : "15px", fontWeight: "800", letterSpacing: "0.5px", color: "#111", textTransform: "uppercase" }}>
-                  {isCredit ? "CREDIT BILL" : "CASH BILL"}
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      ) : (
-        <div className="letterpad-spacer" style={{ height: `${headerSpacerHeight}px`, minHeight: `${headerSpacerHeight}px` }} />
-      )}
-
-      {/* Divider Line */}
-      <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "6px 0 4px" : "8px 0 6px" }} />
-
-      {/* ── SUBHEADER: DISCHARGE BILL - GST EXEMPT & COMPANY NAME ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "2px 0" }}>
-        <tbody>
+      {/* ── UNIFIED PRINT TABLE: REPEATING HEADER + PATIENT DETAILS + ITEMS ── */}
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "11px" : "12.5px" }}>
+        <colgroup>
+          <col style={{ width: isA5 ? "35px" : "45px" }} />
+          <col />
+          <col style={{ width: isA5 ? "65px" : "80px" }} />
+          <col style={{ width: isA5 ? "90px" : "110px" }} />
+        </colgroup>
+        <thead style={{ display: "table-header-group" }}>
           <tr>
-            <td style={{ textAlign: "left", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.4px", textTransform: "uppercase" }}>
-              {isBreakdown ? "DISCHARGE BILL (BREAKDOWN)" : "DISCHARGE BILL"} &nbsp;&nbsp;-&nbsp;&nbsp; GST EXEMPT
-            </td>
-            {isCredit && companyName && (
-              <td style={{ textAlign: "right", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.5px", textTransform: "uppercase" }}>
-                {companyName}
-              </td>
-            )}
-          </tr>
-        </tbody>
-      </table>
-
-      {/* Divider Line */}
-      <div style={{ borderTop: "1px solid #000", margin: "4px 0 6px" }} />
-
-      {/* ── PATIENT & BILL DETAILS (2 COLUMNS WITH ALIGNED COLONS) ── */}
-      <table style={{
-        width: "100%",
-        borderCollapse: "collapse",
-        tableLayout: "fixed",
-        fontSize: isA5 ? "10px" : "11.5px",
-        margin: "2px 0",
-        fontFamily: "Arial, Helvetica, sans-serif"
-      }}>
-        <tbody>
-          <tr>
-            <td style={{ width: isA5 ? "16%" : "15%", fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>UHID</td>
-            <td style={{ width: "2%", textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ width: isA5 ? "32%" : "33%", fontWeight: "bold", padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{opNumber}</td>
-            <td style={{ width: isA5 ? "20%" : "18%", fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>SH-Bill No</td>
-            <td style={{ width: "2%", textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ width: isA5 ? "28%" : "30%", fontWeight: "bold", padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{billNo}</td>
-          </tr>
-          <tr>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Name</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ fontWeight: "bold", padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{patientName}</td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>IP Number</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{ipNumber}</td>
-          </tr>
-          <tr>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Guardian</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{guardian}</td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Billdate</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{billDate}</td>
-          </tr>
-          <tr>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Address</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>
-              {addrParts.length > 0 ? (
-                addrParts.map((p, i) => (
-                  <div key={i} style={{ textTransform: "uppercase" }}>{p}</div>
-                ))
+            <th colSpan={4} style={{ padding: 0, fontWeight: "normal", textAlign: "left" }}>
+              {/* ── TOP HEADER (LOGO + HOSPITAL DETAILS + BILL TYPE) ── */}
+              {withHeader ? (
+                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: isA5 ? 6 : 10 }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: isA5 ? "52px" : "64px", verticalAlign: "middle", padding: "0 8px 0 0" }}>
+                        <img
+                          src={smrftLogo}
+                          alt="Shanmuga Logo"
+                          width={isA5 ? 44 : 56}
+                          height={isA5 ? 44 : 56}
+                          style={{ width: isA5 ? 44 : 56, height: isA5 ? 44 : 56, objectFit: "contain", display: "block" }}
+                          onError={(e) => { e.target.style.display = "none"; }}
+                        />
+                      </td>
+                      <td style={{ verticalAlign: "top", textAlign: "left" }}>
+                        <div style={{ fontSize: isA5 ? "13px" : "15px", fontWeight: "800", letterSpacing: "0.5px", color: "#111", textTransform: "uppercase" }}>
+                          SHANMUGA HOSPITAL LIMITED
+                        </div>
+                        <div style={{ fontSize: isA5 ? "10px" : "11.5px", color: "#222", marginTop: 1 }}>
+                          51/24.Saradha College Road, Salem - 636007
+                        </div>
+                        <div style={{ fontSize: isA5 ? "9.5px" : "11px", color: "#222", marginTop: 1 }}>
+                          04272706666 &nbsp;|&nbsp; CIN: L85110TZ2020PLC033974
+                        </div>
+                        <div style={{ fontSize: isA5 ? "9.5px" : "11px", color: "#222" }}>
+                          GST No: 33ABDCS8326A1ZP
+                        </div>
+                      </td>
+                      <td style={{ width: isA5 ? "110px" : "140px", verticalAlign: "bottom", textAlign: "right", paddingBottom: 2 }}>
+                        <div style={{ fontSize: isA5 ? "13px" : "15px", fontWeight: "800", letterSpacing: "0.5px", color: "#111", textTransform: "uppercase" }}>
+                          {isCredit ? "CREDIT BILL" : "CASH BILL"}
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               ) : (
-                <span>—</span>
+                <div className="letterpad-spacer" style={{ height: `${headerSpacerHeight}px`, minHeight: `${headerSpacerHeight}px` }} />
               )}
-            </td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>DOA</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{doa}</td>
-          </tr>
-          <tr>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Doctor</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ fontWeight: "bold", padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{doctor}</td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>DOD</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{dod}</td>
-          </tr>
-          <tr>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Department</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 4px 1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{department}</td>
-            <td style={{ fontWeight: "bold", padding: "1px 2px", verticalAlign: "top" }}>Room Number</td>
-            <td style={{ textAlign: "center", padding: "1px 0", verticalAlign: "top" }}>:</td>
-            <td style={{ padding: "1px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{roomNumber}</td>
-          </tr>
-        </tbody>
-      </table>
 
-      {/* Divider Line */}
-      <div style={{ borderTop: "1px solid #000", margin: "6px 0 4px" }} />
+              {/* Divider Line */}
+              <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "6px 0 4px" : "8px 0 6px" }} />
 
-      {/* ── ITEMS TABLE ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "10px" : "11.5px", margin: "4px 0" }}>
-        <thead>
+              {/* ── SUBHEADER: DISCHARGE BILL - GST EXEMPT & COMPANY NAME ── */}
+              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "2px 0" }}>
+                <tbody>
+                  <tr>
+                    <td style={{ textAlign: "left", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.4px", textTransform: "uppercase" }}>
+                      {isBreakdown ? "DISCHARGE BILL (BREAKDOWN)" : "DISCHARGE BILL"} &nbsp;&nbsp;-&nbsp;&nbsp; GST EXEMPT
+                    </td>
+                    {isCredit && companyName && (
+                      <td style={{ textAlign: "right", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.5px", textTransform: "uppercase" }}>
+                        {companyName}
+                      </td>
+                    )}
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* Divider Line */}
+              <div style={{ borderTop: "1px solid #000", margin: "4px 0 6px" }} />
+
+              {/* ── PATIENT & BILL DETAILS (LEFT & RIGHT ALIGNED PROPERLY) ── */}
+              <table style={{
+                width: "100%",
+                borderCollapse: "collapse",
+                fontSize: isA5 ? "11px" : "12.5px",
+                margin: "2px 0",
+                fontFamily: "Arial, Helvetica, sans-serif"
+              }}>
+                <tbody>
+                  <tr>
+                    <td style={{ width: "63%", verticalAlign: "top", padding: 0 }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                        <tbody>
+                          <tr>
+                            <td style={{ width: isA5 ? "23%" : "20%", fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>UHID</td>
+                            <td style={{ width: "3%", textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ width: isA5 ? "74%" : "77%", fontWeight: "bold", padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{opNumber}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>Name</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ fontWeight: "800", fontSize: isA5 ? "12px" : "13.5px", padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{patientName}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>Guardian</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{guardian}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>Address</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word", textTransform: "uppercase", lineHeight: "1.3" }}>
+                              {addressLine || <span>—</span>}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>Doctor</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{doctor}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 2px", verticalAlign: "top" }}>Department</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 0", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 10px 1.5px 2px", verticalAlign: "top", wordBreak: "break-word" }}>{department}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </td>
+                    <td style={{ width: "37%", verticalAlign: "top", padding: 0, textAlign: "right" }}>
+                      <table style={{ borderCollapse: "collapse", marginLeft: "auto" }}>
+                        <tbody>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>SH-Bill No</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{billNo}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>IP Number</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{ipNumber}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>Billdate</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{billDate}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>DOA</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{doa}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>DOD</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{dod}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ fontWeight: "bold", padding: "1.5px 4px 1.5px 0", verticalAlign: "top", textAlign: "left", whiteSpace: "nowrap" }}>Room Number</td>
+                            <td style={{ textAlign: "center", padding: "1.5px 4px", verticalAlign: "top" }}>:</td>
+                            <td style={{ padding: "1.5px 0 1.5px 4px", verticalAlign: "top", textAlign: "right", whiteSpace: "nowrap" }}>{roomNumber}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* Divider Line */}
+              <div style={{ borderTop: "1px solid #000", margin: "6px 0 4px" }} />
+            </th>
+          </tr>
           <tr style={{ borderBottom: "1.5px solid #000" }}>
             <th style={{ width: isA5 ? "35px" : "45px", textAlign: "left", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Slno</th>
             <th style={{ textAlign: "left", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Description</th>
@@ -884,33 +913,35 @@ const NormalBillSheet = ({
         </tbody>
       </table>
 
+      <div style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
+
       {/* Divider Line */}
       <div style={{ borderTop: "1.5px solid #000", margin: "6px 0 4px" }} />
 
       {/* ── TOTALS (LEFT: DISCOUNT & IP RETURN, RIGHT: TOTALS TABLE) ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "4px 0 6px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "6px 0 8px" }}>
         <tbody>
           <tr>
             <td style={{ width: "45%", verticalAlign: "top", textAlign: "left", padding: 0 }}>
               {(discAmt > 0 || salesReturnAmt > 0) && (
-                <table style={{ borderCollapse: "collapse", fontSize: isA5 ? "10px" : "12px" }}>
+                <table style={{ borderCollapse: "collapse", fontSize: isA5 ? "13px" : "15px" }}>
                   <tbody>
                     {discAmt > 0 && (
                       <tr>
-                        <td style={{ padding: isA5 ? "1.5px 6px 1.5px 0" : "2px 8px 2px 0", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                        <td style={{ padding: isA5 ? "2px 8px 2px 0" : "3px 10px 3px 0", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", whiteSpace: "nowrap" }}>
                           Discount :
                         </td>
-                        <td style={{ padding: isA5 ? "1.5px 0" : "2px 0", fontWeight: "bold", minWidth: 60 }}>
+                        <td style={{ padding: isA5 ? "2px 0" : "3px 0", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", minWidth: 70 }}>
                           {discAmt % 1 === 0 ? discAmt : discAmt.toFixed(2)}
                         </td>
                       </tr>
                     )}
                     {salesReturnAmt > 0 && (
                       <tr>
-                        <td style={{ padding: isA5 ? "1.5px 6px 1.5px 0" : "2px 8px 2px 0", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                        <td style={{ padding: isA5 ? "2px 8px 2px 0" : "3px 10px 3px 0", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", whiteSpace: "nowrap" }}>
                           Ipreturn :
                         </td>
-                        <td style={{ padding: isA5 ? "1.5px 0" : "2px 0", fontWeight: "bold", minWidth: 60 }}>
+                        <td style={{ padding: isA5 ? "2px 0" : "3px 0", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", minWidth: 70 }}>
                           {salesReturnAmt % 1 === 0 ? salesReturnAmt : salesReturnAmt.toFixed(2)}
                         </td>
                       </tr>
@@ -920,43 +951,43 @@ const NormalBillSheet = ({
               )}
             </td>
             <td style={{ width: "55%", verticalAlign: "top", textAlign: "right", padding: 0 }}>
-              <table style={{ borderCollapse: "collapse", fontSize: isA5 ? "10px" : "12px", marginLeft: "auto" }}>
+              <table style={{ borderCollapse: "collapse", fontSize: isA5 ? "13px" : "15px", marginLeft: "auto" }}>
                 <tbody>
                   <tr>
-                    <td style={{ padding: isA5 ? "1.5px 12px 1.5px 0" : "2px 16px 2px 0", textAlign: "right", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                    <td style={{ padding: isA5 ? "2px 12px 2px 0" : "3px 16px 3px 0", textAlign: "right", fontWeight: "800", fontSize: isA5 ? "14px" : "17px", whiteSpace: "nowrap" }}>
                       Total :
                     </td>
-                    <td style={{ padding: isA5 ? "1.5px 0" : "2px 0", textAlign: "right", fontWeight: "bold", minWidth: 80 }}>
+                    <td style={{ padding: isA5 ? "2px 0" : "3px 0", textAlign: "right", fontWeight: "800", fontSize: isA5 ? "14px" : "17px", minWidth: 100 }}>
                       {totalAmt % 1 === 0 ? totalAmt : totalAmt.toFixed(2)}
                     </td>
                   </tr>
                   {advAmt > 0 && (
                     <tr>
-                      <td style={{ padding: isA5 ? "1.5px 12px 1.5px 0" : "2px 16px 2px 0", textAlign: "right", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                      <td style={{ padding: isA5 ? "2px 12px 2px 0" : "3px 16px 3px 0", textAlign: "right", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", whiteSpace: "nowrap" }}>
                         Advance :
                       </td>
-                      <td style={{ padding: isA5 ? "1.5px 0" : "2px 0", textAlign: "right", fontWeight: "bold", minWidth: 80 }}>
+                      <td style={{ padding: isA5 ? "2px 0" : "3px 0", textAlign: "right", fontWeight: "800", fontSize: isA5 ? "13px" : "15px", minWidth: 100 }}>
                         {advAmt % 1 === 0 ? advAmt : advAmt.toFixed(2)}
                       </td>
                     </tr>
                   )}
                   <tr>
                     <td style={{
-                      padding: isA5 ? "2px 12px 2px 0" : "3px 16px 3px 0",
+                      padding: isA5 ? "3px 12px 3px 0" : "4px 16px 4px 0",
                       textAlign: "right",
-                      fontWeight: "800",
-                      fontSize: isA5 ? "11px" : "13px",
+                      fontWeight: "900",
+                      fontSize: isA5 ? "16px" : "19px",
                       whiteSpace: "nowrap",
                       color: netAmt < 0 ? "#b91c1c" : "inherit"
                     }}>
                       {netAmt < 0 ? "Refund Amount :" : "Net Amount :"}
                     </td>
                     <td style={{
-                      padding: isA5 ? "2px 0" : "3px 0",
+                      padding: isA5 ? "3px 0" : "4px 0",
                       textAlign: "right",
-                      fontWeight: "800",
-                      fontSize: isA5 ? "11px" : "13px",
-                      minWidth: 80,
+                      fontWeight: "900",
+                      fontSize: isA5 ? "16px" : "19px",
+                      minWidth: 100,
                       color: netAmt < 0 ? "#b91c1c" : "inherit"
                     }}>
                       {fmt(netAmt)}
@@ -1017,6 +1048,7 @@ const NormalBillSheet = ({
         lineHeight: "1.3"
       }}>
         Health care services provided by a clinical establishment are exempt under Notification No. 12/2017-Central Tax (Rate). This is a GST-Exempt Invoice
+      </div>
       </div>
     </div>
   );
@@ -1808,6 +1840,9 @@ export const PrintSheet = React.forwardRef(({
             padding: 0 !important;
             margin: 0 !important;
           }
+          .bill-page thead {
+            display: table-header-group !important;
+          }
           .bill-page-1 {
             page-break-after: always !important;
             break-after: page !important;
@@ -2375,9 +2410,10 @@ const DischargeBillPrintModal = ({ isOpen, bill, onClose, defaultViewMode = "NOR
       mso-paper-source: 0;
     }
     div.Section1 { page: Section1; }
-    body { font-family: 'Times New Roman', Times, serif; font-size: ${isA5 ? "7.5pt" : "8.5pt"}; color: #000; margin: 0; padding: 0; }
-    table { width: 100% !important; max-width: 100% !important; border-collapse: collapse; font-family: 'Times New Roman', Times, serif; }
-    td, th { font-family: 'Times New Roman', Times, serif; font-size: ${isA5 ? "6.8pt" : "7.5pt"}; padding: 2px; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: ${isA5 ? "8pt" : "9pt"}; color: #000; margin: 0; padding: 0; }
+    table { border-collapse: collapse; font-family: Arial, Helvetica, sans-serif; }
+    thead { display: table-header-group; }
+    td, th { font-family: Arial, Helvetica, sans-serif; font-size: ${isA5 ? "7.5pt" : "8.5pt"}; padding: 2px; }
     img { max-width: 100%; }
     .no-print { display: none; }
     .bill-page { width: 100% !important; margin: 0 !important; }

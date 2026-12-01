@@ -123,8 +123,8 @@ const getTodayIsoDate = () => {
    STYLED COMPONENTS
    ───────────────────────────────────────────────────────────── */
 const InquiryContainer = styled.div`
-  padding: clamp(10px, 1.2vw, 22px);
-  background: #f8fafc;
+  padding: clamp(12px, 1.4vw, 24px);
+  background: linear-gradient(180deg, #f1f5f9 0%, #f8fafc 100%);
   min-height: 100vh;
   font-family: ${T.font};
   box-sizing: border-box;
@@ -133,17 +133,26 @@ const InquiryContainer = styled.div`
 
 /* ── Top Header ── */
 const HeaderBar = styled.div`
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-  border-radius: 10px;
-  padding: clamp(12px, 1.4vw, 20px);
+  background: linear-gradient(135deg, #115e59 0%, #0f766e 45%, #0d9488 100%);
+  border-radius: 14px;
+  padding: clamp(14px, 1.5vw, 22px) clamp(16px, 1.8vw, 24px);
   color: #fff;
-  margin-bottom: 14px;
-  box-shadow: 0 4px 16px rgba(13, 148, 136, 0.2);
+  margin-bottom: 16px;
+  box-shadow: 0 8px 24px -4px rgba(13, 148, 136, 0.28);
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at top right, rgba(255, 255, 255, 0.14), transparent 55%);
+    pointer-events: none;
+  }
 `;
 
 const HeaderTitle = styled.div`
@@ -192,11 +201,11 @@ const BackToSummaryBtn = styled.button`
 /* ── Search Toolbar ── */
 const SearchCard = styled.div`
   background: ${T.white};
-  border: 1.5px solid ${T.grayBorder};
-  border-radius: 10px;
-  padding: clamp(10px, 1.2vw, 16px);
-  margin-bottom: 14px;
-  box-shadow: ${T.shadowSm};
+  border: 1px solid ${T.grayBorder};
+  border-radius: 14px;
+  padding: clamp(12px, 1.4vw, 18px);
+  margin-bottom: 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
 `;
 
 const SearchForm = styled.form`
@@ -284,22 +293,27 @@ const ClearButton = styled.button`
 `;
 
 const SearchTypeToggle = styled.div`
-  display: flex;
+  display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 8px;
+  padding: 4px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  margin-bottom: 12px;
 `;
 
 const TypePill = styled.button`
-  padding: 4px 10px;
-  font-size: 0.72rem;
+  padding: 6px 13px;
+  font-size: 0.74rem;
   font-weight: 700;
-  border-radius: 20px;
-  border: 1px solid ${p => p.$active ? T.primary : T.grayBorder};
-  background: ${p => p.$active ? T.primaryLt : "#fff"};
+  border-radius: 7px;
+  border: none;
+  background: ${p => p.$active ? "#fff" : "transparent"};
   color: ${p => p.$active ? T.primaryDk : T.textMuted};
+  box-shadow: ${p => p.$active ? "0 1px 4px rgba(15, 23, 42, 0.1)" : "none"};
   cursor: pointer;
-  transition: all 0.12s;
-  &:hover { border-color: ${T.primary}; }
+  transition: all 0.15s ease;
+  &:hover { color: ${T.primaryDk}; }
 `;
 
 const SpinIcon = styled.span`
@@ -327,17 +341,18 @@ const DailyCardsGrid = styled.div`
 
 const DailyMetricCard = styled.div`
   background: ${p => p.$bg || "#fff"};
-  border: 2px solid ${p => p.$active ? p.$activeBorder : p.$border || T.grayBorder};
-  border-radius: 10px;
+  border: 1.5px solid ${p => p.$active ? p.$activeBorder : p.$border || T.grayBorder};
+  border-top: 4px solid ${p => p.$activeBorder || T.primary};
+  border-radius: 12px;
   padding: 16px 18px;
   cursor: pointer;
-  transition: all 0.18s ease;
-  box-shadow: ${p => p.$active ? "0 6px 20px rgba(0,0,0,0.08)" : T.shadowSm};
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: ${p => p.$active ? "0 10px 24px -6px rgba(15, 23, 42, 0.12)" : T.shadowSm};
   transform: ${p => p.$active ? "translateY(-2px)" : "none"};
 
   &:hover {
     transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.09);
+    box-shadow: 0 12px 26px -6px rgba(15, 23, 42, 0.12);
     border-color: ${p => p.$activeBorder || T.primary};
   }
 `;
@@ -462,14 +477,20 @@ const QuickDateBtn = styled.button`
 /* ── Activity Tables ── */
 const TableContainer = styled.div`
   background: #fff;
-  border: 1.5px solid ${T.grayBorder};
-  border-radius: 10px;
+  border: 1px solid ${T.grayBorder};
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: ${T.shadowSm};
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+`;
+
+const TableScrollWrap = styled.div`
+  width: 100%;
+  overflow: auto;
+  max-height: min(560px, 68vh);
 `;
 
 const TableHeaderSummary = styled.div`
-  padding: 12px 16px;
+  padding: 13px 18px;
   background: ${p => p.$bg || "#f8fafc"};
   border-bottom: 1px solid ${T.grayBorder};
   display: flex;
@@ -480,7 +501,7 @@ const TableHeaderSummary = styled.div`
 
   h3 {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.94rem;
     font-weight: 800;
     color: ${p => p.$color || T.textMain};
     display: flex;
@@ -491,36 +512,44 @@ const TableHeaderSummary = styled.div`
 
 const ModernTable = styled.table`
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.82rem;
   background: #fff;
 `;
 
 const MTh = styled.th`
-  background: #f1f5f9;
-  padding: 10px 12px;
-  font-size: 0.7rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  padding: 11px 14px;
+  font-size: 0.69rem;
   font-weight: 800;
   color: ${T.textMid};
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-bottom: 1px solid ${T.grayBorder};
+  letter-spacing: 0.05em;
+  border-bottom: 1.5px solid ${T.grayBorder};
   text-align: ${p => p.$align || "left"};
   white-space: nowrap;
 `;
 
 const MTd = styled.td`
-  padding: 10px 12px;
+  padding: 10px 14px;
   color: ${T.textMain};
   border-bottom: 1px solid #f1f5f9;
   text-align: ${p => p.$align || "left"};
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 `;
 
 const MTr = styled.tr`
-  transition: background 0.1s ease;
+  transition: background 0.12s ease;
+  &:nth-child(even) {
+    background: #fcfcfd;
+  }
   &:hover {
-    background: #f8fafc;
+    background: #f0fdfa;
   }
 `;
 
@@ -550,12 +579,51 @@ const ActionEnquiryBtn = styled.button`
 /* ── Hero Patient Profile Card (Single Patient View) ── */
 const PatientHero = styled.div`
   background: ${T.white};
-  border: 1.5px solid ${T.grayBorder};
-  border-radius: 10px;
-  padding: clamp(12px, 1.4vw, 20px);
-  margin-bottom: 14px;
-  box-shadow: ${T.shadowSm};
+  border: 1px solid ${T.grayBorder};
+  border-top: 4px solid ${T.primary};
+  border-radius: 14px;
+  padding: clamp(14px, 1.5vw, 22px);
+  margin-bottom: 16px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
   animation: ${fadeIn} 0.25s ease both;
+`;
+
+const MiniAvatar = styled.span`
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: ${p => p.$isIp ? T.greenLt : T.primaryLt};
+  color: ${p => p.$isIp ? T.greenDk : T.primaryDk};
+  border: 1px solid ${p => p.$isIp ? "#86efac" : "#99f6e4"};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+`;
+
+const InlineClearBtn = styled.button`
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: #e2e8f0;
+  color: ${T.textMid};
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s;
+  &:hover {
+    background: #cbd5e1;
+    color: ${T.textMain};
+  }
 `;
 
 const HeroTop = styled.div`
@@ -993,6 +1061,7 @@ const Enquiry = () => {
   const [searchMode,     setSearchMode]     = useState("ALL"); // ALL, UHID, IP, MOBILE
   const [loading,        setLoading]        = useState(false);
   const [inquiryData,    setInquiryData]    = useState(null);
+  const [matchedPatients, setMatchedPatients] = useState(null);
 
   // Daily Summary States (Initial Dashboard)
   const [summaryData,    setSummaryData]    = useState(null);
@@ -1149,7 +1218,7 @@ const Enquiry = () => {
   }, [fetchDailySummary, fromDate, toDate]);
 
   /* ── 2. Search Specific Patient ── */
-  const handleSearch = useCallback(async (customQuery) => {
+  const handleSearch = useCallback(async (customQuery, forceExact = false) => {
     const q = (customQuery !== undefined ? customQuery : searchParam).trim();
     if (!q) {
       toast.warning("Please enter a UHID, IP Number, or Mobile number");
@@ -1160,7 +1229,14 @@ const Enquiry = () => {
     try {
       let queryParams = new URLSearchParams();
 
-      if (searchMode === "UHID") {
+      if (forceExact) {
+        if (searchMode === "IP" && !q.includes("/")) {
+          queryParams.set("ip_number", q);
+        } else {
+          queryParams.set("search", q);
+        }
+        queryParams.set("exact", "1");
+      } else if (searchMode === "UHID") {
         queryParams.set("uhid", q);
       } else if (searchMode === "IP") {
         queryParams.set("ip_number", q);
@@ -1173,7 +1249,12 @@ const Enquiry = () => {
       const response = await apiRequest(`${HmsBaseUrl}patient-inquiry/?${queryParams.toString()}`, "GET");
       const res = response?.data || response;
 
-      if (res && res.success && res.patient) {
+      if (res && res.success && res.is_match_list) {
+        setMatchedPatients(res.patients || []);
+        setInquiryData(null);
+        setSearchParam(q);
+        toast.info(`Found ${res.count || (res.patients || []).length} patient(s) for "${q}". Click View Enquiry to load details.`);
+      } else if (res && res.success && res.patient) {
         setInquiryData(res);
         setSearchParam(q);
         setExpandedVisits({});
@@ -1182,11 +1263,13 @@ const Enquiry = () => {
         const errorMsg = res?.message || response?.error || "No records found for this patient";
         toast.error(errorMsg);
         setInquiryData(null);
+        setMatchedPatients(null);
       }
     } catch (err) {
       console.error("Patient inquiry error:", err);
       toast.error(err?.response?.data?.message || err?.message || "Failed to fetch patient history");
       setInquiryData(null);
+      setMatchedPatients(null);
     } finally {
       setLoading(false);
     }
@@ -1195,6 +1278,7 @@ const Enquiry = () => {
   const handleClear = () => {
     setSearchParam("");
     setInquiryData(null);
+    setMatchedPatients(null);
     setFilterText("");
     fetchDailySummary(fromDate, toDate);
   };
@@ -1202,7 +1286,7 @@ const Enquiry = () => {
   const handleSelectPatient = (patientIdentifier) => {
     if (!patientIdentifier) return;
     setSearchParam(patientIdentifier);
-    handleSearch(patientIdentifier);
+    handleSearch(patientIdentifier, true);
   };
 
   const patient    = inquiryData?.patient || {};
@@ -1306,6 +1390,7 @@ const Enquiry = () => {
     return sorted.filter(v => {
       if (dateRange === "ALL") return true;
       const vDate = new Date(v.dateStr);
+      if (isNaN(vDate.getTime())) return false;
       const diffDays = (now - vDate) / (1000 * 60 * 60 * 24);
       if (dateRange === "30DAYS") return diffDays <= 30;
       if (dateRange === "6MONTHS") return diffDays <= 180;
@@ -1416,8 +1501,13 @@ const Enquiry = () => {
             </p>
           </HeaderTitle>
 
-          <HeaderActions>
-            {inquiryData && (
+          <HeaderActions style={{ position: "relative", zIndex: 1 }}>
+            {inquiryData && matchedPatients && matchedPatients.length > 0 && (
+              <BackToSummaryBtn onClick={() => setInquiryData(null)}>
+                ← Back to Results ({matchedPatients.length})
+              </BackToSummaryBtn>
+            )}
+            {(inquiryData || matchedPatients) && (
               <BackToSummaryBtn onClick={handleClear}>
                 ← Back to Summary
               </BackToSummaryBtn>
@@ -1448,6 +1538,7 @@ const Enquiry = () => {
               <SearchInput
                 ref={searchInputRef}
                 type="text"
+                style={{ paddingRight: searchParam ? 36 : 12 }}
                 placeholder={
                   searchMode === "UHID"   ? "e.g. S026/00548" :
                   searchMode === "IP"     ? "e.g. S026/500017" :
@@ -1463,6 +1554,20 @@ const Enquiry = () => {
                 onKeyDown={handleSearchKeyDown}
                 autoComplete="off"
               />
+              {searchParam && (
+                <InlineClearBtn
+                  type="button"
+                  title="Clear search input"
+                  aria-label="Clear search input"
+                  onClick={() => {
+                    setSearchParam("");
+                    setShowSug(false);
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  ✕
+                </InlineClearBtn>
+              )}
               {showSug && patientSuggestions.length > 0 && (
                 <div
                   ref={sugDropRef}
@@ -1548,7 +1653,7 @@ const Enquiry = () => {
               )}
             </SearchButton>
 
-            {inquiryData && (
+            {(inquiryData || matchedPatients) && (
               <ClearButton type="button" onClick={handleClear}>
                 ✕ Clear &amp; Return
               </ClearButton>
@@ -1557,9 +1662,88 @@ const Enquiry = () => {
         </SearchCard>
 
         {/* ═════════════════════════════════════════════════════════════
+            MATCHING PATIENTS LIST (Mobile / Multi-Match Selection)
+            ═════════════════════════════════════════════════════════════ */}
+        {!inquiryData && matchedPatients && (
+          <TableContainer style={{ marginBottom: "18px" }}>
+            <TableHeaderSummary $bg="#f0fdfa" $color={T.primaryDk}>
+              <h3>
+                <span>👥</span>
+                <span>Matching Patients ({matchedPatients.length})</span>
+                <InfoTag style={{ background: "#fff", borderColor: "#99f6e4", color: T.primaryDk }}>
+                  Click View Enquiry to load full details
+                </InfoTag>
+              </h3>
+              <ActionEnquiryBtn onClick={() => setMatchedPatients(null)}>
+                ← Back to Summary
+              </ActionEnquiryBtn>
+            </TableHeaderSummary>
+            {matchedPatients.length === 0 ? (
+              <EmptyNotice>No patients found matching your search.</EmptyNotice>
+            ) : (
+              <TableScrollWrap tabIndex={0} role="region" aria-label="Matching patients list">
+                <ModernTable>
+                  <thead>
+                    <tr>
+                      <MTh>#</MTh>
+                      <MTh>UHID</MTh>
+                      <MTh>Patient Name</MTh>
+                      <MTh>Age / Gender</MTh>
+                      <MTh>Mobile</MTh>
+                      <MTh>Latest IP / Status</MTh>
+                      <MTh>City / Area</MTh>
+                      <MTh>Registered Date</MTh>
+                      <MTh $align="center">Action</MTh>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matchedPatients.map((pt, idx) => (
+                      <MTr key={pt.uhid || idx}>
+                        <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
+                        <MTd>
+                          <strong style={{ color: T.primaryDk, cursor: "pointer" }} onClick={() => handleSelectPatient(pt.uhid)}>
+                            {pt.uhid}
+                          </strong>
+                        </MTd>
+                        <MTd>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <MiniAvatar $isIp={pt.isAdmitted}>
+                              {(pt.name || "P").charAt(0).toUpperCase()}
+                            </MiniAvatar>
+                            <strong>{pt.name}</strong>
+                          </div>
+                        </MTd>
+                        <MTd>{pt.age ? `${pt.age} ${pt.age_type || "Y"}` : "—"} / {pt.gender || "—"}</MTd>
+                        <MTd>{pt.mobilePhone || "—"}</MTd>
+                        <MTd>
+                          {pt.latestIpNumber ? (
+                            <InfoTag style={{ background: pt.isAdmitted ? T.greenLt : "#f1f5f9", color: pt.isAdmitted ? T.greenDk : T.textMid }}>
+                              {pt.latestIpNumber} {pt.isAdmitted ? "• Admitted" : ""}
+                            </InfoTag>
+                          ) : (
+                            <span style={{ color: T.textMuted }}>OP Only</span>
+                          )}
+                        </MTd>
+                        <MTd>{[pt.area, pt.city].filter(Boolean).join(", ") || "—"}</MTd>
+                        <MTd>{formatDateStr(pt.registeredDate) || "—"}</MTd>
+                        <MTd $align="center">
+                          <ActionEnquiryBtn onClick={() => handleSelectPatient(pt.uhid)}>
+                            🔍 View Enquiry
+                          </ActionEnquiryBtn>
+                        </MTd>
+                      </MTr>
+                    ))}
+                  </tbody>
+                </ModernTable>
+              </TableScrollWrap>
+            )}
+          </TableContainer>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════
             INITIAL VIEW: REGISTERED, ADMISSION & DISCHARGE OVERVIEW
             ═════════════════════════════════════════════════════════════ */}
-        {!inquiryData && (
+        {!inquiryData && !matchedPatients && (
           <SummaryHeroCard>
             {/* 3 Metric Summary Cards */}
             <DailyCardsGrid>
@@ -1679,9 +1863,7 @@ const Enquiry = () => {
                   onChange={(e) => {
                     const val = e.target.value;
                     setFromDate(val);
-                    const newTo = val > toDate ? val : toDate;
                     if (val > toDate) setToDate(val);
-                    fetchDailySummary(val, newTo);
                   }}
                 />
 
@@ -1693,9 +1875,7 @@ const Enquiry = () => {
                   value={toDate}
                   min={fromDate}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    setToDate(val);
-                    fetchDailySummary(fromDate, val);
+                    setToDate(e.target.value);
                   }}
                 />
 
@@ -1780,56 +1960,58 @@ const Enquiry = () => {
                     )}
                   </EmptyNotice>
                 ) : (
-                  <ModernTable>
-                    <thead>
-                      <tr>
-                        <MTh>#</MTh>
-                        <MTh>UHID</MTh>
-                        <MTh>Patient Name</MTh>
-                        <MTh>Age / Gender</MTh>
-                        <MTh>Mobile</MTh>
-                        <MTh>Consulting Doctor</MTh>
-                        <MTh>Category / Insurance</MTh>
-                        <MTh>City / Area</MTh>
-                        <MTh>Reg Time</MTh>
-                        <MTh $align="center">Action</MTh>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDailyRegistered.map((pt, idx) => (
-                        <MTr key={pt.uhid || idx}>
-                          <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
-                          <MTd>
-                            <strong style={{ color: T.primaryDk, cursor: "pointer" }} onClick={() => handleSelectPatient(pt.uhid)}>
-                              {pt.uhid}
-                            </strong>
-                          </MTd>
-                          <MTd>
-                            <strong>{pt.name}</strong>
-                          </MTd>
-                          <MTd>
-                            {pt.age ? `${pt.age} ${pt.age_type || 'Y'}` : "—"} / {pt.gender || "—"}
-                          </MTd>
-                          <MTd>{pt.mobilePhone || "—"}</MTd>
-                          <MTd>{pt.doctorName || "—"}</MTd>
-                          <MTd>
-                            <InfoTag style={{ background: pt.customerType === "Insurance" ? T.purpleLt : "#f1f5f9", color: pt.customerType === "Insurance" ? T.purpleDk : T.textMid }}>
-                              {pt.customerType || "General"}
-                            </InfoTag>
-                          </MTd>
-                          <MTd>{[pt.area, pt.city].filter(Boolean).join(", ") || "—"}</MTd>
-                          <MTd>
-                            {formatTimeStr(pt.created_date) || "—"}
-                          </MTd>
-                          <MTd $align="center">
-                            <ActionEnquiryBtn onClick={() => handleSelectPatient(pt.uhid)}>
-                              🔍 View Enquiry
-                            </ActionEnquiryBtn>
-                          </MTd>
-                        </MTr>
-                      ))}
-                    </tbody>
-                  </ModernTable>
+                  <TableScrollWrap tabIndex={0} role="region" aria-label="Registered patients list">
+                    <ModernTable>
+                      <thead>
+                        <tr>
+                          <MTh>#</MTh>
+                          <MTh>UHID</MTh>
+                          <MTh>Patient Name</MTh>
+                          <MTh>Age / Gender</MTh>
+                          <MTh>Mobile</MTh>
+                          <MTh>Consulting Doctor</MTh>
+                          <MTh>Category / Insurance</MTh>
+                          <MTh>City / Area</MTh>
+                          <MTh>Reg Time</MTh>
+                          <MTh $align="center">Action</MTh>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredDailyRegistered.map((pt, idx) => (
+                          <MTr key={pt.uhid || idx}>
+                            <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
+                            <MTd>
+                              <strong style={{ color: T.primaryDk, cursor: "pointer" }} onClick={() => handleSelectPatient(pt.uhid)}>
+                                {pt.uhid}
+                              </strong>
+                            </MTd>
+                            <MTd>
+                              <strong>{pt.name}</strong>
+                            </MTd>
+                            <MTd>
+                              {pt.age ? `${pt.age} ${pt.age_type || 'Y'}` : "—"} / {pt.gender || "—"}
+                            </MTd>
+                            <MTd>{pt.mobilePhone || "—"}</MTd>
+                            <MTd>{pt.doctorName || "—"}</MTd>
+                            <MTd>
+                              <InfoTag style={{ background: pt.customerType === "Insurance" ? T.purpleLt : "#f1f5f9", color: pt.customerType === "Insurance" ? T.purpleDk : T.textMid }}>
+                                {pt.customerType || "General"}
+                              </InfoTag>
+                            </MTd>
+                            <MTd>{[pt.area, pt.city].filter(Boolean).join(", ") || "—"}</MTd>
+                            <MTd>
+                              {formatTimeStr(pt.created_date) || "—"}
+                            </MTd>
+                            <MTd $align="center">
+                              <ActionEnquiryBtn onClick={() => handleSelectPatient(pt.uhid)}>
+                                🔍 View Enquiry
+                              </ActionEnquiryBtn>
+                            </MTd>
+                          </MTr>
+                        ))}
+                      </tbody>
+                    </ModernTable>
+                  </TableScrollWrap>
                 )}
               </TableContainer>
             )}
@@ -1897,62 +2079,64 @@ const Enquiry = () => {
                     )}
                   </EmptyNotice>
                 ) : (
-                  <ModernTable>
-                    <thead>
-                      <tr>
-                        <MTh>#</MTh>
-                        <MTh>IP Number</MTh>
-                        <MTh>UHID</MTh>
-                        <MTh>Patient Name</MTh>
-                        <MTh>Age / Gender</MTh>
-                        <MTh>Room &amp; Bed</MTh>
-                        <MTh>Admitting Doctor</MTh>
-                        <MTh>Admission Time</MTh>
-                        <MTh $align="right">Advance Paid</MTh>
-                        <MTh>Status</MTh>
-                        <MTh $align="center">Action</MTh>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDailyAdmissions.map((adm, idx) => (
-                        <MTr key={adm.ipNumber || idx}>
-                          <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
-                          <MTd>
-                            <strong style={{ color: T.greenDk, cursor: "pointer" }} onClick={() => handleSelectPatient(adm.ipNumber)}>
-                              {adm.ipNumber}
-                            </strong>
-                          </MTd>
-                          <MTd>{adm.uhid}</MTd>
-                          <MTd>
-                            <strong>{adm.name}</strong>
-                          </MTd>
-                          <MTd>
-                            {adm.age ? `${adm.age} ${adm.age_type || 'Y'}` : "—"} / {adm.gender || "—"}
-                          </MTd>
-                          <MTd>
-                            <strong>Room {adm.roomNo}</strong> (Bed {adm.bedNo})
-                          </MTd>
-                          <MTd>{adm.admittingDoctorName || adm.consultingDoctorName || "—"}</MTd>
-                          <MTd>
-                            {formatTimeStr(adm.admissionDateTime) || formatDateStr(adm.admissionDateTime)}
-                          </MTd>
-                          <MTd $align="right">
-                            <strong style={{ color: T.greenDk }}>₹{Number(adm.advance_paid || 0).toLocaleString("en-IN")}</strong>
-                          </MTd>
-                          <MTd>
-                            <StatusBadge $bg={adm.is_discharged ? T.blueLt : T.greenLt} $color={adm.is_discharged ? T.blueDk : T.greenDk}>
-                              {adm.is_discharged ? "Discharged" : "Admitted"}
-                            </StatusBadge>
-                          </MTd>
-                          <MTd $align="center">
-                            <ActionEnquiryBtn onClick={() => handleSelectPatient(adm.ipNumber || adm.uhid)}>
-                              🔍 View Enquiry
-                            </ActionEnquiryBtn>
-                          </MTd>
-                        </MTr>
-                      ))}
-                    </tbody>
-                  </ModernTable>
+                  <TableScrollWrap tabIndex={0} role="region" aria-label="Admitted patients list">
+                    <ModernTable>
+                      <thead>
+                        <tr>
+                          <MTh>#</MTh>
+                          <MTh>IP Number</MTh>
+                          <MTh>UHID</MTh>
+                          <MTh>Patient Name</MTh>
+                          <MTh>Age / Gender</MTh>
+                          <MTh>Room &amp; Bed</MTh>
+                          <MTh>Admitting Doctor</MTh>
+                          <MTh>Admission Time</MTh>
+                          <MTh $align="right">Advance Paid</MTh>
+                          <MTh>Status</MTh>
+                          <MTh $align="center">Action</MTh>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredDailyAdmissions.map((adm, idx) => (
+                          <MTr key={adm.ipNumber || idx}>
+                            <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
+                            <MTd>
+                              <strong style={{ color: T.greenDk, cursor: "pointer" }} onClick={() => handleSelectPatient(adm.ipNumber)}>
+                                {adm.ipNumber}
+                              </strong>
+                            </MTd>
+                            <MTd>{adm.uhid}</MTd>
+                            <MTd>
+                              <strong>{adm.name}</strong>
+                            </MTd>
+                            <MTd>
+                              {adm.age ? `${adm.age} ${adm.age_type || 'Y'}` : "—"} / {adm.gender || "—"}
+                            </MTd>
+                            <MTd>
+                              <strong>Room {adm.roomNo}</strong> (Bed {adm.bedNo})
+                            </MTd>
+                            <MTd>{adm.admittingDoctorName || adm.consultingDoctorName || "—"}</MTd>
+                            <MTd>
+                              {formatTimeStr(adm.admissionDateTime) || formatDateStr(adm.admissionDateTime)}
+                            </MTd>
+                            <MTd $align="right">
+                              <strong style={{ color: T.greenDk }}>₹{Number(adm.advance_paid || 0).toLocaleString("en-IN")}</strong>
+                            </MTd>
+                            <MTd>
+                              <StatusBadge $bg={adm.is_discharged ? T.blueLt : T.greenLt} $color={adm.is_discharged ? T.blueDk : T.greenDk}>
+                                {adm.is_discharged ? "Discharged" : "Admitted"}
+                              </StatusBadge>
+                            </MTd>
+                            <MTd $align="center">
+                              <ActionEnquiryBtn onClick={() => handleSelectPatient(adm.ipNumber || adm.uhid)}>
+                                🔍 View Enquiry
+                              </ActionEnquiryBtn>
+                            </MTd>
+                          </MTr>
+                        ))}
+                      </tbody>
+                    </ModernTable>
+                  </TableScrollWrap>
                 )}
               </TableContainer>
             )}
@@ -1977,60 +2161,62 @@ const Enquiry = () => {
                     </p>
                   </EmptyNotice>
                 ) : (
-                  <ModernTable>
-                    <thead>
-                      <tr>
-                        <MTh>#</MTh>
-                        <MTh>IP Number</MTh>
-                        <MTh>UHID</MTh>
-                        <MTh>Patient Name</MTh>
-                        <MTh>Age / Gender</MTh>
-                        <MTh>Discharge Bill No</MTh>
-                        <MTh $align="right">Gross Total</MTh>
-                        <MTh $align="right">Net Amount</MTh>
-                        <MTh>Status</MTh>
-                        <MTh $align="center">Action</MTh>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDailyDischarges.map((dis, idx) => (
-                        <MTr key={dis.ipNumber || idx}>
-                          <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
-                          <MTd>
-                            <strong style={{ color: T.blueDk, cursor: "pointer" }} onClick={() => handleSelectPatient(dis.ipNumber || dis.uhid)}>
-                              {dis.ipNumber}
-                            </strong>
-                          </MTd>
-                          <MTd>{dis.uhid}</MTd>
-                          <MTd>
-                            <strong>{dis.name}</strong>
-                          </MTd>
-                          <MTd>
-                            {dis.age ? `${dis.age} Y` : "—"} / {dis.gender || "—"}
-                          </MTd>
-                          <MTd>
-                            <strong>{dis.bill_no || "—"}</strong>
-                          </MTd>
-                          <MTd $align="right">
-                            ₹{Number(dis.total_amount || 0).toLocaleString("en-IN")}
-                          </MTd>
-                          <MTd $align="right">
-                            <strong style={{ color: T.primaryDk }}>₹{Number(dis.net_amount || 0).toLocaleString("en-IN")}</strong>
-                          </MTd>
-                          <MTd>
-                            <StatusBadge $bg={T.blueLt} $color={T.blueDk} $border="#bfdbfe">
-                              {dis.status || "Discharged"}
-                            </StatusBadge>
-                          </MTd>
-                          <MTd $align="center">
-                            <ActionEnquiryBtn onClick={() => handleSelectPatient(dis.ipNumber || dis.uhid)}>
-                              🔍 View Enquiry
-                            </ActionEnquiryBtn>
-                          </MTd>
-                        </MTr>
-                      ))}
-                    </tbody>
-                  </ModernTable>
+                  <TableScrollWrap tabIndex={0} role="region" aria-label="Discharged patients list">
+                    <ModernTable>
+                      <thead>
+                        <tr>
+                          <MTh>#</MTh>
+                          <MTh>IP Number</MTh>
+                          <MTh>UHID</MTh>
+                          <MTh>Patient Name</MTh>
+                          <MTh>Age / Gender</MTh>
+                          <MTh>Discharge Bill No</MTh>
+                          <MTh $align="right">Gross Total</MTh>
+                          <MTh $align="right">Net Amount</MTh>
+                          <MTh>Status</MTh>
+                          <MTh $align="center">Action</MTh>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredDailyDischarges.map((dis, idx) => (
+                          <MTr key={dis.ipNumber || idx}>
+                            <MTd style={{ color: T.textMuted, fontWeight: 700 }}>{idx + 1}</MTd>
+                            <MTd>
+                              <strong style={{ color: T.blueDk, cursor: "pointer" }} onClick={() => handleSelectPatient(dis.ipNumber || dis.uhid)}>
+                                {dis.ipNumber}
+                              </strong>
+                            </MTd>
+                            <MTd>{dis.uhid}</MTd>
+                            <MTd>
+                              <strong>{dis.name}</strong>
+                            </MTd>
+                            <MTd>
+                              {dis.age ? `${dis.age} Y` : "—"} / {dis.gender || "—"}
+                            </MTd>
+                            <MTd>
+                              <strong>{dis.bill_no || "—"}</strong>
+                            </MTd>
+                            <MTd $align="right">
+                              ₹{Number(dis.total_amount || 0).toLocaleString("en-IN")}
+                            </MTd>
+                            <MTd $align="right">
+                              <strong style={{ color: T.primaryDk }}>₹{Number(dis.net_amount || 0).toLocaleString("en-IN")}</strong>
+                            </MTd>
+                            <MTd>
+                              <StatusBadge $bg={T.blueLt} $color={T.blueDk} $border="#bfdbfe">
+                                {dis.status || "Discharged"}
+                              </StatusBadge>
+                            </MTd>
+                            <MTd $align="center">
+                              <ActionEnquiryBtn onClick={() => handleSelectPatient(dis.ipNumber || dis.uhid)}>
+                                🔍 View Enquiry
+                              </ActionEnquiryBtn>
+                            </MTd>
+                          </MTr>
+                        ))}
+                      </tbody>
+                    </ModernTable>
+                  </TableScrollWrap>
                 )}
               </TableContainer>
             )}
@@ -2074,7 +2260,7 @@ const Enquiry = () => {
               </PatientIdentity>
 
               {/* Status Pill */}
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {isAdmitted ? (
                   <StatusBadge $bg={T.greenLt} $color={T.greenDk} $border="#86efac">
                     <PulseIndicator />
@@ -2093,6 +2279,12 @@ const Enquiry = () => {
                   <StatusBadge $bg="#f1f5f9" $color={T.textMid} $border={T.grayBorder}>
                     🩺 OUT-PATIENT (OP)
                   </StatusBadge>
+                )}
+
+                {matchedPatients && matchedPatients.length > 0 && (
+                  <BackToSummaryBtn onClick={() => setInquiryData(null)} style={{ color: T.primaryDk, background: T.primaryLt, borderColor: "#99f6e4" }}>
+                    ← Back to Results ({matchedPatients.length})
+                  </BackToSummaryBtn>
                 )}
 
                 <BackToSummaryBtn onClick={handleClear} style={{ color: T.textMid, background: "#f1f5f9", borderColor: T.grayBorder }}>

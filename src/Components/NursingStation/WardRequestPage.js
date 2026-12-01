@@ -2539,21 +2539,27 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                           <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                             <button
                               onClick={() => handleOpenEdit(req)}
-                              disabled={isDischarged || req.status === "Billed" || req.status === "Cancelled"}
+                              disabled={isDischarged || req.status === "Processing" || req.status === "Billed" || req.status === "Cancelled"}
                               style={{
-                                background: isDischarged || req.status === "Billed" || req.status === "Cancelled" ? "#ccc" : "#136A63",
+                                background: isDischarged || req.status === "Processing" || req.status === "Billed" || req.status === "Cancelled" ? "#ccc" : "#136A63",
                                 color: "white",
                                 border: "none",
                                 borderRadius: "5px",
                                 padding: "5px 10px",
-                                cursor: isDischarged || req.status === "Billed" || req.status === "Cancelled" ? "not-allowed" : "pointer",
+                                cursor: isDischarged || req.status === "Processing" || req.status === "Billed" || req.status === "Cancelled" ? "not-allowed" : "pointer",
                                 fontSize: "0.78rem",
                                 fontWeight: "600",
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: "3px",
                               }}
-                              title={isDischarged ? "Cannot edit request for discharged patient" : "Edit Request"}
+                              title={
+                                isDischarged
+                                  ? "Cannot edit request for discharged patient"
+                                  : req.status === "Processing"
+                                    ? "Cannot edit request while Processing in Pharmacy"
+                                    : "Edit Request"
+                              }
                             >
                               ✎ Edit
                             </button>

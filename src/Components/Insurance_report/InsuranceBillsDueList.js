@@ -21,6 +21,7 @@ import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { colors, PageWrapper, fadeIn } from '../GlobalStyles';
 import { printInsuranceReport } from './printInsuranceReport';
+import { compareInsuranceRows } from './sortInsuranceRows';
 
 const { RangePicker } = DatePicker;
 
@@ -291,7 +292,7 @@ const ReportTable = styled.table`
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.78rem;
+  font-size: 0.92rem;
   color: #0f172a;
   font-family: inherit;
 
@@ -299,7 +300,8 @@ const ReportTable = styled.table`
     background: #f1f5f9;
     color: #1e293b;
     font-weight: 700;
-    padding: 8px 10px;
+    padding: 10px 12px;
+    font-size: 0.9rem;
     border-top: 1px solid #cbd5e1;
     border-bottom: 2px solid #94a3b8;
     text-align: left;
@@ -387,8 +389,8 @@ const ReportTable = styled.table`
   .grand-total-row {
     td {
       font-weight: 800;
-      font-size: 0.9rem;
-      padding: 10px 10px;
+      font-size: 1rem;
+      padding: 12px 10px;
       background: #f1f5f9;
       border-top: 2px solid #0f172a;
       border-bottom: 2px solid #0f172a;
@@ -400,6 +402,58 @@ const ReportTable = styled.table`
   }
 `;
 
+const PaginationBar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  font-weight: 600;
+
+  .pg-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    select {
+      padding: 5px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+
+    button {
+      padding: 6px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      &:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      &:hover:not(:disabled) {
+        background: #f1f5f9;
+      }
+    }
+  }
+
+  @media print {
+    display: none !important;
+  }
+`;
+
 const InsuranceBillsDueList = ({ embedded = false }) => {
     const navigate = useNavigate();
     const today = dayjs();
@@ -407,6 +461,14 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
     const [companyFilter, setCompanyFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(50);
+    const [sortBy, setSortBy] = useState('bill_no');
+    const [sortOrder, setSortOrder] = useState('asc');
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchQuery, companyFilter, dateRange, sortBy, sortOrder]);
     const [reportData, setReportData] = useState({
         data: [],
         summary: {},
@@ -415,6 +477,7 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
     });
 
     const printRef = useRef(null);
+    const printAllRef = useRef(null);
 
     const fetchData = async () => {
         try {
@@ -486,8 +549,12 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
             groups[comp].push(row);
         });
 
+        Object.keys(groups).forEach((comp) => {
+            groups[comp].sort((a, b) => compareInsuranceRows(a, b, sortBy, sortOrder));
+        });
+
         return groups;
-    }, [reportData.data, searchQuery]);
+    }, [reportData.data, searchQuery, sortBy, sortOrder]);
 
     // Computed totals
     const grandTotals = useMemo(() => {
@@ -512,12 +579,40 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
         };
     }, [groupedData]);
 
+    const totalRecordsCount = useMemo(
+        () => Object.values(groupedData).reduce((acc, items) => acc + items.length, 0),
+        [groupedData]
+    );
+    const totalPages = Math.max(1, Math.ceil(totalRecordsCount / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+
+    const paginatedGroupedData = useMemo(() => {
+        const start = (safePage - 1) * pageSize;
+        const end = start + pageSize;
+        const result = {};
+        let idx = 0;
+        for (const [compName, items] of Object.entries(groupedData)) {
+            const slice = [];
+            for (const item of items) {
+                if (idx >= start && idx < end) {
+                    slice.push(item);
+                }
+                idx++;
+                if (idx >= end) break;
+            }
+            if (slice.length > 0) result[compName] = slice;
+            if (idx >= end) break;
+        }
+        return result;
+    }, [groupedData, safePage, pageSize]);
+
     const handlePrint = () => {
-        printInsuranceReport(printRef.current, {
+        printInsuranceReport(printAllRef.current || printRef.current, {
             reportTitle: 'Insurance Bills Due List',
             fromDate: fromDateStr,
             toDate: toDateStr,
-            orientation: 'landscape'
+            orientation: 'landscape',
+            compact: true
         });
     };
 
@@ -628,6 +723,16 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                             </option>
                         ))}
                     </SelectBox>
+
+                    <SelectBox value={sortBy} onChange={(e) => setSortBy(e.target.value)} title="Sort Field" style={{ minWidth: '150px' }}>
+                        <option value="bill_no">Sort: Bill No Wise</option>
+                        <option value="date">Sort: Date Wise</option>
+                    </SelectBox>
+
+                    <SelectBox value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} title="Sort Order" style={{ minWidth: '130px' }}>
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                    </SelectBox>
                 </div>
 
                 <SearchInput>
@@ -733,16 +838,16 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                             <thead>
                                 {/* Two-Tier Headers matching PDF */}
                                 <tr>
-                                    <th style={{ width: '90px' }}>Bill date</th>
-                                    <th>Patient Name</th>
-                                    <th className="text-right" style={{ width: '100px' }}>Bill Amount</th>
-                                    <th style={{ width: '95px' }}>Despatch Date</th>
-                                    <th style={{ width: '95px' }}>Settlement Date</th>
-                                    <th className="text-right" style={{ width: '95px' }}>Settled Amount</th>
-                                    <th className="text-right" style={{ width: '105px' }}>Disallowed Amount</th>
-                                    <th className="text-right" style={{ width: '100px' }}>DUE</th>
+                                    <th style={{ width: '9%' }}>Bill date</th>
+                                    <th style={{ width: '23%' }}>Patient Name</th>
+                                    <th className="text-right" style={{ width: '11%' }}>Bill Amount</th>
+                                    <th style={{ width: '10%' }}>Despatch Date</th>
+                                    <th style={{ width: '10%' }}>Settlement Date</th>
+                                    <th className="text-right" style={{ width: '12%' }}>Settled Amount</th>
+                                    <th className="text-right" style={{ width: '13%' }}>Disallowed Amount</th>
+                                    <th className="text-right" style={{ width: '12%' }}>DUE</th>
                                 </tr>
-                                <tr>
+                                <tr className="no-print">
                                     <th colSpan="8" style={{ background: '#f8fafc', color: '#64748b', fontSize: '0.73rem', padding: '6px 10px', fontWeight: 600, borderBottom: '1px solid #cbd5e1' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                             <FileText size={13} color="#0891b2" />
@@ -752,23 +857,22 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {Object.keys(groupedData).length === 0 ? (
+                                {Object.keys(paginatedGroupedData).length === 0 ? (
                                     <tr>
                                         <td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                             No record found
                                         </td>
                                     </tr>
                                 ) : (
-                                    Object.entries(groupedData).map(([compName, items]) => {
+                                    Object.entries(paginatedGroupedData).map(([compName, items]) => {
                                         const compBilled = items.reduce((acc, it) => acc + (Number(it.bill_amount) || 0), 0);
                                         const compDue = items.reduce((acc, it) => acc + (Number(it.due_amount) || 0), 0);
-                                        const compAdvance = items.reduce((acc, it) => acc + (Number(it.advance) || 0), 0);
 
                                         return (
                                             <React.Fragment key={compName}>
                                                 {/* Formal Ledger Company Header Row */}
                                                 <tr className="company-header-row" style={{ background: '#f8fafc' }}>
-                                                    <td colSpan="8" style={{ fontWeight: 'bold', padding: '6px 8px', borderTop: '1px solid #000', borderBottom: '1px solid #000', fontSize: '11px' }}>
+                                                    <td colSpan="8" style={{ fontWeight: 'bold', padding: '8px 10px', borderTop: '1px solid #000', borderBottom: '1px solid #000', fontSize: '13.5px' }}>
                                                         Company Name : {compName}
                                                     </td>
                                                 </tr>
@@ -789,7 +893,7 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                                             </td>
                                                         </tr>
                                                         <tr className="item-row-2" style={{ borderBottom: '1px dashed #cbd5e1' }}>
-                                                            <td colSpan="8" style={{ padding: '3px 8px 6px 8px', fontSize: '10px', color: '#334155', background: '#fafafa' }}>
+                                                            <td colSpan="8" style={{ padding: '4px 10px 8px 10px', fontSize: '12.5px', color: '#334155', background: '#fafafa' }}>
                                                                 {[
                                                                     row.card_number && `Card: ${row.card_number}`,
                                                                     row.service_no && `Service No: ${row.service_no}`,
@@ -829,7 +933,7 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                     <tr className="grand-total-row">
                                         <td colSpan="2">Grand Total</td>
                                         <td className="text-right">{grandTotals.billAmt}</td>
-                                        <td colSpan="4" className="text-right" style={{ color: '#059669', fontSize: '0.8rem' }}>
+                                        <td colSpan="4" className="text-right" style={{ color: '#059669', fontSize: '0.9rem' }}>
                                             Total Advance: ₹{grandTotals.advance}
                                         </td>
                                         <td className="text-right" style={{ color: '#dc2626' }}>{grandTotals.due}</td>
@@ -837,6 +941,107 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                 )}
                             </tbody>
                         </ReportTable>
+
+                        <PaginationBar>
+                            <div>
+                                Showing {totalRecordsCount > 0 ? (safePage - 1) * pageSize + 1 : 0} to {Math.min(safePage * pageSize, totalRecordsCount)} of {totalRecordsCount} records
+                            </div>
+                            <div className="pg-controls">
+                                <span>Rows:</span>
+                                <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
+                                    <option value={10}>10</option>
+                                    <option value={25}>25</option>
+                                    <option value={50}>50</option>
+                                    <option value={100}>100</option>
+                                    <option value={200}>200</option>
+                                </select>
+                                <button disabled={safePage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>Prev</button>
+                                <span>Page {safePage} / {totalPages}</span>
+                                <button disabled={safePage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>Next</button>
+                            </div>
+                        </PaginationBar>
+
+                        {/* Hidden full-data table for Print */}
+                        <div ref={printAllRef} style={{ display: 'none' }}>
+                            <ReportTable>
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: '9%' }}>Bill date</th>
+                                        <th style={{ width: '23%' }}>Patient Name</th>
+                                        <th className="text-right" style={{ width: '11%' }}>Bill Amount</th>
+                                        <th style={{ width: '10%' }}>Despatch Date</th>
+                                        <th style={{ width: '10%' }}>Settlement Date</th>
+                                        <th className="text-right" style={{ width: '12%' }}>Settled Amount</th>
+                                        <th className="text-right" style={{ width: '13%' }}>Disallowed Amount</th>
+                                        <th className="text-right" style={{ width: '12%' }}>DUE</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {Object.entries(groupedData).map(([compName, items]) => {
+                                        const compBilled = items.reduce((acc, it) => acc + (Number(it.bill_amount) || 0), 0);
+                                        const compDue = items.reduce((acc, it) => acc + (Number(it.due_amount) || 0), 0);
+                                        return (
+                                            <React.Fragment key={compName}>
+                                                <tr className="company-header-row" style={{ background: '#f8fafc' }}>
+                                                    <td colSpan="8" style={{ fontWeight: 'bold', padding: '6px 8px', borderTop: '1px solid #000', borderBottom: '1px solid #000', fontSize: '11px' }}>
+                                                        Company Name : {compName}
+                                                    </td>
+                                                </tr>
+                                                {items.map((row, idx) => (
+                                                    <React.Fragment key={`${compName}-${idx}`}>
+                                                        <tr className="item-row-1" style={{ borderBottom: 'none' }}>
+                                                            <td>{row.bill_date || ''}</td>
+                                                            <td className="bold">{row.patient_name || ''}</td>
+                                                            <td className="text-right">₹{Number(row.bill_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                            <td>{row.despatch_date || ''}</td>
+                                                            <td>{row.settlement_date || ''}</td>
+                                                            <td className="text-right">₹{Number(row.settled_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                            <td className="text-right">₹{Number(row.disallowed_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                            <td className="text-right bold">₹{Number(row.due_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                        </tr>
+                                                        <tr className="item-row-2" style={{ borderBottom: '1px dashed #cbd5e1' }}>
+                                                            <td colSpan="8" style={{ padding: '3px 8px 6px 8px', fontSize: '10px', color: '#334155', background: '#fafafa' }}>
+                                                                {[
+                                                                    row.card_number && `Card: ${row.card_number}`,
+                                                                    row.service_no && `Service No: ${row.service_no}`,
+                                                                    row.claim_ref && `Claim Ref: ${row.claim_ref}`,
+                                                                    row.ip_number && `IP No: ${row.ip_number}`,
+                                                                    row.bill_id && `Bill ID: ${row.bill_id}`,
+                                                                    row.sh_bill_no && `Sh Bill: ${row.sh_bill_no}`,
+                                                                    row.admitting_date && `Adm: ${row.admitting_date}`,
+                                                                    row.discharge_date && `Dis: ${row.discharge_date}`,
+                                                                    row.place && `Place: ${row.place}`,
+                                                                    Number(row.advance || 0) > 0 && `Advance: ₹${Number(row.advance).toFixed(2)}`,
+                                                                    Number(row.tds || 0) > 0 && `TDS: ₹${Number(row.tds).toFixed(2)}`,
+                                                                    Number(row.paid_by_patient || 0) > 0 && `Paid By Pat: ₹${Number(row.paid_by_patient).toFixed(2)}`,
+                                                                    row.settlement_duration && `Dur: ${row.settlement_duration}`
+                                                                ].filter(Boolean).join('   •   ')}
+                                                            </td>
+                                                        </tr>
+                                                    </React.Fragment>
+                                                ))}
+                                                <tr className="company-subtotal-row" style={{ fontWeight: 'bold', borderTop: '1px dashed #000', borderBottom: '1px dashed #000', background: '#f8fafc' }}>
+                                                    <td colSpan="2">Total ({items.length} {items.length === 1 ? 'record' : 'records'})</td>
+                                                    <td className="text-right">₹{compBilled.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td colSpan="2"></td>
+                                                    <td className="text-right">₹{items.reduce((acc, it) => acc + (Number(it.settled_amount) || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td className="text-right">₹{items.reduce((acc, it) => acc + (Number(it.disallowed_amount) || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td className="text-right">₹{compDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                </tr>
+                                            </React.Fragment>
+                                        );
+                                    })}
+                                    {Object.keys(groupedData).length > 0 && (
+                                        <tr className="grand-total-row">
+                                            <td colSpan="2">Grand Total</td>
+                                            <td className="text-right">{grandTotals.billAmt}</td>
+                                            <td colSpan="4" className="text-right" style={{ color: '#059669' }}>Total Advance: ₹{grandTotals.advance}</td>
+                                            <td className="text-right" style={{ color: '#dc2626' }}>{grandTotals.due}</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </ReportTable>
+                        </div>
                     </div>
                 )}
             </PrintDocument>
