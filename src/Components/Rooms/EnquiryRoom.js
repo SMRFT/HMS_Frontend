@@ -866,8 +866,12 @@ const BedDetailModal = ({ bed, room, onClose, onCleanedChange, onBook }) => {
                 <PatientAvatar>{p.patientname.charAt(0)}</PatientAvatar>
                 <div>
                   <PatientName>{p.patientname}</PatientName>
-                  <span style={{ fontSize: "0.72rem", color: T.red, fontWeight: 700 }}>
-                    {isOccupied ? "Currently Admitted Patient" : "Previous Patient (Discharged)"}
+                  <span style={{ fontSize: "0.72rem", color: isOccupied ? T.red : T.amberDk, fontWeight: 700 }}>
+                    {isOccupied
+                      ? "Currently Admitted Patient"
+                      : (bed.is_discharged === false || p.is_discharged === false)
+                      ? "Previous Patient (Shifted — Needs Cleaning)"
+                      : "Previous Patient (Discharged)"}
                   </span>
                 </div>
               </PatientHeader>
@@ -1261,6 +1265,7 @@ const EnquiryRoom = () => {
     data.forEach(b => {
       if (b.block?.block_name) blocks.add(b.block.block_name);
       Object.entries(b.floors || {}).forEach(([f, rooms]) => {
+        if (f) stations.add(f);
         rooms.forEach(r => {
           const cat = r.room_category || r.room_type;
           if (cat) categories.add(cat);
