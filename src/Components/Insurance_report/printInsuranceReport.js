@@ -53,10 +53,10 @@ const isNumericalHeader = (text) => {
 /**
  * Common Print CSS stylesheet matching Shanmuga Hospital official report templates
  */
-const getInsurancePdfStyle = (orientation = "landscape") => `
+const getInsurancePdfStyle = (orientation = "landscape", compact = false) => `
     @page {
         size: ${orientation};
-        margin: 6mm 8mm 8mm 8mm;
+        margin: ${compact ? "4mm 5mm 6mm 5mm" : "6mm 8mm 8mm 8mm"};
         @bottom-right {
             content: "Page " counter(page);
             font-family: Arial, Helvetica, sans-serif;
@@ -243,6 +243,44 @@ const getInsurancePdfStyle = (orientation = "landscape") => `
         text-align: right !important;
         font-weight: 800 !important;
         color: #000000 !important;
+        white-space: nowrap !important;
+    }
+
+    ${compact ? `
+    table, table.ledger-table {
+        font-size: 6.5pt !important;
+        table-layout: auto !important;
+        width: 100% !important;
+    }
+    th, thead tr th, tr.col-headers th {
+        font-size: 6pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        letter-spacing: 0 !important;
+        vertical-align: middle !important;
+    }
+    td, tbody tr td {
+        font-size: 6.5pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        vertical-align: middle !important;
+    }
+    td:not([colspan]):nth-child(1), td:not([colspan]):nth-child(2), td:not([colspan]):nth-child(3), td:not([colspan]):nth-child(4), td:not([colspan]):nth-child(12) {
+        white-space: nowrap !important;
+    }
+    th[colspan], td[colspan] {
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    tr.grand-total-row td, .grand-total-row td {
+        font-size: 7pt !important;
+        padding: 4px 2px !important;
+    }
+    ` : ""}
     }
     .text-left {
         text-align: left !important;
@@ -427,16 +465,25 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
     const fromDate = options.fromDate || "";
     const toDate = options.toDate || "";
     const subtitle = options.subtitle || (fromDate && toDate ? `From ${formatDate(fromDate)} To ${formatDate(toDate)}` : "");
+    const headerSubline = options.headerSubline || "";
     const orientation = options.orientation || "landscape";
+    const maxCols = Array.from(clone.querySelectorAll("table thead tr")).reduce(
+        (mx, tr) => Math.max(mx, tr.children.length),
+        0
+    );
+    const compact = Boolean(options.compact) || maxCols >= 14;
 
     // Extract patient info if available
     const patientInfo = options.patientInfo || null;
 
-    // Remove any existing in-clone hospital header so we don't duplicate
+    // Remove any existing in-clone hospital header / duplicate patient block so we don't duplicate
     const existingHeaders = clone.querySelectorAll(
-        "[class*='HospitalHeader'], [class*='report-header'], .report-header"
+        "[class*='HospitalHeader'], [class*='report-header'], .report-header, .hospital-header, .sheet-header, .header-block"
     );
     existingHeaders.forEach((h) => h.remove());
+    if (patientInfo) {
+        clone.querySelectorAll(".patient-meta-grid, .patient-bar").forEach((el) => el.remove());
+    }
 
     // Clean up tables in clone
     const tables = clone.querySelectorAll("table");
@@ -508,6 +555,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
                     <div class="patient-meta-item"><strong>Discharge:</strong> <span>${formatDate(patientInfo.discharge_date) || "-"}</span></div>
                     <div class="patient-meta-item"><strong>Doctor:</strong> <span>${patientInfo.doctor || patientInfo.doctor_name || "-"}</span></div>
                     <div class="patient-meta-item"><strong>Company/TPA:</strong> <span>${patientInfo.company || patientInfo.insurance_company || "-"}</span></div>
+                    ${patientInfo.room_no ? `<div class="patient-meta-item"><strong>Room No:</strong> <span>${patientInfo.room_no}</span></div>` : ""}
                 </div>
             </div>
         `;
@@ -524,7 +572,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
             <meta charset="utf-8" />
             <title>${hospitalName} - ${reportTitle}</title>
             <style>
-                ${getInsurancePdfStyle(orientation)}
+                ${getInsurancePdfStyle(orientation, compact)}
             </style>
         </head>
         <body>
@@ -533,6 +581,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
                 <div class="report-header">
                     <div class="hospital-name">${hospitalName}</div>
                     <div class="hospital-address">${hospitalAddress}</div>
+                    ${headerSubline ? `<div class="hospital-address" style="font-size: 8.5pt; font-weight: 600;">${headerSubline}</div>` : ""}
                     <div class="report-title">${reportTitle}</div>
                     ${subtitle ? `<div class="report-period">${subtitle}</div>` : ""}
                 </div>
