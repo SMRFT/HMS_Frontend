@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import { printInsuranceReport, exportInsuranceWord } from './printInsuranceReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -539,24 +540,30 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false, isOldReport = false
         fetchDoctors();
     }, []);
 
+    const getPrintWordOptions = () => ({
+        reportTitle: 'PHARMACY IP BILL',
+        headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
+        patientInfo: {
+            uhid: patient.op_number || patient.uhid || uhid,
+            ip_number: patient.ip_number,
+            patient_name: patient.patient_name,
+            age_gender: patient.age_gender,
+            admitted_date: patient.admitted_date,
+            discharge_date: patient.discharge_date,
+            doctor: resolvedDoctor,
+            company: patient.company || patient.insurance_company || patient.company_name || '-',
+            room_no: patient.room_no || patient.room || patient.ward || '-'
+        },
+        orientation: 'portrait',
+        filename: `${isOldReport ? 'Pharmacy_IP_Bill_VIKAS' : 'Pharmacy_IP_Bill'}_${(patient.ip_number || ipNumber || 'Report')}`
+    });
+
     const handlePrint = () => {
-        printInsuranceReport('printable-pharmacy-ip-sheet', {
-            reportTitle: 'PHARMACY IP BILL',
-            headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
-            reportTitle: isOldReport ? 'PHARMACY IP BILL' : 'PHARMACY IP BILL',
-            patientInfo: {
-                uhid: patient.op_number || patient.uhid || uhid,
-                ip_number: patient.ip_number,
-                patient_name: patient.patient_name,
-                age_gender: patient.age_gender,
-                admitted_date: patient.admitted_date,
-                discharge_date: patient.discharge_date,
-                doctor: resolvedDoctor,
-                company: patient.company || patient.insurance_company || patient.company_name || '-',
-                room_no: patient.room_no || patient.room || patient.ward || '-'
-            },
-            orientation: 'portrait'
-        });
+        printInsuranceReport('printable-pharmacy-ip-sheet', getPrintWordOptions());
+    };
+
+    const handleDownloadWord = () => {
+        exportInsuranceWord('printable-pharmacy-ip-sheet', getPrintWordOptions());
     };
 
     const handleExportExcel = () => {
@@ -857,6 +864,10 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false, isOldReport = false
 
                         <button className="btn-excel" onClick={handleExportExcel}>
                             <Download size={15} /> Export Excel
+                        </button>
+
+                        <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                            <FileText size={15} /> Word
                         </button>
 
                         <button className="btn-print" onClick={handlePrint}>
