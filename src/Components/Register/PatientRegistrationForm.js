@@ -1304,13 +1304,22 @@ const PatientRegistrationForm = () => {
           preparedBy: localStorage.getItem("name") || localStorage.getItem("employeeName") || localStorage.getItem("employeeId") || "Staff"
         };
 
-        // Automatically generate and print the barcode label (Vikas format)
-        handlePrintSticker(visitObj);
+        const isNewPatient =
+          (!uhid || !String(uhid).trim()) &&
+          result.data?.is_new !== false &&
+          String(result.data?.reg_type || patient.visitType || "New").toLowerCase() === "new";
+
+        // Automatically generate and print the barcode label (New patients only)
+        if (isNewPatient) {
+          handlePrintSticker(visitObj);
+        }
 
         // Prompt if staff also wants to print the registration bill
         const resultConfirm = await Swal.fire({
-          title: 'Registration Successful!',
-          html: `Patient registered with UHID: <strong>${result.data.uhid}</strong><br/><br/>Barcode label sent to printer.<br/>Do you also want to print the OP Bill receipt?`,
+          title: isNewPatient ? 'Registration Successful!' : 'Visit Renewed!',
+          html: isNewPatient
+            ? `Patient registered with UHID: <strong>${result.data.uhid}</strong><br/><br/>Barcode label sent to printer.<br/>Do you also want to print the OP Bill receipt?`
+            : `Visit recorded for UHID: <strong>${result.data.uhid}</strong><br/><br/>Do you want to print the OP Bill receipt?`,
           icon: 'success',
           showCancelButton: true,
           confirmButtonColor: '#004d40',
@@ -3322,8 +3331,15 @@ const PatientRegistrationForm = () => {
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ background: '#e0f2fe', color: '#0369a1', borderRadius: '6px', padding: '8px', display: 'flex' }}><List size={18} /></div>
             <div>
-              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Total Loaded</div>
-              <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>{visitList.length}</div>
+              <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Active Visits</div>
+              <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>
+                {visitList.filter(v => !v.isCancelled).length}
+                {visitList.some(v => v.isCancelled) && (
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#dc2626', marginLeft: 6 }}>
+                    (+{visitList.filter(v => v.isCancelled).length} Cancelled)
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
