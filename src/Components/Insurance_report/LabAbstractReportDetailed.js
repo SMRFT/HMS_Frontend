@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import { printInsuranceReport, exportInsuranceWord } from './printInsuranceReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -298,18 +299,25 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
         loadData(initialIp, [dayjs(initialFrom), dayjs(initialTo)]);
     }, [initialIp, initialFrom, initialTo, loadData]);
 
+    const getPrintWordOptions = () => ({
+        reportTitle: 'Lab Abstract Report Detailed',
+        patientInfo: {
+            uhid: patient.uhid || patient.op_number,
+            ip_number: patient.ip_number || ipNumber,
+            patient_name: patient.patient_name,
+            doctor: patient.doctor_name || patient.doctor,
+            company: patient.company || patient.insurance_company || patient.company_name || '-'
+        },
+        orientation: 'portrait',
+        filename: `Lab_Abstract_Report_${(patient.ip_number || ipNumber || 'Report')}`
+    });
+
     const handlePrint = () => {
-        printInsuranceReport('printable-lab-abstract-sheet', {
-            reportTitle: 'Lab Abstract Report Detailed',
-            patientInfo: {
-                uhid: patient.uhid || patient.op_number,
-                ip_number: patient.ip_number || ipNumber,
-                patient_name: patient.patient_name,
-                doctor: patient.doctor_name || patient.doctor,
-                company: patient.company || patient.insurance_company || patient.company_name || '-'
-            },
-            orientation: 'portrait'
-        });
+        printInsuranceReport('printable-lab-abstract-sheet', getPrintWordOptions());
+    };
+
+    const handleDownloadWord = () => {
+        exportInsuranceWord('printable-lab-abstract-sheet', getPrintWordOptions());
     };
 
     const handleExportExcel = () => {
@@ -415,6 +423,10 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
 
                         <button className="btn-excel" onClick={handleExportExcel}>
                             <Download size={15} /> Export Excel
+                        </button>
+
+                        <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                            <FileText size={15} /> Word
                         </button>
 
                         <button className="btn-print" onClick={handlePrint}>

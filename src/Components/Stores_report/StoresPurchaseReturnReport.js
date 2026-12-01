@@ -211,7 +211,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
 
     const fetchGrns = async () => {
         try {
-            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-grn/?only_numbers=true`);
+            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-grn/?only_numbers=true&limit=100`);
             if (res && res.success && res.data) {
                 const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
                 setGrnList(list);

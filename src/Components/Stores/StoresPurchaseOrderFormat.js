@@ -5,7 +5,8 @@ import * as XLSX from 'xlsx';
 import ReactSelect from 'react-select';
 import { 
     FileText, Plus, Search, Calendar, RefreshCw, Printer, 
-    CheckCircle, X, Download, Trash2, Building2, ShoppingBag, Eye, MapPin, CreditCard, Hash
+    CheckCircle, X, Download, Trash2, Building2, ShoppingBag, Eye, MapPin, CreditCard, Hash,
+    Pencil, CheckCheck
 } from 'lucide-react';
 import {
     PageWrapper,
@@ -133,7 +134,44 @@ const StoresPurchaseOrderFormat = () => {
 
     // Modal state
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [editingPo, setEditingPo] = useState(null);
     const [previewPo, setPreviewPo] = useState(null);
+
+    // Add Vendor Modal state
+    const [showAddVendorModal, setShowAddVendorModal] = useState(false);
+    const [savingVendor, setSavingVendor] = useState(false);
+    const [newVendorData, setNewVendorData] = useState({
+        name: '',
+        vendor_type: 'SUPPLIER',
+        contact_person: '',
+        phone: '',
+        email: '',
+        gstin: '',
+        address_line1: '',
+        address_line2: '',
+        city: '',
+        state: '',
+        pincode: ''
+    });
+
+    // Add Item Master Modal state
+    const [showAddItemModal, setShowAddItemModal] = useState(false);
+    const [savingItem, setSavingItem] = useState(false);
+    const [departments, setDepartments] = useState([]);
+    const [groups, setGroups] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [itemMastersLoaded, setItemMastersLoaded] = useState(false);
+    const [includeSignature, setIncludeSignature] = useState(false);
+    const [newItemMasterData, setNewItemMasterData] = useState({
+        itemName: '',
+        department: '',
+        category: '',
+        group: '',
+        hsn: '',
+        stockReorderLevel: '',
+        total_quantity: 0,
+        approved_quantity: 0
+    });
 
     // New PO Form state
     const [formData, setFormData] = useState({
@@ -264,6 +302,31 @@ const StoresPurchaseOrderFormat = () => {
         }));
     };
 
+    const handleUpdateItemLine = (idx, field, value) => {
+        setFormData(prev => {
+            const updated = prev.items.map((it, i) => {
+                if (i !== idx) return it;
+                const next = { ...it, [field]: value };
+                const qty = parseFloat(next.quantity) || 0;
+                const rate = parseFloat(next.rate) || 0;
+                const disc = parseFloat(next.discount_percent) || 0;
+                const gst = parseFloat(next.gst_percent) || 0;
+                const lineSubtotal = qty * rate;
+                const lineDiscVal = (lineSubtotal * disc) / 100;
+                const taxableVal = lineSubtotal - lineDiscVal;
+                const gstVal = (taxableVal * gst) / 100;
+                const lineTotal = taxableVal + gstVal;
+                return {
+                    ...next,
+                    taxable_amount: round(taxableVal),
+                    tax_amount: round(gstVal),
+                    total_amount: round(lineTotal)
+                };
+            });
+            return { ...prev, items: updated };
+        });
+    };
+
     const round = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
     const calcTotals = () => {
@@ -273,11 +336,14 @@ const StoresPurchaseOrderFormat = () => {
         let total = 0;
 
         formData.items.forEach(it => {
-            subtotal += (it.quantity * it.rate);
-            const dVal = (it.quantity * it.rate * it.discount_percent) / 100;
+            const qty = parseFloat(it.quantity) || 0;
+            const rate = parseFloat(it.rate) || 0;
+            const discPct = parseFloat(it.discount_percent) || 0;
+            subtotal += (qty * rate);
+            const dVal = (qty * rate * discPct) / 100;
             disc += dVal;
-            tax += it.tax_amount;
-            total += it.total_amount;
+            tax += parseFloat(it.tax_amount) || 0;
+            total += parseFloat(it.total_amount) || 0;
         });
 
         return {
@@ -288,48 +354,280 @@ const StoresPurchaseOrderFormat = () => {
         };
     };
 
-    const handleCreatePo = async (e) => {
-        e.preventDefault();
+    const resetPoForm = () => {
+        setEditingPo(null);
+        setFormData({
+            vendor_id: '',
+            vendor_name: '',
+            po_date: today,
+            expected_delivery_date: dayjs().add(7, 'day').format('YYYY-MM-DD'),
+            quotation_ref_no: '',
+            subject: '',
+            payment_terms: DEFAULT_PAYMENT_TERMS,
+            shipping_address: DEFAULT_SHIPPING_ADDRESS,
+            billing_address: DEFAULT_BILLING_ADDRESS,
+            terms_and_conditions: DEFAULT_TERMS,
+            items: [],
+            remarks: ''
+        });
+    };
+
+    const handleOpenEditPo = (po) => {
+        if (!po) return;
+        const parsedItems = parsePoItems(po.items).map(it => {
+            const qty = parseFloat(it.quantity || 0);
+            const rate = parseFloat(it.rate || it.unit_price || 0);
+            const disc = parseFloat(it.discount_percent || 0);
+            const gst = parseFloat(it.gst_percent || 0);
+            const taxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : round(qty * rate * (1 - disc / 100));
+            const tax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : round((taxable * gst) / 100);
+            const total = it.total_amount !== undefined ? parseFloat(it.total_amount) : round(taxable + tax);
+            return {
+                ...it,
+                quantity: qty,
+                rate: rate,
+                discount_percent: disc,
+                gst_percent: gst,
+                taxable_amount: taxable,
+                tax_amount: tax,
+                total_amount: total
+            };
+        });
+        setEditingPo(po);
+        setFormData({
+            vendor_id: po.vendor_id || '',
+            vendor_name: po.vendor_name || '',
+            po_date: po.po_date || today,
+            expected_delivery_date: po.expected_delivery_date || '',
+            quotation_ref_no: po.quotation_ref_no || '',
+            subject: po.subject || '',
+            payment_terms: po.payment_terms || DEFAULT_PAYMENT_TERMS,
+            shipping_address: po.shipping_address || DEFAULT_SHIPPING_ADDRESS,
+            billing_address: po.billing_address || DEFAULT_BILLING_ADDRESS,
+            terms_and_conditions: po.terms_and_conditions || DEFAULT_TERMS,
+            items: parsedItems,
+            remarks: po.remarks || ''
+        });
+        setShowCreateModal(true);
+    };
+
+    const handleSavePo = async (e, approveAfterSave = false) => {
+        if (e && e.preventDefault) e.preventDefault();
         if (formData.items.length === 0) {
             alert("Please add at least one item to the Purchase Order.");
             return;
         }
 
         const totals = calcTotals();
+        const isEdit = Boolean(editingPo);
         const payload = {
             ...formData,
-            ...totals
+            ...totals,
+            status: approveAfterSave ? 'APPROVED' : (isEdit ? (editingPo.status || 'DRAFT') : 'DRAFT')
         };
 
         try {
             setLoading(true);
-            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-purchase-orders/`, 'POST', payload);
+            const baseUrl = getBaseUrl.replace(/\/$/, '');
+            const url = isEdit
+                ? `${baseUrl}/stores-purchase-orders/${encodeURIComponent(editingPo.po_number)}/`
+                : `${baseUrl}/stores-purchase-orders/`;
+            const method = isEdit ? 'PATCH' : 'POST';
+
+            const res = await apiRequest(url, method, payload);
             if (res && res.success) {
-                alert("Purchase Order created successfully!");
+                alert(
+                    approveAfterSave
+                        ? "Purchase Order updated and approved successfully!"
+                        : isEdit
+                        ? "Purchase Order updated successfully!"
+                        : "Purchase Order created successfully! You can edit or approve it from the list."
+                );
                 setShowCreateModal(false);
-                setFormData({
-                    vendor_id: '',
-                    vendor_name: '',
-                    po_date: today,
-                    expected_delivery_date: dayjs().add(7, 'day').format('YYYY-MM-DD'),
-                    quotation_ref_no: '',
-                    subject: '',
-                    payment_terms: DEFAULT_PAYMENT_TERMS,
-                    shipping_address: DEFAULT_SHIPPING_ADDRESS,
-                    billing_address: DEFAULT_BILLING_ADDRESS,
-                    terms_and_conditions: DEFAULT_TERMS,
-                    items: [],
-                    remarks: ''
-                });
+                resetPoForm();
                 fetchPOs();
             } else {
-                alert(res.error || "Failed to create Purchase Order.");
+                alert(res.error || `Failed to ${isEdit ? 'update' : 'create'} Purchase Order.`);
             }
         } catch (err) {
-            console.error("Error creating PO:", err);
-            alert("Error creating Purchase Order.");
+            console.error("Error saving PO:", err);
+            alert(`Error ${isEdit ? 'updating' : 'creating'} Purchase Order.`);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleApprovePo = async (po) => {
+        if (!po || !po.po_number) return;
+        if (!window.confirm(`Approve Purchase Order ${po.po_number}? Once approved, it cannot be edited.`)) return;
+
+        try {
+            setLoading(true);
+            const res = await apiRequest(
+                `${getBaseUrl.replace(/\/$/, '')}/stores-purchase-orders/${encodeURIComponent(po.po_number)}/`,
+                'PATCH',
+                { status: 'APPROVED' }
+            );
+            if (res && res.success) {
+                alert(`Purchase Order ${po.po_number} approved successfully!`);
+                if (previewPo && previewPo.po_number === po.po_number) {
+                    setPreviewPo({ ...previewPo, status: 'APPROVED' });
+                }
+                fetchPOs();
+            } else {
+                alert(res?.error || "Failed to approve Purchase Order.");
+            }
+        } catch (err) {
+            console.error("Error approving PO:", err);
+            alert("Error approving Purchase Order.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDeletePo = async (po) => {
+        if (!po || !po.po_number) return;
+        const st = String(po.status || '').toUpperCase();
+        if (['APPROVED', 'RECEIVED', 'SENT', 'CANCELLED'].includes(st)) {
+            alert('Cannot delete an approved or closed Purchase Order.');
+            return;
+        }
+        if (!window.confirm(`Delete Purchase Order ${po.po_number}? This action can only be performed on unapproved POs.`)) return;
+
+        try {
+            setLoading(true);
+            const res = await apiRequest(
+                `${getBaseUrl.replace(/\/$/, '')}/stores-purchase-orders/${encodeURIComponent(po.po_number)}/`,
+                'DELETE'
+            );
+            if (res && res.success) {
+                alert(`Purchase Order ${po.po_number} deleted successfully!`);
+                if (previewPo && previewPo.po_number === po.po_number) {
+                    setPreviewPo(null);
+                }
+                fetchPOs();
+            } else {
+                alert(res?.error || 'Failed to delete Purchase Order.');
+            }
+        } catch (err) {
+            console.error('Error deleting PO:', err);
+            alert('Error deleting Purchase Order.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSaveNewVendor = async () => {
+        if (!newVendorData.name.trim()) {
+            alert('Please enter Vendor Name');
+            return;
+        }
+        try {
+            setSavingVendor(true);
+            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/general-store-vendors/`, 'POST', newVendorData);
+            if (res?.success && res.data) {
+                const created = res.data;
+                setVendors(prev => [created, ...prev]);
+                setFormData(prev => ({
+                    ...prev,
+                    vendor_id: created.vendor_id,
+                    vendor_name: created.name || '',
+                    payment_terms: created.payment_terms || prev.payment_terms
+                }));
+                setShowAddVendorModal(false);
+                setNewVendorData({
+                    name: '',
+                    vendor_type: 'SUPPLIER',
+                    contact_person: '',
+                    phone: '',
+                    email: '',
+                    gstin: '',
+                    address_line1: '',
+                    address_line2: '',
+                    city: '',
+                    state: '',
+                    pincode: ''
+                });
+                alert("New Vendor added successfully!");
+            } else {
+                alert(res?.error || "Failed to add Vendor.");
+            }
+        } catch (err) {
+            console.error("Error adding vendor:", err);
+            alert("Error adding Vendor.");
+        } finally {
+            setSavingVendor(false);
+        }
+    };
+
+    const openAddItemMasterModal = async () => {
+        setShowAddItemModal(true);
+        if (!itemMastersLoaded) {
+            try {
+                const baseUrl = getBaseUrl.replace(/\/$/, '');
+                const [deptsRes, groupsRes, catsRes] = await Promise.all([
+                    apiRequest(`${baseUrl}/department-master/`),
+                    apiRequest(`${baseUrl}/group-master/`),
+                    apiRequest(`${baseUrl}/category-master/`)
+                ]);
+                if (deptsRes?.success && Array.isArray(deptsRes.data)) setDepartments(deptsRes.data);
+                if (groupsRes?.success && Array.isArray(groupsRes.data)) setGroups(groupsRes.data);
+                if (catsRes?.success && Array.isArray(catsRes.data)) setCategories(catsRes.data);
+                setItemMastersLoaded(true);
+            } catch (err) {
+                console.error("Error loading item master metadata:", err);
+            }
+        }
+    };
+
+    const handleSaveNewItemMaster = async () => {
+        if (!newItemMasterData.itemName || !newItemMasterData.department || !newItemMasterData.category || !newItemMasterData.group || !newItemMasterData.stockReorderLevel) {
+            alert("Please fill all required fields marked with *");
+            return;
+        }
+        try {
+            setSavingItem(true);
+            const payload = {
+                ...newItemMasterData,
+                unit_price: 0,
+                stockReorderLevel: String(newItemMasterData.stockReorderLevel || 0),
+                total_quantity: Number(newItemMasterData.total_quantity) || 0,
+                approved_quantity: Number(newItemMasterData.approved_quantity) || 0,
+                group: newItemMasterData.group,
+                group_code: newItemMasterData.group,
+                category: newItemMasterData.category,
+                category_code: newItemMasterData.category
+            };
+            const response = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/item-master/`, 'POST', payload);
+            if (response && response.success) {
+                alert("New Item Master added successfully!");
+                setShowAddItemModal(false);
+                await fetchItemsMaster();
+                if (response.data) {
+                    setSelectedItem(response.data.item_id || '');
+                    setItemRate(response.data.unit_price || 0);
+                }
+                setNewItemMasterData({
+                    itemName: '',
+                    department: '',
+                    category: '',
+                    group: '',
+                    hsn: '',
+                    stockReorderLevel: '',
+                    total_quantity: 0,
+                    approved_quantity: 0
+                });
+            } else {
+                const errDetail = response?.error || (response?.data && typeof response.data === 'object'
+                    ? Object.entries(response.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' | ')
+                    : 'Bad Request');
+                alert("Failed to add Item Master: " + errDetail);
+            }
+        } catch (err) {
+            console.error("Error adding item master:", err);
+            alert("Error saving Item Master.");
+        } finally {
+            setSavingItem(false);
         }
     };
 
@@ -839,7 +1137,7 @@ const StoresPurchaseOrderFormat = () => {
                     <!-- Authorized Signatory -->
                     <div class="signatory-section">
                         <div class="signatory-box">
-                            <img src="${PO_SIGN_BASE64}" alt="Authorized Signatory" />
+                            ${includeSignature ? `<img src="${PO_SIGN_BASE64}" alt="Authorized Signatory" />` : `<div style="height: 45px;"></div>`}
                             <div class="signatory-label">Authorized Signatory</div>
                         </div>
                     </div>
@@ -905,7 +1203,7 @@ const StoresPurchaseOrderFormat = () => {
                             <Download size={16} /> Export Excel
                         </Button>
                         <Button 
-                            onClick={() => setShowCreateModal(true)}
+                            onClick={() => { resetPoForm(); setShowCreateModal(true); }}
                             style={{ background: colors.primary, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer' }}
                         >
                             <Plus size={18} /> New Purchase Order
@@ -945,6 +1243,7 @@ const StoresPurchaseOrderFormat = () => {
                         <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted, display: 'block', marginBottom: '4px' }}>Status</label>
                         <Select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ width: '100%' }}>
                             <option value="">All Statuses</option>
+                            <option value="DRAFT">DRAFT</option>
                             <option value="APPROVED">APPROVED</option>
                             <option value="SENT">SENT</option>
                             <option value="RECEIVED">RECEIVED</option>
@@ -1044,29 +1343,60 @@ const StoresPurchaseOrderFormat = () => {
                                                 borderRadius: '12px',
                                                 fontSize: '0.75rem',
                                                 fontWeight: '700',
-                                                background: po.status === 'RECEIVED' ? '#ecfdf5' : (po.status === 'APPROVED' ? '#eff6ff' : '#fef3c7'),
-                                                color: po.status === 'RECEIVED' ? '#059669' : (po.status === 'APPROVED' ? '#2563eb' : '#d97706')
+                                                background: po.status === 'RECEIVED' || po.status === 'APPROVED' ? '#ecfdf5' : (po.status === 'CANCELLED' ? '#fef2f2' : '#fef3c7'),
+                                                color: po.status === 'RECEIVED' || po.status === 'APPROVED' ? '#059669' : (po.status === 'CANCELLED' ? '#dc2626' : '#d97706')
                                             }}>
-                                                {po.status || 'APPROVED'}
+                                                {po.status || 'DRAFT'}
                                             </span>
                                         </Td>
                                         <Td style={{ textAlign: 'center' }}>
-                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                                                <Button 
-                                                    onClick={() => setPreviewPo(po)}
-                                                    style={{ padding: '6px 10px', background: '#e0f2fe', color: '#0284c7', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
-                                                    title="Preview Hospital Format PO"
-                                                >
-                                                    <Eye size={14} /> View
-                                                </Button>
-                                                <Button 
-                                                    onClick={() => handlePrintPo(po)}
-                                                    style={{ padding: '6px 10px', background: colors.primary, color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
-                                                    title="Print Official Template"
-                                                >
-                                                    <Printer size={14} /> Print
-                                                </Button>
-                                            </div>
+                                            {(() => {
+                                                const isApproved = po.status === 'APPROVED' || po.status === 'RECEIVED' || po.status === 'SENT';
+                                                const isLocked = isApproved || po.status === 'CANCELLED';
+                                                return (
+                                                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                        <Button 
+                                                            onClick={() => setPreviewPo(po)}
+                                                            style={{ padding: '6px 10px', background: '#e0f2fe', color: '#0284c7', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                            title="Preview Hospital Format PO"
+                                                        >
+                                                            <Eye size={14} /> View
+                                                        </Button>
+                                                        <Button 
+                                                            onClick={() => handleOpenEditPo(po)}
+                                                            disabled={isLocked}
+                                                            style={{ padding: '6px 10px', background: isLocked ? '#f1f5f9' : '#fef3c7', color: isLocked ? '#94a3b8' : '#b45309', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: isLocked ? 'not-allowed' : 'pointer' }}
+                                                            title={isLocked ? "Cannot edit approved/closed PO" : "Edit Purchase Order"}
+                                                        >
+                                                            <Pencil size={14} /> Edit
+                                                        </Button>
+                                                        <Button 
+                                                            onClick={() => handleApprovePo(po)}
+                                                            disabled={isLocked}
+                                                            style={{ padding: '6px 10px', background: isApproved ? '#ecfdf5' : '#ffedd5', color: isApproved ? '#059669' : '#ea580c', border: 'none', borderRadius: '6px', fontWeight: '700', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: isLocked ? 'not-allowed' : 'pointer' }}
+                                                            title={isApproved ? "Already Approved" : "Approve Purchase Order"}
+                                                        >
+                                                            <CheckCheck size={14} /> {isApproved ? 'Approved' : 'Approve'}
+                                                        </Button>
+                                                        <Button 
+                                                            onClick={() => handlePrintPo(po)}
+                                                            style={{ padding: '6px 10px', background: colors.primary, color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                            title="Print Official Template"
+                                                        >
+                                                            <Printer size={14} /> Print
+                                                        </Button>
+                                                        {!isLocked && (
+                                                            <Button
+                                                                onClick={() => handleDeletePo(po)}
+                                                                style={{ padding: '6px 10px', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                                title="Soft Delete Purchase Order"
+                                                            >
+                                                                <Trash2 size={14} /> Delete
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                         </Td>
                                     </Tr>
                                 ))
@@ -1075,22 +1405,43 @@ const StoresPurchaseOrderFormat = () => {
                     </Table>
                 </TableWrapper>
 
-                {/* Create PO Modal */}
+                {/* Create / Edit PO Modal */}
                 {showCreateModal && (
                     <ModalOverlay style={{ zIndex: 1050 }}>
                         <ModalContainer style={{ maxWidth: '1050px', width: '95vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }}>
                             <ModalHeader style={{ padding: '16px 24px', borderBottom: `1px solid ${colors.border}` }}>
                                 <ModalTitle style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <ShoppingBag size={20} color={colors.primary} /> Create Purchase Order (Official Hospital Format)
+                                    <ShoppingBag size={20} color={colors.primary} /> {editingPo ? `Edit Purchase Order — ${editingPo.po_number}` : 'Create Purchase Order (Official Hospital Format)'}
                                 </ModalTitle>
-                                <CloseButton onClick={() => setShowCreateModal(false)}><X size={20} /></CloseButton>
+                                <CloseButton onClick={() => { setShowCreateModal(false); resetPoForm(); }}><X size={20} /></CloseButton>
                             </ModalHeader>
 
                             <ModalBody style={{ padding: '24px', overflowY: 'auto' }}>
-                                <form onSubmit={handleCreatePo}>
+                                <form onSubmit={(e) => handleSavePo(e, false)}>
                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
                                         <div>
-                                            <label style={{ fontSize: '0.85rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '6px' }}>Select Supplier / Vendor *</label>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                <label style={{ fontSize: '0.85rem', fontWeight: '700', color: colors.textMain }}>Select Supplier / Vendor *</label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowAddVendorModal(true)}
+                                                    style={{
+                                                        background: '#ecfdf5',
+                                                        color: '#059669',
+                                                        border: '1px solid #a7f3d0',
+                                                        borderRadius: '6px',
+                                                        padding: '2px 8px',
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: '700',
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '3px'
+                                                    }}
+                                                >
+                                                    <Plus size={12} /> Add Vendor
+                                                </button>
+                                            </div>
                                             <ReactSelect 
                                                 options={vendors.map(v => ({ value: v.vendor_id, label: `${v.name} (${v.vendor_id})` }))}
                                                 value={vendors.map(v => ({ value: v.vendor_id, label: `${v.name} (${v.vendor_id})` })).find(opt => opt.value === formData.vendor_id) || null}
@@ -1171,7 +1522,28 @@ const StoresPurchaseOrderFormat = () => {
 
                                     {/* Item Addition Section */}
                                     <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '10px', border: `1px solid ${colors.border}`, marginBottom: '20px' }}>
-                                        <h4 style={{ margin: '0 0 12px 0', fontSize: '0.95rem', fontWeight: '700', color: colors.primary }}>Add Line Items to PO</h4>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                                            <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: colors.primary }}>Add Line Items to PO</h4>
+                                            <button
+                                                type="button"
+                                                onClick={openAddItemMasterModal}
+                                                style={{
+                                                    background: '#eff6ff',
+                                                    color: '#2563eb',
+                                                    border: '1px solid #bfdbfe',
+                                                    borderRadius: '6px',
+                                                    padding: '4px 10px',
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: '700',
+                                                    cursor: 'pointer',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '4px'
+                                                }}
+                                            >
+                                                <Plus size={13} /> Add Item
+                                            </button>
+                                        </div>
                                         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr auto', gap: '10px', alignItems: 'flex-end' }}>
                                             <div>
                                                 <label style={{ fontSize: '0.75rem', fontWeight: '600', color: colors.textMuted }}>Item</label>
@@ -1223,7 +1595,7 @@ const StoresPurchaseOrderFormat = () => {
 
                                     {/* Added Items Table */}
                                     {formData.items.length > 0 && (
-                                        <div style={{ marginBottom: '20px', border: `1px solid ${colors.border}`, borderRadius: '8px', overflow: 'hidden' }}>
+                                        <div style={{ marginBottom: '20px', border: `1px solid ${colors.border}`, borderRadius: '8px', overflowX: 'auto' }}>
                                             <Table style={{ fontSize: '0.85rem' }}>
                                                 <thead>
                                                     <Tr style={{ background: '#f1f5f9' }}>
@@ -1243,13 +1615,68 @@ const StoresPurchaseOrderFormat = () => {
                                                     {formData.items.map((it, idx) => (
                                                         <Tr key={idx}>
                                                             <Td>{idx + 1}</Td>
-                                                            <Td style={{ fontWeight: '600' }}>{it.itemName}</Td>
-                                                            <Td>{it.hsn || '-'}</Td>
-                                                            <Td style={{ textAlign: 'right' }}>{it.quantity}</Td>
-                                                            <Td style={{ textAlign: 'right' }}>₹{it.rate}</Td>
-                                                            <Td style={{ textAlign: 'right' }}>{it.discount_percent}%</Td>
+                                                            <Td style={{ fontWeight: '600', minWidth: '200px' }}>
+                                                                <Input
+                                                                    type="text"
+                                                                    value={it.itemName || ''}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'itemName', e.target.value)}
+                                                                    style={{ width: '100%', padding: '4px 8px', height: '30px', fontWeight: '600' }}
+                                                                />
+                                                            </Td>
+                                                            <Td style={{ minWidth: '85px' }}>
+                                                                <Input
+                                                                    type="text"
+                                                                    value={it.hsn || ''}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'hsn', e.target.value)}
+                                                                    placeholder="-"
+                                                                    style={{ width: '80px', padding: '4px 6px', height: '30px' }}
+                                                                />
+                                                            </Td>
+                                                            <Td style={{ textAlign: 'right' }}>
+                                                                <Input
+                                                                    type="number"
+                                                                    min="1"
+                                                                    step="any"
+                                                                    value={it.quantity}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'quantity', e.target.value)}
+                                                                    style={{ width: '70px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
+                                                                />
+                                                            </Td>
+                                                            <Td style={{ textAlign: 'right' }}>
+                                                                <Input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="any"
+                                                                    value={it.rate}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'rate', e.target.value)}
+                                                                    style={{ width: '85px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
+                                                                />
+                                                            </Td>
+                                                            <Td style={{ textAlign: 'right' }}>
+                                                                <Input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    max="100"
+                                                                    step="any"
+                                                                    value={it.discount_percent}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'discount_percent', e.target.value)}
+                                                                    style={{ width: '65px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
+                                                                />
+                                                            </Td>
                                                             <Td style={{ textAlign: 'right' }}>₹{it.taxable_amount}</Td>
-                                                            <Td style={{ textAlign: 'right' }}>{it.gst_percent}%</Td>
+                                                            <Td style={{ textAlign: 'right' }}>
+                                                                <Select
+                                                                    value={it.gst_percent}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'gst_percent', e.target.value)}
+                                                                    style={{ width: '70px', padding: '4px 6px', height: '30px' }}
+                                                                >
+                                                                    <option value="0">0%</option>
+                                                                    <option value="5">5%</option>
+                                                                    <option value="12">12%</option>
+                                                                    <option value="18">18%</option>
+                                                                    <option value="28">28%</option>
+                                                                </Select>
+                                                            </Td>
                                                             <Td style={{ textAlign: 'right', fontWeight: '700' }}>₹{it.total_amount}</Td>
                                                             <Td style={{ textAlign: 'center' }}>
                                                                 <button type="button" onClick={() => handleRemoveItemLine(idx)} style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
@@ -1316,13 +1743,23 @@ const StoresPurchaseOrderFormat = () => {
                                     </div>
 
                                     {/* Form Actions */}
-                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                                        <Button type="button" onClick={() => setShowCreateModal(false)} style={{ background: '#e2e8f0', color: colors.textMain, padding: '10px 20px', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
+                                        <Button type="button" onClick={() => { setShowCreateModal(false); resetPoForm(); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '10px 20px', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
                                             Cancel
                                         </Button>
                                         <Button type="submit" disabled={loading} style={{ background: colors.primary, color: '#fff', padding: '10px 24px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer' }}>
-                                            {loading ? 'Creating...' : 'Generate Purchase Order'}
+                                            {loading ? (editingPo ? 'Updating...' : 'Creating...') : (editingPo ? 'Update Purchase Order' : 'Generate Purchase Order')}
                                         </Button>
+                                        {editingPo && editingPo.status !== 'APPROVED' && (
+                                            <Button
+                                                type="button"
+                                                disabled={loading}
+                                                onClick={(e) => handleSavePo(e, true)}
+                                                style={{ background: '#059669', color: '#fff', padding: '10px 24px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                            >
+                                                <CheckCheck size={16} /> Save & Approve
+                                            </Button>
+                                        )}
                                     </div>
                                 </form>
                             </ModalBody>
@@ -1357,6 +1794,19 @@ const StoresPurchaseOrderFormat = () => {
                                         <FileText size={20} color={colors.primary} /> Purchase Order Format — {previewPo.po_number}
                                     </ModalTitle>
                                     <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: '600', color: '#334155', cursor: 'pointer', padding: '5px 10px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#f8fafc', userSelect: 'none' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={includeSignature}
+                                                onChange={(e) => setIncludeSignature(e.target.checked)}
+                                            />
+                                            Include E-Signature
+                                        </label>
+                                        {previewPo.status !== 'APPROVED' && previewPo.status !== 'RECEIVED' && previewPo.status !== 'SENT' && previewPo.status !== 'CANCELLED' && (
+                                            <Button onClick={() => handleApprovePo(previewPo)} style={{ background: '#059669', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '6px', border: 'none', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
+                                                <CheckCheck size={16} /> Approve PO
+                                            </Button>
+                                        )}
                                         <Button onClick={() => handlePrintPo(previewPo)} style={{ background: colors.primary, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 16px', borderRadius: '6px', border: 'none', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
                                             <Printer size={16} /> Print Official PO
                                         </Button>
@@ -1511,7 +1961,11 @@ const StoresPurchaseOrderFormat = () => {
                                         {/* Authorized Signatory */}
                                         <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '16px 0 18px 0', paddingRight: '15px' }}>
                                             <div style={{ textAlign: 'center', minWidth: '190px' }}>
-                                                <img src={PO_SIGN_BASE64} alt="Authorized Signatory" style={{ maxHeight: '55px', maxWidth: '150px', objectFit: 'contain', display: 'block', margin: '0 auto 3px auto' }} />
+                                                {includeSignature ? (
+                                                    <img src={PO_SIGN_BASE64} alt="Authorized Signatory" style={{ maxHeight: '55px', maxWidth: '150px', objectFit: 'contain', display: 'block', margin: '0 auto 3px auto' }} />
+                                                ) : (
+                                                    <div style={{ height: '45px' }} />
+                                                )}
                                                 <div style={{ fontWeight: '800', fontSize: '11.5px', color: '#0f172a', borderTop: '1px solid #334155', paddingTop: '4px' }}>
                                                     Authorized Signatory
                                                 </div>
@@ -1549,6 +2003,228 @@ const StoresPurchaseOrderFormat = () => {
                         </ModalOverlay>
                     );
                 })()}
+                {/* Add New Vendor Modal */}
+                {showAddVendorModal && (
+                    <ModalOverlay style={{ zIndex: 1200 }} onClick={() => setShowAddVendorModal(false)}>
+                        <ModalContainer onClick={(e) => e.stopPropagation()} style={{ maxWidth: '650px', width: '92%', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+                            <ModalHeader style={{ padding: '16px 24px', borderBottom: `1px solid ${colors.border}` }}>
+                                <ModalTitle style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <Building2 size={18} color={colors.primary} /> Add New General Store Vendor
+                                </ModalTitle>
+                                <CloseButton onClick={() => setShowAddVendorModal(false)}><X size={20} /></CloseButton>
+                            </ModalHeader>
+                            <ModalBody style={{ padding: '24px', overflowY: 'auto' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                                    <div style={{ gridColumn: '1 / -1' }}>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Vendor / Company Name *</label>
+                                        <Input
+                                            placeholder="Enter vendor or supplier name"
+                                            value={newVendorData.name}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, name: e.target.value })}
+                                            style={{ width: '100%' }}
+                                            autoFocus
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Vendor Type *</label>
+                                        <Select
+                                            value={newVendorData.vendor_type}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, vendor_type: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        >
+                                            <option value="SUPPLIER">Supplier</option>
+                                            <option value="MANUFACTURER">Manufacturer</option>
+                                            <option value="BOTH">Both</option>
+                                        </Select>
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>GSTIN</label>
+                                        <Input
+                                            placeholder="GSTIN Number"
+                                            value={newVendorData.gstin}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, gstin: e.target.value.toUpperCase() })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Contact Person</label>
+                                        <Input
+                                            placeholder="Contact person name"
+                                            value={newVendorData.contact_person}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, contact_person: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Phone Number</label>
+                                        <Input
+                                            placeholder="Phone number"
+                                            value={newVendorData.phone}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, phone: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div style={{ gridColumn: '1 / -1' }}>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Email</label>
+                                        <Input
+                                            type="email"
+                                            placeholder="Email address"
+                                            value={newVendorData.email}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, email: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div style={{ gridColumn: '1 / -1' }}>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Address Line 1</label>
+                                        <Input
+                                            placeholder="Building, street, door no."
+                                            value={newVendorData.address_line1}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, address_line1: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div style={{ gridColumn: '1 / -1' }}>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Address Line 2</label>
+                                        <Input
+                                            placeholder="Area, landmark"
+                                            value={newVendorData.address_line2}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, address_line2: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>City</label>
+                                        <Input
+                                            placeholder="City"
+                                            value={newVendorData.city}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, city: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>State</label>
+                                        <Input
+                                            placeholder="State"
+                                            value={newVendorData.state}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, state: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Pincode</label>
+                                        <Input
+                                            placeholder="Pincode"
+                                            value={newVendorData.pincode}
+                                            onChange={(e) => setNewVendorData({ ...newVendorData, pincode: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '20px' }}>
+                                    <Button type="button" onClick={() => setShowAddVendorModal(false)} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 20px', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+                                        Cancel
+                                    </Button>
+                                    <Button type="button" onClick={handleSaveNewVendor} disabled={savingVendor} style={{ background: colors.primary, color: '#fff', padding: '9px 22px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer' }}>
+                                        {savingVendor ? 'Saving...' : 'Save Vendor'}
+                                    </Button>
+                                </div>
+                            </ModalBody>
+                        </ModalContainer>
+                    </ModalOverlay>
+                )}
+
+                {/* Add New Item Master Modal */}
+                {showAddItemModal && (
+                    <ModalOverlay style={{ zIndex: 1200 }} onClick={() => setShowAddItemModal(false)}>
+                        <ModalContainer onClick={(e) => e.stopPropagation()} style={{ maxWidth: '750px', width: '92%', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+                            <ModalHeader style={{ padding: '16px 24px', borderBottom: `1px solid ${colors.border}` }}>
+                                <ModalTitle style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <ShoppingBag size={18} color={colors.primary} /> Add New Item Master
+                                </ModalTitle>
+                                <CloseButton onClick={() => setShowAddItemModal(false)}><X size={20} /></CloseButton>
+                            </ModalHeader>
+                            <ModalBody style={{ padding: '24px', overflowY: 'auto' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Item Name *</label>
+                                        <Input
+                                            placeholder="Item Name"
+                                            value={newItemMasterData.itemName}
+                                            onChange={(e) => setNewItemMasterData({ ...newItemMasterData, itemName: e.target.value })}
+                                            style={{ width: '100%' }}
+                                            autoFocus
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Department *</label>
+                                        <ReactSelect
+                                            options={departments.map(d => ({ value: d.department_id, label: d.department_name }))}
+                                            placeholder="Select Department"
+                                            value={departments.find(d => d.department_id === newItemMasterData.department) ? { value: newItemMasterData.department, label: departments.find(d => d.department_id === newItemMasterData.department).department_name } : null}
+                                            onChange={(opt) => setNewItemMasterData({ ...newItemMasterData, department: opt ? opt.value : '' })}
+                                            styles={customSelectStyles}
+                                            menuPortalTarget={document.body}
+                                            isSearchable
+                                            isClearable
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Group *</label>
+                                        <ReactSelect
+                                            options={groups.map(g => ({ value: g.group_id || g.id, label: g.group_name || g.name }))}
+                                            placeholder="Select Group"
+                                            value={groups.map(g => ({ value: g.group_id || g.id, label: g.group_name || g.name })).find(g => g.value === newItemMasterData.group) || null}
+                                            onChange={(opt) => setNewItemMasterData({ ...newItemMasterData, group: opt ? opt.value : '' })}
+                                            styles={customSelectStyles}
+                                            menuPortalTarget={document.body}
+                                            isSearchable
+                                            isClearable
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Category *</label>
+                                        <ReactSelect
+                                            options={categories.filter(c => !newItemMasterData.group || (c.group || c.group_id) === newItemMasterData.group || !(c.group || c.group_id)).map(c => ({ value: c.category_id || c.id, label: c.category_name || c.name }))}
+                                            placeholder="Select Category"
+                                            value={categories.map(c => ({ value: c.category_id || c.id, label: c.category_name || c.name })).find(c => c.value === newItemMasterData.category) || null}
+                                            onChange={(opt) => setNewItemMasterData({ ...newItemMasterData, category: opt ? opt.value : '' })}
+                                            styles={customSelectStyles}
+                                            menuPortalTarget={document.body}
+                                            isSearchable
+                                            isClearable
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>HSN</label>
+                                        <Input
+                                            placeholder="HSN Code"
+                                            value={newItemMasterData.hsn}
+                                            onChange={(e) => setNewItemMasterData({ ...newItemMasterData, hsn: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: '0.82rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '4px' }}>Stock Reorder Level *</label>
+                                        <Input
+                                            placeholder="Stock Reorder Level"
+                                            value={newItemMasterData.stockReorderLevel}
+                                            onChange={(e) => setNewItemMasterData({ ...newItemMasterData, stockReorderLevel: e.target.value })}
+                                            style={{ width: '100%' }}
+                                        />
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '20px' }}>
+                                    <Button type="button" onClick={() => setShowAddItemModal(false)} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 20px', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+                                        Cancel
+                                    </Button>
+                                    <Button type="button" onClick={handleSaveNewItemMaster} disabled={savingItem} style={{ background: colors.primary, color: '#fff', padding: '9px 22px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer' }}>
+                                        {savingItem ? 'Saving...' : 'Save Item'}
+                                    </Button>
+                                </div>
+                            </ModalBody>
+                        </ModalContainer>
+                    </ModalOverlay>
+                )}
             </Container>
         </PageWrapper>
     );

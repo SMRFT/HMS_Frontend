@@ -188,6 +188,8 @@ const DaywiseSalesTaxRegister = ({
         if (pt && pt !== "All" && pt !== "all") return pt.toLowerCase();
         return "all";
     });
+    const [selectedOutlet, setSelectedOutlet] = useState(() => outlet || initialOutlet || "all");
+    const [outlets, setOutlets] = useState([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [loading, setLoading] = useState(false);
 
@@ -208,7 +210,25 @@ const DaywiseSalesTaxRegister = ({
         if (pt) {
             setPatientType(pt === "All" || pt === "all" ? "all" : pt.toLowerCase());
         }
-    }, [startDate, endDate, propPatientType, billType, initialBillType]);
+        const o = outlet || initialOutlet;
+        if (o) {
+            setSelectedOutlet(o === "All" ? "all" : o);
+        }
+    }, [startDate, endDate, propPatientType, billType, initialBillType, outlet, initialOutlet]);
+
+    useEffect(() => {
+        const fetchOutlets = async () => {
+            try {
+                const response = await apiRequest(`${HmsBaseUrl}get-all-outlets/`, "GET");
+                if (response?.success && Array.isArray(response.data)) {
+                    setOutlets(response.data);
+                }
+            } catch (error) {
+                console.error("Failed to fetch outlets:", error);
+            }
+        };
+        fetchOutlets();
+    }, [HmsBaseUrl]);
 
     const fetchReport = useCallback(async () => {
         if (!fromDate || !toDate) return;
@@ -220,7 +240,6 @@ const DaywiseSalesTaxRegister = ({
                 report_type: "all",
                 patient_type: patientType,
             });
-            const selectedOutlet = outlet || initialOutlet;
             if (selectedOutlet && selectedOutlet !== "All" && selectedOutlet !== "all") {
                 params.set("outlet_code", selectedOutlet);
             }
@@ -241,7 +260,7 @@ const DaywiseSalesTaxRegister = ({
         } finally {
             setLoading(false);
         }
-    }, [fromDate, toDate, patientType, outlet, initialOutlet, HmsBaseUrl]);
+    }, [fromDate, toDate, patientType, selectedOutlet, HmsBaseUrl]);
 
     useEffect(() => {
         fetchReport();
@@ -254,10 +273,27 @@ const DaywiseSalesTaxRegister = ({
     }, [activeTab, dayWiseSales, dayWiseReturns, dayWiseNet]);
 
     const activeGt = useMemo(() => {
-        if (activeTab === "returns") return returnsGt;
-        if (activeTab === "sales") return salesGt;
-        return netGt;
-    }, [activeTab, salesGt, returnsGt, netGt]);
+        const baseGt = activeTab === "returns" ? returnsGt : activeTab === "sales" ? salesGt : netGt;
+        if (!searchQuery.trim()) return baseGt;
+        const emptyBucket = () => ({ taxable: 0, sgst: 0, cgst: 0, total: 0 });
+        const gt = {
+            exempted: emptyBucket(),
+            rate_5: emptyBucket(),
+            rate_12: emptyBucket(),
+            rate_18: emptyBucket(),
+            rate_28: emptyBucket(),
+            total: emptyBucket(),
+        };
+        filteredData.forEach((row) => {
+            ["exempted", "rate_5", "rate_12", "rate_18", "rate_28", "total"].forEach((b) => {
+                gt[b].taxable += parseFloat(row[b]?.taxable) || 0;
+                gt[b].sgst += parseFloat(row[b]?.sgst) || 0;
+                gt[b].cgst += parseFloat(row[b]?.cgst) || 0;
+                gt[b].total += parseFloat(row[b]?.total) || 0;
+            });
+        });
+        return gt;
+    }, [activeTab, salesGt, returnsGt, netGt, searchQuery, filteredData]);
 
     const filteredData = useMemo(() => {
         if (!searchQuery.trim()) return activeList;
@@ -799,6 +835,22 @@ const DaywiseSalesTaxRegister = ({
                                     style={{ width: "100%", height: "40px" }}
                                     allowClear={false}
                                 />
+                            </InputWrapper>
+
+                            <InputWrapper style={{ flex: "1 1 160px" }}>
+                                <Label>Outlet</Label>
+                                <Select
+                                    value={selectedOutlet}
+                                    onChange={(e) => setSelectedOutlet(e.target.value)}
+                                    style={{ height: "40px" }}
+                                >
+                                    <option value="all">All Outlets</option>
+                                    {outlets.map((o) => (
+                                        <option key={o.outlet_code || o.outlet_id} value={o.outlet_code || o.outlet_id}>
+                                            {o.outlet_name || o.name} ({o.outlet_code || o.outlet_id})
+                                        </option>
+                                    ))}
+                                </Select>
                             </InputWrapper>
 
                             <InputWrapper style={{ flex: "1 1 140px" }}>
