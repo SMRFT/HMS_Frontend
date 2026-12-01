@@ -934,6 +934,69 @@ const DuplicateInvoiceModal = ({ info, onClose, onProceed }) => {
   )
 }
 
+/* ─── GST != 5% Confirmation Modal ───────────────────────────────────────── */
+const GstConfirmModal = ({ info, onConfirm, onCancel }) => {
+  if (!info) return null
+  return (
+    <ModalOverlay style={{ zIndex: 2700 }} onClick={onCancel}>
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: "white",
+          borderRadius: 10,
+          padding: "24px 28px",
+          maxWidth: 420,
+          width: "92%",
+          boxShadow: "0 25px 60px rgba(0,0,0,0.35)",
+          textAlign: "center"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: "#b45309", marginBottom: 12 }}>
+          <AlertCircle size={28} />
+          <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>Confirm GST Rate</h3>
+        </div>
+        <p style={{ fontSize: "0.9rem", color: "#334155", margin: "0 0 20px", lineHeight: 1.5 }}>
+          You have selected <strong style={{ color: "#0f766e" }}>{info.rate}% ({info.label})</strong> for <strong>{info.taxType}</strong>. Is this ok?
+        </p>
+        <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
+          <button
+            type="button"
+            onClick={onConfirm}
+            style={{
+              background: "#0f766e",
+              color: "white",
+              padding: "7px 20px",
+              borderRadius: 6,
+              border: "none",
+              fontWeight: 700,
+              fontSize: "0.84rem",
+              cursor: "pointer"
+            }}
+          >
+            Yes, OK
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            style={{
+              background: "#f1f5f9",
+              color: "#475569",
+              padding: "7px 16px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              fontWeight: 600,
+              fontSize: "0.84rem",
+              cursor: "pointer"
+            }}
+          >
+            Cancel (Keep 5%)
+          </button>
+        </div>
+      </div>
+    </ModalOverlay>
+  )
+}
+
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 const baseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL
 
@@ -1579,6 +1642,7 @@ const GRNGeneration = () => {
   const [editingItemId,        setEditingItemId]        = useState(null)
   const [showItemModal,        setShowItemModal]        = useState(false)
   const [showMrpAlert,         setShowMrpAlert]         = useState(false)
+  const [gstConfirmInfo,       setGstConfirmInfo]       = useState(null)
   const [duplicateInvoiceInfo, setDuplicateInvoiceInfo] = useState(null)
   const [showEditReasonModal,  setShowEditReasonModal]  = useState(false)
   const [showAddMedModal,      setShowAddMedModal]      = useState(false)
@@ -1849,11 +1913,19 @@ const GRNGeneration = () => {
     let u = {...curItem, [name]: type === "checkbox" ? checked : value}
     if(name==="purchase_tax_label"){
       const f = TAX_RATES.find(t=>t.label===value)
-      u.purchase_tax_rate = f ? String(f.rate) : "0"
+      const rateVal = f ? f.rate : 0
+      u.purchase_tax_rate = String(rateVal)
+      if (rateVal !== 5) {
+        setGstConfirmInfo({ field: "purchase_tax_label", rateField: "purchase_tax_rate", label: value, rate: rateVal, taxType: "Purchase Tax" })
+      }
     }
     if(name==="selling_tax_label"){
       const f = TAX_RATES.find(t=>t.label===value)
-      u.selling_tax_rate = f ? String(f.rate) : "0"
+      const rateVal = f ? f.rate : 0
+      u.selling_tax_rate = String(rateVal)
+      if (rateVal !== 5) {
+        setGstConfirmInfo({ field: "selling_tax_label", rateField: "selling_tax_rate", label: value, rate: rateVal, taxType: "Selling Tax" })
+      }
     }
     if(name==="expiry_month"){ u.expiry = value && u.expiry_year ? `${value}/${u.expiry_year}` : "" }
     if(name==="expiry_year"){  u.expiry = u.expiry_month && value ? `${u.expiry_month}/${value}` : "" }
@@ -1895,6 +1967,7 @@ const GRNGeneration = () => {
   const validateCurItem = () => {
     if(!curItem.name){ toast.error("Select a medicine"); return false }
     if(!curItem.batch?.trim()){ toast.error("Batch number is required"); return false }
+    if(!curItem.expiry_month || !curItem.expiry_year){ toast.error("Expiry Month and Year are mandatory"); return false }
     if(expiryTooShort){ toast.error("Expiry is too short — items expiring within 6 months cannot be added"); return false }
     if(!curItem.packing || parseFloat(curItem.packing)<=0){ toast.error("Packing is mandatory and must be greater than 0"); return false }
     if(!curItem.unit || parseFloat(curItem.unit)<=0){ toast.error("No. of Units is mandatory and must be greater than 0"); return false }
@@ -2313,7 +2386,7 @@ const GRNGeneration = () => {
                   {/* Row 1: 4 fields — Purchase Category, Invoice Date, Invoice No, Vendor Selection */}
                   <GridRow cols="repeat(4,1fr)">
                     <InputWrapper style={{margin:0}}>
-                      <Lbl>Purchase Category *</Lbl>
+                      <Lbl>Purchase Category <span style={{color:"#dc2626"}}>*</span></Lbl>
                       <Select
                         name="purchase_category"
                         value={grnData.purchase_category}
@@ -2344,7 +2417,7 @@ const GRNGeneration = () => {
 
                     <InputWrapper style={{margin:0}}>
                       <Lbl>
-                        Invoice No *
+                        Invoice No <span style={{color:"#dc2626"}}>*</span>
                         {ocrApplied && grnData.invoice_no && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Input name="invoice_no" value={grnData.invoice_no} onChange={handleGrnChange}
@@ -2354,7 +2427,7 @@ const GRNGeneration = () => {
 
                     <InputWrapper style={{margin:0}}>
                       <Lbl>
-                        Vendor *
+                        Vendor <span style={{color:"#dc2626"}}>*</span>
                         {ocrApplied && grnData.vendor_id && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Select name="vendor_id" value={grnData.vendor_id} onChange={handleVendorChange}
@@ -2507,7 +2580,7 @@ const GRNGeneration = () => {
 
                           <GridRow cols="2fr 1fr" style={{marginBottom:7}}>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Medicine Name *</Lbl>
+                              <Lbl>Medicine Name <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
                                 <div ref={medSearchInputRef} style={{ flex: 1, minWidth: 0 }}>
                                   <Select
@@ -2546,7 +2619,7 @@ const GRNGeneration = () => {
 
                           <GridRow cols="1fr 1fr 1fr" style={{marginBottom:7}}>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Batch No. *</Lbl>
+                              <Lbl>Batch No. <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Input
                                 ref={batchInputRef}
                                 name="batch" value={curItem.batch} onChange={handleItemChange}
@@ -2557,17 +2630,17 @@ const GRNGeneration = () => {
                               )}
                             </InputWrapper>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Month</Lbl>
+                              <Lbl>Exp Month <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Select name="expiry_month" value={curItem.expiry_month}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
+                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_month ? "#fca5a5" : undefined}}>
                                 <option value="">MM</option>
                                 {MONTHS.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}
                               </Select>
                             </InputWrapper>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Year</Lbl>
+                              <Lbl>Exp Year <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Select name="expiry_year" value={curItem.expiry_year}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
+                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_year ? "#fca5a5" : undefined}}>
                                 <option value="">YYYY</option>
                                 {getYears().map(y=><option key={y} value={y}>{y}</option>)}
                               </Select>
@@ -2840,7 +2913,7 @@ const GRNGeneration = () => {
                             )}
                             {!isItemFormValid && !expiryTooShort && (
                               <div style={{fontSize:"0.72rem",color:"#64748b",textAlign:"center",marginTop:6}}>
-                                Fill required fields (Medicine, Batch, Packing, Units, Price, MRP) and ensure Unit MRP &gt; Purchase Cost to enable Add.
+                                Fill required fields (Medicine, Batch, Expiry, Packing, Units, Price, MRP) and ensure Unit MRP &gt; Purchase Cost to enable Add.
                               </div>
                             )}
                           </div>
@@ -2860,32 +2933,6 @@ const GRNGeneration = () => {
                       <OcrBadge><ScanLine size={10}/>Contains OCR items — review editable fields</OcrBadge>
                     )}
                   </div>
-                  {!isVerified && (
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        if (!grnData.vendor_id) {
-                          toast.warn("Please select a vendor first");
-                          return;
-                        }
-                        setEditingItemId(null);
-                        setCurItem(EMPTY_ITEM);
-                        setShowItemModal(true);
-                      }}
-                      style={{
-                        fontSize: "0.76rem",
-                        padding: "5px 14px",
-                        background: colors.primary,
-                        color: "white",
-                        borderRadius: 6,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4
-                      }}
-                    >
-                      <Plus size={13} /> Add Item
-                    </Button>
-                  )}
                 </CardHeader>
                 <CardBody style={{padding:"8px 6px"}}>
                   {items.length === 0 ? (
@@ -3293,6 +3340,23 @@ const GRNGeneration = () => {
         onProceed={() => {
           setDuplicateInvoiceInfo(null);
           saveGRN(true);
+        }}
+      />
+
+      {/* ── GST != 5% Confirmation Modal ── */}
+      <GstConfirmModal
+        info={gstConfirmInfo}
+        onConfirm={() => setGstConfirmInfo(null)}
+        onCancel={() => {
+          if (gstConfirmInfo) {
+            const reverted = {
+              ...curItem,
+              [gstConfirmInfo.field]: "RATE OF 5%",
+              [gstConfirmInfo.rateField]: "5"
+            }
+            setCurItem(recalcItem(reverted, gstConfirmInfo.field))
+          }
+          setGstConfirmInfo(null)
         }}
       />
 
