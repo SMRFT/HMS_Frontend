@@ -632,7 +632,27 @@ const SearchableDropdown = ({
               onMouseEnter={() => setHighlightedIndex(index)}
               onClick={() => handleSelect(option)}
             >
-              {typeof option === "string" ? option : option[displayKey]}
+              {typeof option === "string" ? (
+                option
+              ) : (
+                <>
+                  {option[displayKey]}
+                  {option.price !== undefined &&
+                    option.price !== null &&
+                    String(option.price).trim() !== "" &&
+                    !isNaN(Number(option.price)) && (
+                      <span
+                        style={{
+                          marginLeft: 6,
+                          color: "#16a34a",
+                          fontWeight: 600,
+                        }}
+                      >
+                        (₹{Number(option.price).toFixed(2)})
+                      </span>
+                    )}
+                </>
+              )}
             </DropdownItem>
           ))}
         </DropdownList>
@@ -1200,9 +1220,9 @@ const InvestigationBilling = () => {
       ...(isSyringe
         ? { item_id: 1 }
         : {
-            ...(obj?.test_id && { test_id: obj.test_id }),
-            ...(obj?.item_id && { item_id: obj.item_id }),
-          }),
+          ...(obj?.test_id && { test_id: obj.test_id }),
+          ...(obj?.item_id && { item_id: obj.item_id }),
+        }),
     };
     const updatedList = [...productList, newProduct];
     setProductList(updatedList);
@@ -2204,6 +2224,7 @@ const InvestigationBilling = () => {
                       id: item.itemName,
                       name: item.itemName,
                       shortcut: item.shortcut || "",
+                      price: item.price,
                     }))}
                     displayKey="name"
                     valueKey="id"
@@ -2373,8 +2394,8 @@ const InvestigationBilling = () => {
                   Discount Remarks
                   {(parseFloat(formData.discount || 0) > 0 ||
                     parseFloat(formData.discountPercent || 0) > 0) && (
-                    <span style={{ color: "#ef4444", marginLeft: 4 }}>*</span>
-                  )}
+                      <span style={{ color: "#ef4444", marginLeft: 4 }}>*</span>
+                    )}
                 </Label>
                 <Input
                   type="text"
@@ -2386,9 +2407,9 @@ const InvestigationBilling = () => {
                     !isDiscountAllowed
                       ? "Not allowed"
                       : (parseFloat(formData.discount || 0) > 0 ||
-                         parseFloat(formData.discountPercent || 0) > 0)
-                      ? "Remarks required"
-                      : ""
+                        parseFloat(formData.discountPercent || 0) > 0)
+                        ? "Remarks required"
+                        : ""
                   }
                 />
               </InputWrapper>
