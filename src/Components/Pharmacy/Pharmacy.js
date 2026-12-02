@@ -1563,7 +1563,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const [pendingBillIntent, setPendingBillIntent] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printBillData, setPrintBillData] = useState(null);
-  const [saveLaterModal, setSaveLaterModal] = useState(null);
   const [showNilStock, setShowNilStock] = useState(false);
   const [modalPage, setModalPage] = useState(1);
   const MODAL_PAGE_SIZE = 9;
@@ -1613,7 +1612,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     for (const m of medicines) {
       const groupKey = String(m.item_id || m.name || "").trim().toLowerCase();
       const batchKey = String(m.batch_number || "N/A").trim().toUpperCase();
-      const mStock = Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0));
+      const mStock = Math.max(0, Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0)));
 
       if (!map.has(groupKey)) {
         map.set(groupKey, {
@@ -3396,91 +3395,15 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     if (typeof onEstimateLoaded === "function") onEstimateLoaded();
   }, [estimateToLoad]);
 
-  const handleToggleSaveLater = (index) => {
-    setAddedMedicines((prev) =>
-      prev.map((m, i) => {
-        if (i !== index) return m;
-        const willSaveLater = !m.save_later;
-        if (willSaveLater) {
-          return {
-            ...m,
-            save_later: true,
-            orig_quantity: m.orig_quantity || m.quantity || m.requested_qty || 1,
-            quantity: 0,
-            total: 0,
-            product_value: 0,
-            taxable_value: 0,
-            cgst_amount: 0,
-            sgst_amount: 0,
-            discount_amount: 0,
-          };
-        } else {
-          const restoredQty = m.orig_quantity || m.requested_qty || 1;
-          const pricing = calculateMedicinePricing(m, restoredQty);
-          return {
-            ...m,
-            save_later: false,
-            quantity: restoredQty,
-            total: pricing.lineTotal,
-            product_value: pricing.productValue,
-            taxable_value: pricing.taxableValue,
-            cgst_amount: pricing.cgstAmt,
-            sgst_amount: pricing.sgstAmt,
-            discount_amount: pricing.discAmtOnBase,
-          };
-        }
-      })
-    );
-    setQtyErrors((prev) => {
-      const copy = { ...prev };
-      delete copy[index];
-      return copy;
-    });
-  };
-
-  const handleConfirmSaveLaterAndProceed = (intentStatus) => {
-    const updatedMeds = addedMedicines.map((m) => {
-      const avail = Number(m.available_stock);
-      if (avail <= 0 || m.save_later) {
-        return {
-          ...m,
-          save_later: true,
-          orig_quantity: m.orig_quantity || m.quantity || m.requested_qty || 1,
-          quantity: 0,
-          total: 0,
-          product_value: 0,
-          taxable_value: 0,
-          cgst_amount: 0,
-          sgst_amount: 0,
-          discount_amount: 0,
-        };
-      }
-      return m;
-    });
-
-    setAddedMedicines(updatedMeds);
-    setSaveLaterModal(null);
-    setQtyErrors({});
-
-    const billableMeds = updatedMeds.filter((m) => !m.save_later && Number(m.quantity || 0) > 0);
-    if (billableMeds.length === 0) {
-      toast.info("Saving out-of-stock items for later in Medicine Chart...", { autoClose: 2500 });
-    } else {
-      toast.info("Out of stock items saved for later. Proceeding with in-stock items.", { autoClose: 2500 });
-    }
-    proceedWithSave(intentStatus, updatedMeds);
-  };
-
   const proceedWithSave = async (intentStatus, customMeds = null) => {
     const medsToCheck = customMeds || addedMedicines;
     const isWardReq = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
 
-    // Check if there are any billable items (with qty > 0, not save_later, not deleted)
+    // Check if there are any billable items (with qty > 0, in stock, not deleted)
     const hasBillableItems = medsToCheck.some((m) => {
       if (m.deleted_is || m.is_deleted) return false;
       const avail = m.available_stock != null && m.available_stock !== 9999 ? Number(m.available_stock) : null;
       if (avail !== null && avail <= 0) return false;
-      if ((m.save_later || m.is_save_later) && (avail === null || avail <= 0)) return false;
       return Number(m.quantity || m.qty || 0) > 0;
     });
 
@@ -3544,7 +3467,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     // Auto-cap quantity to available stock if quantity exceeds stock and stock > 0
     let autoAdjustedCount = 0;
     const cappedMedicines = addedMedicines.map((m) => {
-      if (m.save_later) return m;
       const avail = Number(m.available_stock);
       const req = Number(m.quantity);
       if (
@@ -3585,7 +3507,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     const invalidStockItems = [];
     currentMeds.forEach((m, idx) => {
       if (
-        !m.save_later &&
         m.available_stock !== 9999 &&
         m.available_stock != null &&
         Number(m.available_stock) <= 0
@@ -3612,7 +3533,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     }
 
     if (!isOlet001Save && !isWardReqBill) {
-      const billableCount = currentMeds.filter((m) => !m.save_later && Number(m.quantity || 0) > 0).length;
+      const billableCount = currentMeds.filter((m) => Number(m.quantity || 0) > 0).length;
       if (billableCount === 0) {
         toast.warning("There are no in-stock medicines to bill right now.", { autoClose: 3500 });
         return;
@@ -3782,42 +3703,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
         const finalMedicines = [...mappedBillable, ...mappedOutOfStock, ...mappedDeleted];
 
-        // ── Case: All items were Save Later / Out of Stock (0 billable medicines) ──
         if (billableMeds.length === 0) {
-          const finalizeRes = await apiRequest(`${HmsBaseUrl}finalize_bill/`, "POST", {
-            Bill_id: parseInt(recordId),
-            uhid: formData.uhid,
-            is_ward_request: true,
-            save_later_only: true,
-            medicine_particulars: finalMedicines,
-            total_amount: 0,
-            net_amount: 0,
-            inpatient_number: formData.inpatientNo || formData.inpatient_number || "",
-            room_no: formData.roomNo || admissionRoomNo || "",
-          });
-
           setSaving(false);
-          toast.success(finalizeRes.message || "Out-of-stock items saved for later. Prescriptions remain pending in Medicine Chart.", {
-            autoClose: 3500,
-          });
-
-          try {
-            localStorage.setItem("hms_last_billing_update", Date.now().toString());
-            localStorage.setItem("hms_last_medichart_update", Date.now().toString());
-            if (typeof BroadcastChannel !== "undefined") {
-              new BroadcastChannel("hms_billing_channel").postMessage({
-                type: "BILL_SAVED",
-                billId: recordId,
-                isWardRequest: true,
-              });
-            }
-          } catch (e) { }
-
-          if (typeof onBillSaved === "function") {
-            onBillSaved({ billId: recordId, isWardRequest: true });
-          }
-          resetForm();
-          setTodayBillDate();
+          toast.warning("No billable in-stock medicines found.", { autoClose: 3000 });
           return;
         }
 
@@ -4261,15 +4149,18 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         "| loadedEstimateNo:", loadedEstimateNo
       );
 
+      const isEstimateFlow = status === "Estimate" || Boolean(loadedEstimateNo);
+      const targetEndpoint = isEstimateFlow ? "save_estimate_pharmacy_billing/" : "save_pharmacy_bill/";
+
       if (hasBillId && !isSavingEstimateFromWard) {
         const patchPayload = {
           ...basePayload,
           Bill_id: parseInt(recordId),
           edit_reason: editReason.trim() || undefined,
         };
-        response = await apiRequest(`${HmsBaseUrl}save_pharmacy_bill/`, "PATCH", patchPayload);
+        response = await apiRequest(`${HmsBaseUrl}${targetEndpoint}`, "PATCH", patchPayload);
       } else {
-        response = await apiRequest(`${HmsBaseUrl}save_pharmacy_bill/`, "POST", basePayload);
+        response = await apiRequest(`${HmsBaseUrl}${targetEndpoint}`, "POST", basePayload);
       }
 
       console.log("API RESPONSE:", response);
@@ -4967,7 +4858,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         look_alike: Boolean(item.look_alike || stockMatch?.look_alike),
         sound_alike: Boolean(item.sound_alike || stockMatch?.sound_alike),
         is_low_stock: Boolean(item.is_low_stock || stockMatch?.is_low_stock),
-        save_later: availStock <= 0,
         edit_history: [],
       };
     });
@@ -5147,8 +5037,26 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       // ── Tax rates: item enriched → stockMatch → 0 ──
       const cgstRate = parseFloat(item.CGST_Percentage ?? item.cgst_rate ?? stockMatch?.CGST_Percentage ?? stockMatch?.cgst_rate ?? 0);
       const sgstRate = parseFloat(item.SGST_Percentage ?? item.sgst_rate ?? stockMatch?.SGST_Percentage ?? stockMatch?.sgst_rate ?? 0);
-      const cgstAmtUnit = parseFloat(item.unit_cgst_amt ?? item.CGST_Amt ?? item.cgst_amount ?? stockMatch?.unit_cgst_amt ?? stockMatch?.CGST_Amt ?? stockMatch?.cgst_amount ?? 0);
-      const sgstAmtUnit = parseFloat(item.unit_sgst_amt ?? item.SGST_Amt ?? item.sgst_amount ?? stockMatch?.unit_sgst_amt ?? stockMatch?.SGST_Amt ?? stockMatch?.sgst_amount ?? 0);
+      // Saved bill/estimate items store line-total CGST_Amt/SGST_Amt; only stockMatch.CGST_Amt or unit_cgst_amt is per-unit.
+      const savedQty = parseFloat(item.qty ?? item.quantity ?? qty) || 1;
+      const cgstAmtUnit = item.unit_cgst_amt != null
+        ? parseFloat(item.unit_cgst_amt) || 0
+        : stockMatch?.unit_cgst_amt != null
+          ? parseFloat(stockMatch.unit_cgst_amt) || 0
+          : stockMatch?.CGST_Amt != null
+            ? parseFloat(stockMatch.CGST_Amt) || 0
+            : (item.CGST_Amt != null || item.cgst_amount != null)
+              ? (parseFloat(item.CGST_Amt ?? item.cgst_amount) || 0) / savedQty
+              : 0;
+      const sgstAmtUnit = item.unit_sgst_amt != null
+        ? parseFloat(item.unit_sgst_amt) || 0
+        : stockMatch?.unit_sgst_amt != null
+          ? parseFloat(stockMatch.unit_sgst_amt) || 0
+          : stockMatch?.SGST_Amt != null
+            ? parseFloat(stockMatch.SGST_Amt) || 0
+            : (item.SGST_Amt != null || item.sgst_amount != null)
+              ? (parseFloat(item.SGST_Amt ?? item.sgst_amount) || 0) / savedQty
+              : 0;
 
       return {
         item_id: item.item_id || stockMatch?.item_id,

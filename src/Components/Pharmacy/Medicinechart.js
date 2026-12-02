@@ -2771,6 +2771,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         return;
       }
 
+      // If some items were out of stock while others were allocated, inform the user and proceed with available items
+      if (body.partial_stock && Array.isArray(body.issues) && body.issues.length > 0) {
+        const issueLines = body.issues
+          .map(i => `• ${i.item_name || `Item #${i.item_id}`}: ${i.reason} (need ${i.needed_qty}, avail ${i.available_qty ?? 0})`)
+          .join("\n");
+        alert(
+          `⚠️ Out-of-stock item(s) will remain Pending:\n\n${issueLines}\n\nProceeding to bill the available item(s).`
+        );
+      }
+
       // Notify tabs that status moved to Processing
       try {
         localStorage.setItem("hms_last_billing_update", Date.now().toString());
