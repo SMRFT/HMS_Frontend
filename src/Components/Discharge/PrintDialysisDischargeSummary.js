@@ -160,11 +160,9 @@ export default function PrintDialysisDischargeSummary() {
     win.document.close();
     win.focus();
     win.onafterprint = () => {
-<<<<<<< HEAD
+
       try { win.close(); } catch (e) {}
-=======
-      try { win.close(); } catch (e) { }
->>>>>>> aabaf29e2c6d84cb7189410d079c721f9a0877b8
+
     };
     win.requestAnimationFrame(() => {
       setTimeout(() => {
