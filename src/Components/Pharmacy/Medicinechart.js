@@ -4499,15 +4499,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, margin: "2px 0" }}>
                     <thead>
                       <tr style={{ borderTop: "1px solid #111" }}>
-                        <th rowSpan={2} style={{ textAlign: "left", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5, width: 180 }}>Particulars</th>
-                        <th rowSpan={2} style={{ width: 72, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>HSN Code</th>
-                        <th rowSpan={2} style={{ width: 75, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Batch</th>
-                        <th rowSpan={2} style={{ width: 62, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Expiry</th>
-                        <th rowSpan={2} style={{ width: 36, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Qty</th>
-                        <th rowSpan={2} style={{ width: 58, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>MRP</th>
+                        <th rowSpan={2} style={{ textAlign: "left", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5, width: 160 }}>Particulars</th>
+                        <th rowSpan={2} style={{ width: 64, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>HSN Code</th>
+                        <th rowSpan={2} style={{ width: 68, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Batch</th>
+                        <th rowSpan={2} style={{ width: 56, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Expiry</th>
+                        <th rowSpan={2} style={{ width: 34, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Qty</th>
+                        <th rowSpan={2} style={{ width: 52, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>MRP</th>
+                        <th rowSpan={2} style={{ width: 52, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Rate</th>
                         <th colSpan={2} style={{ textAlign: "center", padding: "2px 3px", borderBottom: "1px solid #888", color: "#111", fontWeight: 700, fontSize: 10.5 }}>CGST</th>
                         <th colSpan={2} style={{ textAlign: "center", padding: "2px 3px", borderBottom: "1px solid #888", color: "#111", fontWeight: 700, fontSize: 10.5 }}>SGST</th>
-                        <th rowSpan={2} style={{ width: 72, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Amount</th>
+                        <th rowSpan={2} style={{ width: 64, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Amount</th>
                       </tr>
                       <tr style={{ borderBottom: "1px solid #111" }}>
                         <th style={{ width: 32, textAlign: "center", padding: "2px 3px", color: "#111", fontWeight: 700, fontSize: 10 }}>%</th>
@@ -4531,6 +4532,8 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           const rate = Number(item.mrp !== undefined && Number(item.mrp) > 0 ? item.mrp : pricing.mrp);
                           const cgstPct = Number(item.CGST_Percentage !== undefined ? item.CGST_Percentage : pricing.cgstRate);
                           const sgstPct = Number(item.SGST_Percentage !== undefined ? item.SGST_Percentage : pricing.sgstRate);
+                          const totalGstPct = cgstPct + sgstPct;
+                          const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
                           const rawC = Number(item.CGST_Amt !== undefined ? item.CGST_Amt : (item.cgst_amount ?? pricing.cgstAmt));
                           const rawS = Number(item.SGST_Amt !== undefined ? item.SGST_Amt : (item.sgst_amount ?? pricing.sgstAmt));
                           const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -4542,14 +4545,15 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           const lineAmt = Number(item.total !== undefined && Number(item.total) > 0 ? item.total : pricing.lineTotal);
                           return (
                             <tr key={i}>
-                              <td style={{ padding: "2.5px 4px", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 180 }}>
+                              <td style={{ padding: "2.5px 4px", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 160 }}>
                                 <div>{item.item_name || item.medicine_name || item.name || `Item #${item.item_id || i + 1}`}</div>
                               </td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{item.hsn_code || item.hsn || item.HSNCode || "—"}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{item.batch_number || item.batch || "—"}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{formatExpiryForBill(item.expiry_date || item.expiry || item.expiryDate)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", fontWeight: 700 }}>{displayQty}</td>
-                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{rate.toFixed(2)}</td>
+                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{mrpVal.toFixed(2)}</td>
+                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{baseRate.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center" }}>{cgstPct}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "right", whiteSpace: "nowrap" }}>{cgstAmt.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center" }}>{sgstPct}</td>
@@ -4560,7 +4564,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         })
                       ) : (
                         <tr>
-                          <td colSpan={11} style={{ textAlign: "center", color: "#999", padding: "6px" }}>No medicine details available</td>
+                          <td colSpan={12} style={{ textAlign: "center", color: "#999", padding: "6px" }}>No medicine details available</td>
                         </tr>
                       )}
                     </tbody>

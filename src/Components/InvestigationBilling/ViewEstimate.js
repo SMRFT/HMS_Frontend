@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { DatePicker } from "antd";
 import dayjs from "dayjs";
 import styled from "styled-components";
-import ReactSelect from "react-select";
+import ReactSelect, { components } from "react-select";
 import apiRequest from "../../Auth/apiRequest";
 import { toast } from "react-toastify";
 import {
@@ -201,6 +201,69 @@ const searchableSelectStyles = {
     textOverflow: "ellipsis",
   }),
 };
+
+const multiSearchableSelectStyles = {
+  ...searchableSelectStyles,
+  menu: (base) => ({
+    ...base,
+    minWidth: "260px",
+    zIndex: 9999,
+  }),
+  control: (base, state) => ({
+    ...searchableSelectStyles.control(base, state),
+    height: "auto",
+    minHeight: "28px",
+  }),
+  valueContainer: (base) => ({
+    ...base,
+    padding: "2px 6px",
+    height: "auto",
+    minHeight: "28px",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "2px",
+  }),
+  option: (base, state) => ({
+    ...base,
+    padding: "6px 10px",
+    backgroundColor: state.isFocused ? "#f0fdfa" : "transparent",
+    color: colors.textMain,
+    cursor: "pointer",
+    ":active": { backgroundColor: "#e0f2fe" },
+  }),
+  multiValue: (base) => ({
+    ...base,
+    backgroundColor: "#e0f2fe",
+    borderRadius: "4px",
+    margin: "1px",
+    fontSize: "0.74rem",
+  }),
+  multiValueLabel: (base) => ({
+    ...base,
+    color: "#0369a1",
+    fontWeight: 600,
+    padding: "1px 4px",
+  }),
+  multiValueRemove: (base) => ({
+    ...base,
+    color: "#0369a1",
+    ":hover": { backgroundColor: "#bae6fd", color: "#0284c7" },
+  }),
+};
+
+const CheckboxOption = (props) => (
+  <components.Option {...props}>
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+      <input
+        type="checkbox"
+        checked={props.isSelected}
+        onChange={() => null}
+        style={{ cursor: "pointer", width: "14px", height: "14px", accentColor: colors.primary }}
+      />
+      <span>{props.label}</span>
+    </div>
+  </components.Option>
+);
 
 // ─── Table extras ─────────────────────────────────────────────────────────────
 
@@ -521,15 +584,18 @@ const EstimateBillsReport = () => {
   const [actionsBill, setActionsBill] = useState(null);
 
   const [filters, setFilters] = useState({
-    billType: "",
+    billType: [],
     doctor: "",
     patientType: "ALL",
     uhid: "",
   });
 
   const [bills, setBills] = useState([]);
+  const [filteredBills, setFilteredBills] = useState([]);
   const [billTypes, setBillTypes] = useState([]);
   const [doctors, setDoctors] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [billTypeSearch, setBillTypeSearch] = useState("");
 
   const billTypeOptions = useMemo(() => {
     return billTypes.map((b) => ({
@@ -582,9 +648,8 @@ const EstimateBillsReport = () => {
         qp.append("toDate", toDate.format("YYYY-MM-DD"));
 
         // Optional filters — only append when set
-        if (filters.billType) qp.append("billType", filters.billType);
+        // billType is handled client-side (server doesn't support multi-value)
         if (filters.doctor) qp.append("doctor", filters.doctor);
-        if (filters.uhid) qp.append("uhid", filters.uhid);
         if (filters.patientType !== "ALL")
           qp.append("patientType", filters.patientType);
 
@@ -595,6 +660,7 @@ const EstimateBillsReport = () => {
 
         if (result.success) {
           setBills(result.data);
+          setFilteredBills(result.data);
         } else {
           toast.error(result.error || "Failed to fetch estimate bills");
           setBills([]);
@@ -606,7 +672,38 @@ const EstimateBillsReport = () => {
     };
 
     fetchBills();
-  }, [filters, fromDate, toDate, HMSURL]); // eslint-disable-line
+  }, [filters.doctor, fromDate, toDate, HMSURL]); // eslint-disable-line
+
+  // ── Client-side filtering: patientType, billType, unified search ─────────────
+  useEffect(() => {
+    const term = searchTerm.trim().toLowerCase();
+    const tokens = term ? term.split(/\s+/).filter(Boolean) : [];
+
+    setFilteredBills(
+      bills.filter((bill) => {
+        if (filters.patientType === "IP" && !(bill.uhid && bill.ipNumber)) return false;
+        if (filters.patientType === "OP" && !(bill.uhid && !bill.ipNumber)) return false;
+
+        if (term) {
+          const fullName = [bill.salutation, bill.firstName, bill.middleName, bill.lastName]
+            .filter(Boolean).join(" ").toLowerCase();
+          const uhid = String(bill.uhid || "").toLowerCase();
+          const ipNo = String(bill.ipNumber || "").toLowerCase();
+          const estBillNo = String(bill.EstBillNo || "").toLowerCase();
+          const matchesIdOrBill = uhid.includes(term) || ipNo.includes(term) || estBillNo.includes(term);
+          const matchesName = tokens.length > 0 && tokens.every((t) => fullName.includes(t));
+          if (!matchesIdOrBill && !matchesName) return false;
+        }
+
+        if (Array.isArray(filters.billType) && filters.billType.length > 0) {
+          const bt = String(bill.bill_type ?? "");
+          if (!filters.billType.map(String).includes(bt)) return false;
+        }
+
+        return true;
+      }),
+    );
+  }, [bills, filters.patientType, filters.billType, searchTerm]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
@@ -710,20 +807,30 @@ const EstimateBillsReport = () => {
             <ReactSelect
               isClearable
               isSearchable
-              placeholder="Select Bill Type"
+              isMulti
+              closeMenuOnSelect={false}
+              hideSelectedOptions={false}
+              inputValue={billTypeSearch}
+              onInputChange={(newVal, { action }) => {
+                if (action === "input-change") setBillTypeSearch(newVal);
+                else if (action === "menu-close") setBillTypeSearch("");
+              }}
+              components={{ Option: CheckboxOption }}
+              placeholder="Select Bill Type(s)"
               options={billTypeOptions}
               value={
-                filters.billType
-                  ? billTypeOptions.find((o) => o.value === String(filters.billType)) || null
-                  : null
+                Array.isArray(filters.billType) && filters.billType.length > 0
+                  ? billTypeOptions.filter((o) => filters.billType.includes(o.value))
+                  : []
               }
-              onChange={(selected) => {
+              onChange={(selected, actionMeta) => {
                 setFilters((prev) => ({
                   ...prev,
-                  billType: selected ? selected.value : "",
+                  billType: selected ? selected.map((o) => o.value) : [],
                 }));
+                if (actionMeta?.action === "clear") setBillTypeSearch("");
               }}
-              styles={searchableSelectStyles}
+              styles={multiSearchableSelectStyles}
               menuPortalTarget={typeof document !== "undefined" ? document.body : null}
             />
           </InputWrapper>
@@ -751,13 +858,14 @@ const EstimateBillsReport = () => {
             />
           </InputWrapper>
 
-          <InputWrapper>
-            <Label>UHID</Label>
+          <InputWrapper style={{ gridColumn: "span 2" }}>
+            <Label>Search (UHID / IP / Patient / Bill No)</Label>
             <Input
               type="text"
-              name="uhid"
-              value={filters.uhid}
-              onChange={handleFilterChange}
+              name="search"
+              placeholder="Search by UHID, IP Number, Patient Name, Est. Bill No..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
             />
           </InputWrapper>
 
@@ -780,7 +888,7 @@ const EstimateBillsReport = () => {
           </InputWrapper>
         </FilterGrid>
 
-        {bills.length > 0 ? (
+        {filteredBills.length > 0 ? (
           <TableWrapper>
             <Table>
               <thead>
@@ -801,7 +909,7 @@ const EstimateBillsReport = () => {
                 </tr>
               </thead>
               <tbody>
-                {bills.map((bill, index) => (
+                {filteredBills.map((bill, index) => (
                   <Tr key={index}>
                     <Td>{index + 1}</Td>
                     <Td>{formatDateTime(bill.EstBillDate)}</Td>

@@ -896,7 +896,7 @@ const S = {
   },
 
   /* Status badge */
-  badge: (ok) => ({
+  badge: (ok, deleted) => ({
     display: "inline-flex",
     alignItems: "center",
     gap: 5,
@@ -904,16 +904,16 @@ const S = {
     borderRadius: 20,
     fontSize: 11,
     fontWeight: 700,
-    background: ok ? "#f0fdf4" : "#fffbeb",
-    color: ok ? "#15803d" : "#b45309",
-    border: `1.5px solid ${ok ? "#86efac" : "#fde68a"}`,
+    background: deleted ? "#fef2f2" : ok ? "#f0fdf4" : "#fffbeb",
+    color: deleted ? "#dc2626" : ok ? "#15803d" : "#b45309",
+    border: `1.5px solid ${deleted ? "#fecaca" : ok ? "#86efac" : "#fde68a"}`,
     letterSpacing: "0.2px",
   }),
-  dot: (ok) => ({
+  dot: (ok, deleted) => ({
     width: 6,
     height: 6,
     borderRadius: "50%",
-    background: ok ? "#16a34a" : "#d97706",
+    background: deleted ? "#dc2626" : ok ? "#16a34a" : "#d97706",
   }),
 
   /* Modals */
@@ -3386,25 +3386,52 @@ const Summary = () => {
       state: { ipNo, date },
     });
 
+  const refreshSummaries = () =>
+    fetchSummaries({
+      fromDate: filters.fromDate,
+      toDate: filters.toDate,
+      summaryType: filters.summaryType,
+    });
+
   const handleDelete = async (ipNo) => {
     const result = await Swal.fire({
       title: "Are you sure?",
-      text: "Do you want to delete this discharge summary?",
+      text: "This summary will be marked as Deleted. You can revert it later.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#dc2626",
       cancelButtonColor: "#64748b",
-      confirmButtonText: "Yes, delete it!"
+      confirmButtonText: "Yes, delete it!",
     });
+    if (!result.isConfirmed) return;
 
-    if (result.isConfirmed) {
-      const r = await apiRequest(`${HMSURL}delete-summary/${ipNo}/`, "PATCH");
-      if (r.success) {
-        Swal.fire("Deleted!", "Summary deleted successfully.", "success");
-        setSummaries((prev) => prev.filter((s) => s.ipNo !== ipNo));
-      } else {
-        Swal.fire("Error", "Error deleting summary: " + (r.error || "Unknown error"), "error");
-      }
+    const r = await apiRequest(`${HMSURL}delete-summary/${encodeURIComponent(ipNo)}/`, "PATCH");
+    if (r.success) {
+      Swal.fire("Deleted!", "Summary marked as deleted.", "success");
+      await refreshSummaries(); // row now shows immediately with "Deleted" status
+    } else {
+      Swal.fire("Error", "Error deleting summary: " + (r.error || "Unknown error"), "error");
+    }
+  };
+
+  const handleRevert = async (ipNo) => {
+    const result = await Swal.fire({
+      title: "Revert delete?",
+      text: "This will restore the discharge summary to its previous state.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#0d9488",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Yes, revert",
+    });
+    if (!result.isConfirmed) return;
+
+    const r = await apiRequest(`${HMSURL}revert-summary/${encodeURIComponent(ipNo)}/`, "PATCH");
+    if (r.success) {
+      Swal.fire("Restored!", "Summary restored successfully.", "success");
+      await refreshSummaries();
+    } else {
+      Swal.fire("Error", "Error reverting summary: " + (r.error || "Unknown error"), "error");
     }
   };
 
@@ -3631,7 +3658,10 @@ const Summary = () => {
       (!filters.patient ||
         (s.patient || "").toLowerCase().includes(filters.patient.toLowerCase().trim())) &&
       matchesDoctorFilter(s, filters.doctor) &&
-      (!filters.status || (filters.status === "approved" ? s.approve : !s.approve)) &&
+      (!filters.status ||
+        (filters.status === "approved" ? s.approve :
+          filters.status === "deleted" ? s.is_active === false :
+            (s.is_active !== false && !s.approve))) &&
       (!filters.uhid ||
         (s.uhid || "").toLowerCase().includes(filters.uhid.toLowerCase().trim())) &&
       (!filters.ipNo ||
@@ -5366,6 +5396,7 @@ const Summary = () => {
                   <option value="">All Statuses</option>
                   <option value="approved">Approved</option>
                   <option value="pending">Pending</option>
+                  <option value="deleted">Deleted</option>
                 </select>
               </div>
               <div className="sum-fg1-actions">
@@ -5585,7 +5616,7 @@ const Summary = () => {
                     <tr
                       key={s.id || i}
                       className="sum-table-row"
-                      style={{ background: i % 2 === 0 ? T.white : "#f8fafc" }}
+                      style={{ background: s.is_active === false ? "#fef2f2" : i % 2 === 0 ? T.white : "#f8fafc", opacity: s.is_active === false ? 0.7 : 1 }}
                     >
                       <td style={S.td}>{fmtDate(s.date)}</td>
                       <td style={{ ...S.td, fontWeight: 700, color: "#0f766e" }}>
@@ -5597,9 +5628,9 @@ const Summary = () => {
                         </div>
                       </td>
                       <td style={S.td}>
-                        <span style={S.badge(s.approve)}>
-                          <span style={S.dot(s.approve)} />
-                          {s.approve ? "Approved" : "Pending"}
+                        <span style={S.badge(s.approve, s.is_active === false)}>
+                          <span style={S.dot(s.approve, s.is_active === false)} />
+                          {s.is_active === false ? "Deleted" : s.approve ? "Approved" : "Pending"}
                         </span>
                       </td>
                       <td style={{ ...S.td, fontSize: 12.5, fontWeight: 600 }}>{s.summaryType}</td>
@@ -5711,9 +5742,9 @@ const Summary = () => {
                         <HighRiskBadge reason={actionsModalSummary.high_risk_reason} size="sm" />
                       )}
                     </div>
-                    <span style={S.badge(actionsModalSummary.approve)}>
-                      <span style={S.dot(actionsModalSummary.approve)} />
-                      {actionsModalSummary.approve ? "Approved" : "Pending Approval"}
+                    <span style={S.badge(actionsModalSummary.approve, actionsModalSummary.is_active === false)}>
+                      <span style={S.dot(actionsModalSummary.approve, actionsModalSummary.is_active === false)} />
+                      {actionsModalSummary.is_active === false ? "Deleted" : actionsModalSummary.approve ? "Approved" : "Pending Approval"}
                     </span>
                   </div>
 
@@ -5775,7 +5806,7 @@ const Summary = () => {
                     {canEdit && (
                       <button
                         type="button"
-                        disabled={actionsModalSummary.approve}
+                        disabled={actionsModalSummary.approve || actionsModalSummary.is_active === false}
                         onClick={() => {
                           const ip = actionsModalSummary.ipNo;
                           setActionsModalSummary(null);
@@ -5787,26 +5818,26 @@ const Summary = () => {
                           gap: 12,
                           padding: "14px 16px",
                           borderRadius: 10,
-                          border: `1.5px solid ${actionsModalSummary.approve ? "#e2e8f0" : "#99f6e4"}`,
-                          background: actionsModalSummary.approve ? "#f8fafc" : "#f0fdfa",
-                          color: actionsModalSummary.approve ? "#94a3b8" : "#0f766e",
-                          cursor: actionsModalSummary.approve ? "not-allowed" : "pointer",
-                          opacity: actionsModalSummary.approve ? 0.6 : 1,
+                          border: `1.5px solid ${(actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "#e2e8f0" : "#99f6e4"}`,
+                          background: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "#f8fafc" : "#f0fdfa",
+                          color: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "#94a3b8" : "#0f766e",
+                          cursor: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "not-allowed" : "pointer",
+                          opacity: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? 0.6 : 1,
                           transition: "all 0.15s ease",
                           textAlign: "left",
                         }}
-                        title={actionsModalSummary.approve ? "Approved summaries cannot be edited" : "Edit Summary"}
+                        title={actionsModalSummary.is_active === false ? "Deleted summaries cannot be edited" : actionsModalSummary.approve ? "Approved summaries cannot be edited" : "Edit Summary"}
                       >
                         <div
                           style={{
                             width: 36,
                             height: 36,
                             borderRadius: 8,
-                            background: actionsModalSummary.approve ? "#e2e8f0" : "rgba(13, 148, 136, 0.15)",
+                            background: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "#e2e8f0" : "rgba(13, 148, 136, 0.15)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            color: actionsModalSummary.approve ? "#94a3b8" : "#0d9488",
+                            color: (actionsModalSummary.approve || actionsModalSummary.is_active === false) ? "#94a3b8" : "#0d9488",
                             flexShrink: 0,
                           }}
                         >
@@ -5815,7 +5846,7 @@ const Summary = () => {
                         <div>
                           <div style={{ fontWeight: 700, fontSize: 13.5 }}>Edit Summary</div>
                           <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-                            {actionsModalSummary.approve ? "Locked (Approved)" : "Modify headings & notes"}
+                            {actionsModalSummary.is_active === false ? "Locked (Deleted)" : actionsModalSummary.approve ? "Locked (Approved)" : "Modify headings & notes"}
                           </div>
                         </div>
                       </button>
@@ -5824,6 +5855,7 @@ const Summary = () => {
                     {/* 2. Print */}
                     <button
                       type="button"
+                      disabled={actionsModalSummary.is_active === false}
                       onClick={() => {
                         const { ipNo, date } = actionsModalSummary;
                         setActionsModalSummary(null);
@@ -5835,25 +5867,26 @@ const Summary = () => {
                         gap: 12,
                         padding: "14px 16px",
                         borderRadius: 10,
-                        border: "1.5px solid #bae6fd",
-                        background: "#f0f9ff",
-                        color: "#0369a1",
-                        cursor: "pointer",
+                        border: `1.5px solid ${actionsModalSummary.is_active === false ? "#e2e8f0" : "#bae6fd"}`,
+                        background: actionsModalSummary.is_active === false ? "#f8fafc" : "#f0f9ff",
+                        color: actionsModalSummary.is_active === false ? "#94a3b8" : "#0369a1",
+                        cursor: actionsModalSummary.is_active === false ? "not-allowed" : "pointer",
+                        opacity: actionsModalSummary.is_active === false ? 0.6 : 1,
                         transition: "all 0.15s ease",
                         textAlign: "left",
                       }}
-                      title="Print Summary"
+                      title={actionsModalSummary.is_active === false ? "Deleted summaries cannot be printed" : "Print Summary"}
                     >
                       <div
                         style={{
                           width: 36,
                           height: 36,
                           borderRadius: 8,
-                          background: "rgba(2, 132, 199, 0.15)",
+                          background: actionsModalSummary.is_active === false ? "#e2e8f0" : "rgba(2, 132, 199, 0.15)",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          color: "#0284c7",
+                          color: actionsModalSummary.is_active === false ? "#94a3b8" : "#0284c7",
                           flexShrink: 0,
                         }}
                       >
@@ -5862,14 +5895,15 @@ const Summary = () => {
                       <div>
                         <div style={{ fontWeight: 700, fontSize: 13.5 }}>Print Summary</div>
                         <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-                          Print or export PDF
+                          {actionsModalSummary.is_active === false ? "Locked (Deleted)" : "Print or export PDF"}
                         </div>
                       </div>
                     </button>
                     {/* 2b. Preliminary Approve */}
                     {canPrelimApprove && (() => {
                       const s = actionsModalSummary;
-                      const locked = s.approve || s.preliminary_approve;
+                      const isDeleted = s.is_active === false;
+                      const locked = s.approve || s.preliminary_approve || isDeleted;
                       return (
                         <button
                           type="button"
@@ -5979,54 +6013,101 @@ const Summary = () => {
                       );
                     })()}
 
-                    {/* 4. Delete */}
+                    {/* 4. Delete / Revert */}
                     {canDelete && (
-                      <button
-                        type="button"
-                        disabled={actionsModalSummary.approve}
-                        onClick={() => {
-                          const ip = actionsModalSummary.ipNo;
-                          setActionsModalSummary(null);
-                          handleDelete(ip);
-                        }}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "14px 16px",
-                          borderRadius: 10,
-                          border: `1.5px solid ${actionsModalSummary.approve ? "#e2e8f0" : "#fecaca"}`,
-                          background: actionsModalSummary.approve ? "#f8fafc" : "#fef2f2",
-                          color: actionsModalSummary.approve ? "#94a3b8" : "#b91c1c",
-                          cursor: actionsModalSummary.approve ? "not-allowed" : "pointer",
-                          opacity: actionsModalSummary.approve ? 0.6 : 1,
-                          transition: "all 0.15s ease",
-                          textAlign: "left",
-                        }}
-                        title={actionsModalSummary.approve ? "Approved summaries cannot be deleted" : "Delete Summary"}
-                      >
-                        <div
+                      actionsModalSummary.is_active === false ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ip = actionsModalSummary.ipNo;
+                            setActionsModalSummary(null);
+                            handleRevert(ip);
+                          }}
                           style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: 8,
-                            background: actionsModalSummary.approve ? "#e2e8f0" : "rgba(220, 38, 38, 0.15)",
                             display: "flex",
                             alignItems: "center",
-                            justifyContent: "center",
-                            color: actionsModalSummary.approve ? "#94a3b8" : "#dc2626",
-                            flexShrink: 0,
+                            gap: 12,
+                            padding: "14px 16px",
+                            borderRadius: 10,
+                            border: "1.5px solid #fde68a",
+                            background: "#fffbeb",
+                            color: "#b45309",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease",
+                            textAlign: "left",
                           }}
+                          title="Revert delete and restore this summary"
                         >
-                          <Trash2 size={18} />
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 13.5 }}>Delete Summary</div>
-                          <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-                            {actionsModalSummary.approve ? "Locked (Approved)" : "Permanently remove"}
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 8,
+                              background: "rgba(217, 119, 6, 0.15)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: "#d97706",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <RotateCcw size={18} />
                           </div>
-                        </div>
-                      </button>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Revert Delete</div>
+                            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                              Restore this summary
+                            </div>
+                          </div>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={actionsModalSummary.approve}
+                          onClick={() => {
+                            const ip = actionsModalSummary.ipNo;
+                            setActionsModalSummary(null);
+                            handleDelete(ip);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 12,
+                            padding: "14px 16px",
+                            borderRadius: 10,
+                            border: `1.5px solid ${actionsModalSummary.approve ? "#e2e8f0" : "#fecaca"}`,
+                            background: actionsModalSummary.approve ? "#f8fafc" : "#fef2f2",
+                            color: actionsModalSummary.approve ? "#94a3b8" : "#b91c1c",
+                            cursor: actionsModalSummary.approve ? "not-allowed" : "pointer",
+                            opacity: actionsModalSummary.approve ? 0.6 : 1,
+                            transition: "all 0.15s ease",
+                            textAlign: "left",
+                          }}
+                          title={actionsModalSummary.approve ? "Approved summaries cannot be deleted" : "Delete Summary"}
+                        >
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 8,
+                              background: actionsModalSummary.approve ? "#e2e8f0" : "rgba(220, 38, 38, 0.15)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: actionsModalSummary.approve ? "#94a3b8" : "#dc2626",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Trash2 size={18} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Delete Summary</div>
+                            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                              {actionsModalSummary.approve ? "Locked (Approved)" : "Can be reverted later"}
+                            </div>
+                          </div>
+                        </button>
+                      )
                     )}
                   </div>
                 </div>

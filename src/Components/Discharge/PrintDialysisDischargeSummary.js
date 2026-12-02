@@ -160,7 +160,11 @@ export default function PrintDialysisDischargeSummary() {
     win.document.close();
     win.focus();
     win.onafterprint = () => {
+<<<<<<< HEAD
       try { win.close(); } catch (e) {}
+=======
+      try { win.close(); } catch (e) { }
+>>>>>>> aabaf29e2c6d84cb7189410d079c721f9a0877b8
     };
     win.requestAnimationFrame(() => {
       setTimeout(() => {
@@ -639,31 +643,31 @@ function PrintReport({ record: r }) {
     typeof r.hd_sessions === "string"
       ? r.hd_sessions
       : typeof r.hdsessions === "string"
-      ? r.hdsessions
-      : Array.isArray(r.hd_sessions)
-      ? r.hd_sessions
-      : Array.isArray(r.hdsessions)
-      ? r.hdsessions
-      : "";
+        ? r.hdsessions
+        : Array.isArray(r.hd_sessions)
+          ? r.hd_sessions
+          : Array.isArray(r.hdsessions)
+            ? r.hdsessions
+            : "";
   const complications =
     typeof r.complications_during_hd === "string"
       ? r.complications_during_hd
       : typeof r.complications === "string"
-      ? r.complications
-      : Array.isArray(r.complications_during_hd)
-      ? r.complications_during_hd
-      : Array.isArray(r.complications)
-      ? r.complications
-      : "";
+        ? r.complications
+        : Array.isArray(r.complications_during_hd)
+          ? r.complications_during_hd
+          : Array.isArray(r.complications)
+            ? r.complications
+            : "";
   const advice = Array.isArray(r.advice_on_discharge) ? r.advice_on_discharge : [];
   const labList =
     Array.isArray(r.lab_reports) && r.lab_reports.length > 0
       ? r.lab_reports
       : Array.isArray(r.testdetails) && r.testdetails.length > 0
-      ? r.testdetails
-      : Array.isArray(r.blood_investigations)
-      ? r.blood_investigations
-      : [];
+        ? r.testdetails
+        : Array.isArray(r.blood_investigations)
+          ? r.blood_investigations
+          : [];
   const printDate = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
 
   return (
@@ -737,13 +741,13 @@ function PrintReport({ record: r }) {
                     Array.isArray(t.parameters) && t.parameters.length > 0
                       ? t.parameters
                       : [
-                          {
-                            name: t.testname || "Result",
-                            value: t.value || "-",
-                            unit: t.unit || "",
-                            reference_range: t.reference_range || "-",
-                          },
-                        ];
+                        {
+                          name: t.testname || "Result",
+                          value: t.value || "-",
+                          unit: t.unit || "",
+                          reference_range: t.reference_range || "-",
+                        },
+                      ];
                   return params.map((p, pIdx) => (
                     <tr key={`${tIdx}-${pIdx}`}>
                       {pIdx === 0 && (

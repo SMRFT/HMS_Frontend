@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import { printInsuranceReport, exportInsuranceWord } from './printInsuranceReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -353,16 +354,25 @@ const PrintableSheet = styled.div`
   }
 `;
 
-const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
+const PatientWisePharmacyIpBillReport = ({ embedded = false, isOldReport = false }) => {
     const navigate = useNavigate();
     const location = useLocation();
+
+    const MIN_REPORT_DATE = dayjs('2026-11-15', 'YYYY-MM-DD');
+    const clampMinDate = (d) => (!isOldReport && d && d.isValid() && d.isBefore(MIN_REPORT_DATE, 'day') ? MIN_REPORT_DATE : d);
+    const parseAdmDate = (str) => {
+        if (!str) return dayjs(NaN);
+        const s = String(str).trim().slice(0, 10);
+        const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        return m ? dayjs(`${m[3]}-${m[2]}-${m[1]}`) : dayjs(s);
+    };
 
     // Parse query params if any
     const queryParams = new URLSearchParams(location.search);
     const initialIp = queryParams.get('ip_number') || queryParams.get('ip_no') || '';
     const initialUhid = queryParams.get('uhid') || '';
-    const initialFrom = queryParams.get('from_date') || dayjs().subtract(14, 'days').format('YYYY-MM-DD');
-    const initialTo = queryParams.get('to_date') || dayjs().format('YYYY-MM-DD');
+    const initialFrom = queryParams.get('from_date') || (isOldReport ? '2026-09-13' : dayjs().subtract(14, 'days').format('YYYY-MM-DD'));
+    const initialTo = queryParams.get('to_date') || (isOldReport ? '2026-11-14' : dayjs().format('YYYY-MM-DD'));
 
     const [uhid, setUhid] = useState(initialUhid);
     const [ipNumber, setIpNumber] = useState(initialIp);
@@ -387,7 +397,8 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
 
             const ipParam = targetIp ? targetIp.trim() : '';
             const uhidParam = targetUhid ? targetUhid.trim() : '';
-            const url = `${getBaseUrl.replace(/\/$/, '')}/report-patient-wise-pharmacy-ip-bill/?uhid=${encodeURIComponent(uhidParam)}&ip_number=${encodeURIComponent(ipParam)}&from_date=${fDate}&to_date=${tDate}`;
+            const endpoint = isOldReport ? 'report-patient-wise-pharmacy-ip-bill-old' : 'report-patient-wise-pharmacy-ip-bill';
+            const url = `${getBaseUrl.replace(/\/$/, '')}/${endpoint}/?uhid=${encodeURIComponent(uhidParam)}&ip_number=${encodeURIComponent(ipParam)}&from_date=${fDate}&to_date=${tDate}`;
             const res = await apiRequest(url, 'GET');
 
             if (res && res.success) {
@@ -433,10 +444,10 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
 
                     let newDates = dateRange;
                     if (chosenAdm.admission_date) {
-                        const parsedStart = dayjs(chosenAdm.admission_date.slice(0, 10), 'DD/MM/YYYY');
+                        const parsedStart = parseAdmDate(chosenAdm.admission_date);
                         if (parsedStart.isValid()) {
-                            const parsedEnd = chosenAdm.discharge_date ? dayjs(chosenAdm.discharge_date.slice(0, 10), 'DD/MM/YYYY') : dayjs();
-                            newDates = [parsedStart, parsedEnd.isValid() ? parsedEnd : dayjs()];
+                            const parsedEnd = chosenAdm.discharge_date ? parseAdmDate(chosenAdm.discharge_date) : dayjs();
+                            newDates = [clampMinDate(parsedStart), clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs())];
                             setDateRange(newDates);
                         }
                     }
@@ -482,10 +493,10 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
 
         let newDates = dateRange;
         if (adm.admission_date) {
-            const parsedStart = dayjs(adm.admission_date.slice(0, 10), 'DD/MM/YYYY');
+            const parsedStart = parseAdmDate(adm.admission_date);
             if (parsedStart.isValid()) {
-                const parsedEnd = adm.discharge_date ? dayjs(adm.discharge_date.slice(0, 10), 'DD/MM/YYYY') : dayjs();
-                newDates = [parsedStart, parsedEnd.isValid() ? parsedEnd : dayjs()];
+                const parsedEnd = adm.discharge_date ? parseAdmDate(adm.discharge_date) : dayjs();
+                newDates = [clampMinDate(parsedStart), clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs())];
                 setDateRange(newDates);
             }
         }
@@ -529,21 +540,30 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
         fetchDoctors();
     }, []);
 
+    const getPrintWordOptions = () => ({
+        reportTitle: 'PHARMACY IP BILL',
+        headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
+        patientInfo: {
+            uhid: patient.op_number || patient.uhid || uhid,
+            ip_number: patient.ip_number,
+            patient_name: patient.patient_name,
+            age_gender: patient.age_gender,
+            admitted_date: patient.admitted_date,
+            discharge_date: patient.discharge_date,
+            doctor: resolvedDoctor,
+            company: patient.company || patient.insurance_company || patient.company_name || '-',
+            room_no: patient.room_no || patient.room || patient.ward || '-'
+        },
+        orientation: 'portrait',
+        filename: `${isOldReport ? 'Pharmacy_IP_Bill_VIKAS' : 'Pharmacy_IP_Bill'}_${(patient.ip_number || ipNumber || 'Report')}`
+    });
+
     const handlePrint = () => {
-        printInsuranceReport('printable-pharmacy-ip-sheet', {
-            reportTitle: 'PHARMACY IP BILL',
-            patientInfo: {
-                uhid: patient.op_number || patient.uhid || uhid,
-                ip_number: patient.ip_number,
-                patient_name: patient.patient_name,
-                age_gender: patient.age_gender,
-                admitted_date: patient.admitted_date,
-                discharge_date: patient.discharge_date,
-                doctor: resolvedDoctor,
-                company: patient.company || patient.insurance_company || patient.company_name || '-'
-            },
-            orientation: 'portrait'
-        });
+        printInsuranceReport('printable-pharmacy-ip-sheet', getPrintWordOptions());
+    };
+
+    const handleDownloadWord = () => {
+        exportInsuranceWord('printable-pharmacy-ip-sheet', getPrintWordOptions());
     };
 
     const handleExportExcel = () => {
@@ -568,17 +588,21 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                         'HSN': it.hsn,
                         'Batch': it.batch,
                         'Expiry': it.expiry,
-                        'MRP (Per Unit)': (() => {
-                            const q = Number(it.qty || 0);
-                            const a = Number(it.amount || 0);
-                            const u = Number(it.mrp ?? it.rate ?? it.price ?? (q > 0 ? a / q : 0));
-                            return (q > 1 && Math.abs(u - a) < 0.01 ? a / q : u).toFixed(2);
-                        })(),
-                        'CGST %': it.cgst_pct,
-                        'CGST': it.cgst_amt,
-                        'SGST %': it.sgst_pct,
-                        'SGST': it.sgst_amt,
-                        'Amount': it.amount
+                        ...(() => {
+                            const amt = Number(it.amount || 0);
+                            const cPct = Number(it.cgst_pct ?? 0);
+                            const sPct = Number(it.sgst_pct ?? 0);
+                            const taxPct = (cPct + sPct) / 100;
+                            const taxAmt = taxPct > 0 ? amt / (1 + taxPct) : amt;
+                            return {
+                                'Taxable Amt': taxAmt.toFixed(2),
+                                'CGST %': it.cgst_pct,
+                                'CGST': (taxAmt * (cPct / 100)).toFixed(2),
+                                'SGST %': it.sgst_pct,
+                                'SGST': (taxAmt * (sPct / 100)).toFixed(2),
+                                'Amount': amt.toFixed(2),
+                            };
+                        })()
                     });
                 });
             });
@@ -586,7 +610,8 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
             const ws = XLSX.utils.json_to_sheet(rows);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Pharmacy_IP_Bill');
-            XLSX.writeFile(wb, `Patient_Pharmacy_IP_Bill_${uhid.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`);
+            const prefix = isOldReport ? 'Patient_Pharmacy_IP_Bill_OLD' : 'Patient_Pharmacy_IP_Bill';
+            XLSX.writeFile(wb, `${prefix}_${uhid.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`);
         } catch (e) {
             console.error('Export error:', e);
             message.error('Export failed.');
@@ -774,8 +799,8 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                             <ArrowLeft size={18} />
                         </button>
                         <div className="title-box">
-                            <h2>PATIENT WISE PHARMACY IP BILL DETAILED</h2>
-                            <p>Itemized IP credit and ward medicine charges per invoice</p>
+                            <h2>{isOldReport ? 'PATIENT WISE PHARMACY IP BILL DETAILED' : 'PATIENT WISE PHARMACY IP BILL DETAILED'}</h2>
+                            <p>{isOldReport ? 'Historical IP credit pharmacy invoices (Sep–Nov 2026 · old pharmacy billing)' : 'Itemized IP credit and ward medicine charges per invoice'}</p>
                         </div>
                     </div>
 
@@ -827,6 +852,7 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                         <DatePicker.RangePicker
                             value={dateRange}
                             onChange={(dates) => setDateRange(dates)}
+                            disabledDate={isOldReport ? undefined : (current) => current && current.isBefore(MIN_REPORT_DATE, 'day')}
                             format="DD/MM/YYYY"
                             allowClear={true}
                             style={{ height: '36px', borderRadius: '8px' }}
@@ -838,6 +864,10 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
 
                         <button className="btn-excel" onClick={handleExportExcel}>
                             <Download size={15} /> Export Excel
+                        </button>
+
+                        <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                            <FileText size={15} /> Word
                         </button>
 
                         <button className="btn-print" onClick={handlePrint}>
@@ -859,7 +889,7 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                         <div className="main-title">SHANMUGA HOSPITAL LIMITED</div>
                         <div className="sub-address">51/24.Saradha College Road, Salem - 636007, ,</div>
                         <div className="tax-row">Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP</div>
-                        <div className="report-banner">PHARMACY IP BILL</div>
+                        <div className="report-banner">{isOldReport ? 'PHARMACY IP BILL' : 'PHARMACY IP BILL'}</div>
                     </div>
 
                     {/* Patient Meta Data Box */}
@@ -911,7 +941,7 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                                 <th style={{ width: '70px', textAlign: 'center' }} className="text-center">HSN</th>
                                 <th style={{ width: '95px', textAlign: 'left' }} className="text-left">Batch</th>
                                 <th style={{ width: '85px', textAlign: 'center' }} className="text-center">Expiry</th>
-                                <th style={{ width: '95px', textAlign: 'right' }} className="text-right">MRP (Per Unit)</th>
+                                <th style={{ width: '95px', textAlign: 'right' }} className="text-right">Taxable Amt</th>
                                 <th style={{ width: '55px', textAlign: 'center' }} className="text-center">CGST %</th>
                                 <th style={{ width: '65px', textAlign: 'right' }} className="text-right">CGST</th>
                                 <th style={{ width: '55px', textAlign: 'center' }} className="text-center">SGST %</th>
@@ -955,12 +985,13 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                                             </tr>
 
                                             {Array.isArray(bill.items) && bill.items.map((it, iIdx) => {
-                                                const cgstVal = it.cgst_amt ?? it.cgst ?? 0;
-                                                const sgstVal = it.sgst_amt ?? it.sgst ?? 0;
                                                 const itAmt = Number(it.amount || 0);
-                                                const itQty = Number(it.qty || 0);
-                                                const rawUnit = Number(it.mrp ?? it.rate ?? it.price ?? (itQty > 0 ? itAmt / itQty : 0));
-                                                const unitRate = (itQty > 1 && Math.abs(rawUnit - itAmt) < 0.01) ? itAmt / itQty : rawUnit;
+                                                const cgstPct = Number(it.cgst_pct ?? 0);
+                                                const sgstPct = Number(it.sgst_pct ?? 0);
+                                                const totTaxPct = (cgstPct + sgstPct) / 100;
+                                                const taxableAmt = totTaxPct > 0 ? itAmt / (1 + totTaxPct) : itAmt;
+                                                const cgstVal = taxableAmt * (cgstPct / 100);
+                                                const sgstVal = taxableAmt * (sgstPct / 100);
                                                 return (
                                                     <tr key={iIdx}>
                                                         <td className="text-center" style={{ textAlign: 'center' }}>{it.qty}</td>
@@ -968,11 +999,11 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false }) => {
                                                         <td className="text-center" style={{ textAlign: 'center' }}>{it.hsn || '-'}</td>
                                                         <td className="text-left" style={{ textAlign: 'left' }}>{it.batch || '-'}</td>
                                                         <td className="text-center" style={{ textAlign: 'center' }}>{it.expiry || '-'}</td>
-                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{unitRate.toFixed(2)}</td>
+                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{taxableAmt.toFixed(2)}</td>
                                                         <td className="text-center" style={{ textAlign: 'center' }}>{it.cgst_pct ?? '-'}</td>
-                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{Number(cgstVal || 0).toFixed(2)}</td>
+                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{cgstVal.toFixed(2)}</td>
                                                         <td className="text-center" style={{ textAlign: 'center' }}>{it.sgst_pct ?? '-'}</td>
-                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{Number(sgstVal || 0).toFixed(2)}</td>
+                                                        <td className="text-right" style={{ textAlign: 'right', fontWeight: 800 }}>{sgstVal.toFixed(2)}</td>
                                                         <td className="text-right" style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>{itAmt.toFixed(2)}</td>
                                                     </tr>
                                                 );

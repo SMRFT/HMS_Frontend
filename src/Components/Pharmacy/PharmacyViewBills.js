@@ -2319,16 +2319,17 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, margin: "2px 0" }}>
                         <thead>
                           <tr style={{ borderTop: "1px solid #111" }}>
-                            <th rowSpan={2} style={{ textAlign: "left", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5, width: 170 }}>Particulars</th>
-                            <th rowSpan={2} style={{ width: 65, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>HSN Code</th>
-                            <th rowSpan={2} style={{ width: 70, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Batch</th>
-                            <th rowSpan={2} style={{ width: 55, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Expiry</th>
-                            <th rowSpan={2} style={{ width: 35, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Qty</th>
-                            <th rowSpan={2} style={{ width: 55, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>MRP</th>
+                            <th rowSpan={2} style={{ textAlign: "left", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5, width: 150 }}>Particulars</th>
+                            <th rowSpan={2} style={{ width: 58, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>HSN Code</th>
+                            <th rowSpan={2} style={{ width: 62, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Batch</th>
+                            <th rowSpan={2} style={{ width: 52, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Expiry</th>
+                            <th rowSpan={2} style={{ width: 32, textAlign: "center", padding: 3, color: "#111", fontWeight: 700, fontSize: 10.5 }}>Qty</th>
+                            <th rowSpan={2} style={{ width: 50, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>MRP</th>
+                            <th rowSpan={2} style={{ width: 52, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Rate</th>
                             <th colSpan={2} style={{ textAlign: "center", padding: "2px 3px", borderBottom: "1px solid #888", color: "#111", fontWeight: 700, fontSize: 10.5 }}>CGST</th>
                             <th colSpan={2} style={{ textAlign: "center", padding: "2px 3px", borderBottom: "1px solid #888", color: "#111", fontWeight: 700, fontSize: 10.5 }}>SGST</th>
-                            <th rowSpan={2} style={{ width: 55, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Disc Amt</th>
-                            <th rowSpan={2} style={{ width: 68, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Amount</th>
+                            <th rowSpan={2} style={{ width: 50, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Disc Amt</th>
+                            <th rowSpan={2} style={{ width: 62, textAlign: "right", padding: "3px 4px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>Amount</th>
                           </tr>
                           <tr style={{ borderBottom: "1px solid #111" }}>
                             <th style={{ width: 28, textAlign: "center", padding: "2px 3px", color: "#111", fontWeight: 700, fontSize: 10.5 }}>%</th>
@@ -2369,10 +2370,11 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                               const expLineSgst = sgstPct > 0 && taxVal > 0 ? (taxVal * sgstPct / 100) : 0;
                               const cgstAmt = rawCgst;
                               const sgstAmt = rawSgst;
+                              const baseRate = totalGst > 0 ? (price / (1 + totalGst / 100)) : price;
                               const itemDiscAmt = Number(med.discount_amount !== undefined ? med.discount_amount : (med.discount ?? 0)).toFixed(2);
                               return (
                                 <tr key={i}>
-                                  <td style={{ padding: "2px 4px", fontWeight: 500, maxWidth: 170, wordBreak: "break-word", lineHeight: 1.2 }}>
+                                  <td style={{ padding: "2px 4px", fontWeight: 500, maxWidth: 150, wordBreak: "break-word", lineHeight: 1.2 }}>
                                     <div>{(med.item_name && med.item_name.trim()) || (med.medicine_name && med.medicine_name.trim()) || (med.name && med.name.trim()) || `Item #${med.item_id || i + 1}`}</div>
                                     {med.dosage && (
                                       <div style={{ fontSize: 9, color: "#166534", fontWeight: 600, marginTop: 1 }}>
@@ -2385,6 +2387,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                   <td style={{ padding: "2px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{formatExpiryForBill(med.expiry_date || med.expiry)}</td>
                                   <td style={{ padding: "2px 3px", textAlign: "center", fontWeight: 700 }}>{displayQty}</td>
                                   <td style={{ padding: "2px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{price.toFixed(2)}</td>
+                                  <td style={{ padding: "2px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{baseRate.toFixed(2)}</td>
                                   <td style={{ padding: "2px 3px", textAlign: "center" }}>{cgstPct}</td>
                                   <td style={{ padding: "2px 3px", textAlign: "right", whiteSpace: "nowrap" }}>{cgstAmt.toFixed(2)}</td>
                                   <td style={{ padding: "2px 3px", textAlign: "center" }}>{sgstPct}</td>
@@ -2396,7 +2399,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                             })
                           ) : (
                             <tr>
-                              <td colSpan={12} style={{ textAlign: "center", color: "#999", padding: "6px" }}>No medicine details available</td>
+                              <td colSpan={13} style={{ textAlign: "center", color: "#999", padding: "6px" }}>No medicine details available</td>
                             </tr>
                           )}
                         </tbody>
