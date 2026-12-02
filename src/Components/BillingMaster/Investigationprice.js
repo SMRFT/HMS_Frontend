@@ -452,6 +452,66 @@ const Inp = ({ style, ...props }) => (
   />
 );
 
+const ItemSearchBar = ({ value, onChange, shownCount, totalCount }) => (
+  <div
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 8,
+    }}
+  >
+    <div style={{ position: "relative", flex: 1 }}>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="🔍 Search items by name…"
+        style={{
+          ...css.itemInput,
+          width: "100%",
+          paddingRight: value ? 30 : 12,
+        }}
+        onFocus={(e) => (e.target.style.borderColor = tokens.sky)}
+        onBlur={(e) => (e.target.style.borderColor = tokens.border)}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title="Clear item search"
+          style={{
+            position: "absolute",
+            right: 8,
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: "transparent",
+            border: "none",
+            color: tokens.muted,
+            cursor: "pointer",
+            fontSize: 13,
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+      )}
+    </div>
+    {value.trim() && (
+      <span
+        style={{
+          fontSize: 12,
+          fontWeight: 600,
+          color: tokens.sky,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {shownCount} / {totalCount}
+      </span>
+    )}
+  </div>
+);
+
 const EMPTY_FORM = {
   BillType: "",
   billTypeNo: "",
@@ -480,6 +540,8 @@ const InvestigationPrice = () => {
 
   // ✅ Tracks which item tag is currently being inline-edited { index, value }
   const [inlineEdit, setInlineEdit] = useState(null);
+  const [itemSearch, setItemSearch] = useState("");
+  const [viewItemSearch, setViewItemSearch] = useState("");
 
   const allowedActions = JSON.parse(
     localStorage.getItem("allowedActions") || "[]",
@@ -585,6 +647,7 @@ const InvestigationPrice = () => {
       ...prev,
       Items: prev.Items.filter((_, i) => i !== index),
     }));
+    setInlineEdit(null);
   };
 
   /* ── Inline item rename ─────────────────────────────────────────── */
@@ -637,6 +700,7 @@ const InvestigationPrice = () => {
     setEditingId(null);
     setNewItemName("");
     setInlineEdit(null);
+    setItemSearch("");
   };
 
   const openCreate = () => {
@@ -689,6 +753,7 @@ const InvestigationPrice = () => {
     setIsEditMode(true);
     setNewItemName("");
     setInlineEdit(null);
+    setItemSearch("");
     setShowModal(true);
   };
 
@@ -945,7 +1010,7 @@ const InvestigationPrice = () => {
                   onChange={(e) =>
                     setFilters((p) => ({ ...p, search: e.target.value }))
                   }
-                  placeholder="Bill Type or Bill Type No…"
+                  placeholder="Bill Type, Bill Type No or Item Name…"
                   style={{ ...css.input, height: 34, fontSize: 12 }}
                   onKeyDown={(e) => e.key === "Enter" && applyFilters()}
                 />
@@ -1090,7 +1155,10 @@ const InvestigationPrice = () => {
                         <div style={{ display: "flex", gap: 6 }}>
                           <button
                             style={css.smallBtn("primary")}
-                            onClick={() => setViewRecord(rec)}
+                            onClick={() => {
+                              setViewItemSearch("");
+                              setViewRecord(rec);
+                            }}
                           >
                             View
                           </button>
@@ -1239,125 +1307,176 @@ const InvestigationPrice = () => {
                   )}
                 </div>
 
-                {/* Tags display */}
-                <div style={css.tagsWrap}>
-                  {formData.Items.length === 0 ? (
-                    <span style={css.emptyTags}>
-                      No items added yet. Type below and press Enter or click
-                      Add.
-                    </span>
-                  ) : (
-                    formData.Items.map((item, idx) => {
-                      const isBeingEdited =
-                        inlineEdit && inlineEdit.index === idx;
+                {/* Search items bar */}
+                {(() => {
+                  const trimmedItemSearch = itemSearch.trim().toLowerCase();
+                  const filteredModalItems = formData.Items.map((item, idx) => ({
+                    item,
+                    idx,
+                  })).filter(
+                    ({ item }) =>
+                      !trimmedItemSearch ||
+                      (item.itemName || "")
+                        .toLowerCase()
+                        .includes(trimmedItemSearch),
+                  );
 
-                      return (
-                        <span key={idx} style={css.itemTag}>
-                          {/* ✅ item_id badge — blue for saved, amber for new */}
-                          {item.item_id !== undefined ? (
-                            <span style={css.itemIdBadge}>#{item.item_id}</span>
-                          ) : (
-                            <span style={css.itemNewBadge}>new</span>
-                          )}
+                  return (
+                    <>
+                      <ItemSearchBar
+                        value={itemSearch}
+                        onChange={setItemSearch}
+                        shownCount={filteredModalItems.length}
+                        totalCount={formData.Items.length}
+                      />
 
-                          {/* ✅ Inline edit input OR label */}
-                          {isBeingEdited ? (
-                            <>
-                              <input
-                                autoFocus
-                                value={inlineEdit.value}
-                                onChange={(e) =>
-                                  setInlineEdit((p) => ({
-                                    ...p,
-                                    value: e.target.value,
-                                  }))
+                      {/* Tags display */}
+                      <div style={css.tagsWrap}>
+                        {formData.Items.length === 0 ? (
+                          <span style={css.emptyTags}>
+                            No items added yet. Type below and press Enter or
+                            click Add.
+                          </span>
+                        ) : filteredModalItems.length === 0 ? (
+                          <span style={css.emptyTags}>
+                            No items match "{itemSearch}".
+                          </span>
+                        ) : (
+                          filteredModalItems.map(({ item, idx }) => {
+                            const isBeingEdited =
+                              inlineEdit && inlineEdit.index === idx;
+
+                            return (
+                              <span
+                                key={
+                                  item.item_id !== undefined
+                                    ? `id_${item.item_id}`
+                                    : `idx_${idx}`
                                 }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    commitInlineEdit();
-                                  }
-                                  if (e.key === "Escape") cancelInlineEdit();
-                                }}
-                                style={css.inlineEditInput}
-                              />
-                              {/* ✅ Confirm inline edit */}
-                              <button
-                                style={{
-                                  ...css.itemTagAction,
-                                  color: tokens.green,
-                                }}
-                                title="Save rename"
-                                onClick={commitInlineEdit}
+                                style={css.itemTag}
                               >
-                                ✓
-                              </button>
-                              {/* ✅ Cancel inline edit */}
-                              <button
-                                style={{
-                                  ...css.itemTagAction,
-                                  color: tokens.muted,
-                                }}
-                                title="Cancel"
-                                onClick={cancelInlineEdit}
-                              >
-                                ✕
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <span>{item.itemName}</span>
-                              {/* ✅ Pencil — start inline rename */}
-                              <button
-                                style={css.itemTagAction}
-                                title="Rename item"
-                                onClick={() => startInlineEdit(idx)}
-                              >
-                                ✏️
-                              </button>
-                              {/* ✅ Remove — delete from state (+ API if saved) */}
-                              <button
-                                style={css.itemTagRemove}
-                                onClick={() => removeItem(idx)}
-                                title="Remove item"
-                              >
-                                ×
-                              </button>
-                            </>
-                          )}
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
+                                {/* ✅ item_id badge — blue for saved, amber for new */}
+                                {item.item_id !== undefined ? (
+                                  <span style={css.itemIdBadge}>
+                                    #{item.item_id}
+                                  </span>
+                                ) : (
+                                  <span style={css.itemNewBadge}>new</span>
+                                )}
 
-                {/* Add item input */}
-                <div style={css.itemAddRow}>
-                  <input
-                    value={newItemName}
-                    onChange={(e) => setNewItemName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addItem();
-                      }
-                    }}
-                    placeholder="Type item name and press Enter or click Add…"
-                    style={css.itemInput}
-                    onFocus={(e) => (e.target.style.borderColor = tokens.sky)}
-                    onBlur={(e) => (e.target.style.borderColor = tokens.border)}
-                  />
-                  <button style={css.addTagBtn} onClick={addItem}>
-                    + Add
-                  </button>
-                </div>
+                                {/* ✅ Inline edit input OR label */}
+                                {isBeingEdited ? (
+                                  <>
+                                    <input
+                                      autoFocus
+                                      value={inlineEdit.value}
+                                      onChange={(e) =>
+                                        setInlineEdit((p) => ({
+                                          ...p,
+                                          value: e.target.value,
+                                        }))
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          commitInlineEdit();
+                                        }
+                                        if (e.key === "Escape")
+                                          cancelInlineEdit();
+                                      }}
+                                      style={css.inlineEditInput}
+                                    />
+                                    {/* ✅ Confirm inline edit */}
+                                    <button
+                                      style={{
+                                        ...css.itemTagAction,
+                                        color: tokens.green,
+                                      }}
+                                      title="Save rename"
+                                      onClick={commitInlineEdit}
+                                    >
+                                      ✓
+                                    </button>
+                                    {/* ✅ Cancel inline edit */}
+                                    <button
+                                      style={{
+                                        ...css.itemTagAction,
+                                        color: tokens.muted,
+                                      }}
+                                      title="Cancel"
+                                      onClick={cancelInlineEdit}
+                                    >
+                                      ✕
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>{item.itemName}</span>
+                                    {/* ✅ Pencil — start inline rename */}
+                                    <button
+                                      style={css.itemTagAction}
+                                      title="Rename item"
+                                      onClick={() => startInlineEdit(idx)}
+                                    >
+                                      ✏️
+                                    </button>
+                                    {/* ✅ Remove — delete from state (+ API if saved) */}
+                                    <button
+                                      style={css.itemTagRemove}
+                                      onClick={() => removeItem(idx)}
+                                      title="Remove item"
+                                    >
+                                      ×
+                                    </button>
+                                  </>
+                                )}
+                              </span>
+                            );
+                          })
+                        )}
+                      </div>
 
-                <div
-                  style={{ marginTop: 10, fontSize: 12, color: tokens.muted }}
-                >
-                  {formData.Items.length} item
-                  {formData.Items.length !== 1 ? "s" : ""} added
-                </div>
+                      {/* Add item input */}
+                      <div style={css.itemAddRow}>
+                        <input
+                          value={newItemName}
+                          onChange={(e) => setNewItemName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addItem();
+                            }
+                          }}
+                          placeholder="Type item name and press Enter or click Add…"
+                          style={css.itemInput}
+                          onFocus={(e) =>
+                            (e.target.style.borderColor = tokens.sky)
+                          }
+                          onBlur={(e) =>
+                            (e.target.style.borderColor = tokens.border)
+                          }
+                        />
+                        <button style={css.addTagBtn} onClick={addItem}>
+                          + Add
+                        </button>
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: 10,
+                          fontSize: 12,
+                          color: tokens.muted,
+                        }}
+                      >
+                        {trimmedItemSearch
+                          ? `Showing ${filteredModalItems.length} of ${formData.Items.length} items`
+                          : `${formData.Items.length} item${
+                              formData.Items.length !== 1 ? "s" : ""
+                            } added`}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1475,48 +1594,86 @@ const InvestigationPrice = () => {
                     No items.
                   </p>
                 ) : (
-                  <div style={{ maxHeight: 300, overflowY: "auto" }}>
-                    {(viewRecord.Items || []).map((item, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          ...css.itemListRow,
-                          background: i % 2 === 0 ? tokens.white : tokens.bg,
-                          justifyContent: "space-between",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                          }}
-                        >
-                          <span style={css.itemDot} />
-                          <span style={{ fontWeight: 500 }}>
-                            {item.itemName}
-                          </span>
-                        </div>
-                        {/* ✅ Show item_id in the view modal */}
-                        {item.item_id !== undefined && (
-                          <span
+                  (() => {
+                    const q = viewItemSearch.trim().toLowerCase();
+                    const allItems = viewRecord.Items || [];
+                    const filteredViewItems = q
+                      ? allItems.filter((item) =>
+                          (item.itemName || "").toLowerCase().includes(q),
+                        )
+                      : allItems;
+
+                    return (
+                      <>
+                        <ItemSearchBar
+                          value={viewItemSearch}
+                          onChange={setViewItemSearch}
+                          shownCount={filteredViewItems.length}
+                          totalCount={allItems.length}
+                        />
+                        {filteredViewItems.length === 0 ? (
+                          <p
                             style={{
-                              fontSize: 11,
-                              fontWeight: 700,
                               color: tokens.muted,
-                              background: tokens.bg,
-                              border: `1px solid ${tokens.border}`,
-                              borderRadius: 5,
-                              padding: "1px 7px",
-                              fontFamily: "monospace",
+                              fontSize: 13,
+                              textAlign: "center",
+                              padding: "12px 0",
                             }}
                           >
-                            ID #{item.item_id}
-                          </span>
+                            No items match "{viewItemSearch}".
+                          </p>
+                        ) : (
+                          <div style={{ maxHeight: 300, overflowY: "auto" }}>
+                            {filteredViewItems.map((item, i) => (
+                              <div
+                                key={
+                                  item.item_id !== undefined
+                                    ? `id_${item.item_id}`
+                                    : i
+                                }
+                                style={{
+                                  ...css.itemListRow,
+                                  background:
+                                    i % 2 === 0 ? tokens.white : tokens.bg,
+                                  justifyContent: "space-between",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                  }}
+                                >
+                                  <span style={css.itemDot} />
+                                  <span style={{ fontWeight: 500 }}>
+                                    {item.itemName}
+                                  </span>
+                                </div>
+                                {/* ✅ Show item_id in the view modal */}
+                                {item.item_id !== undefined && (
+                                  <span
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      color: tokens.muted,
+                                      background: tokens.bg,
+                                      border: `1px solid ${tokens.border}`,
+                                      borderRadius: 5,
+                                      padding: "1px 7px",
+                                      fontFamily: "monospace",
+                                    }}
+                                  >
+                                    ID #{item.item_id}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         )}
-                      </div>
-                    ))}
-                  </div>
+                      </>
+                    );
+                  })()
                 )}
               </div>
             </div>
