@@ -172,6 +172,7 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
     const [itemRate, setItemRate] = useState(0);
     const [itemGst, setItemGst] = useState(18);
     const [itemDiscount, setItemDiscount] = useState(0);
+    const [includeSignature, setIncludeSignature] = useState(false);
 
     useEffect(() => {
         fetchVendors();
@@ -748,7 +749,7 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                     <!-- Authorized Signatory -->
                     <div class="signatory-section">
                         <div class="signatory-box">
-                            <img src="${PO_SIGN_BASE64}" alt="Authorized Signatory" />
+                            ${includeSignature ? `<img src="${PO_SIGN_BASE64}" alt="Authorized Signatory" />` : `<div style="height: 45px;"></div>`}
                             <div class="signatory-label">Authorized Signatory</div>
                         </div>
                     </div>
@@ -1036,6 +1037,14 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                         <FileText size={20} color={colors.primary} /> Purchase Order Format — {previewPo.po_number}
                                     </ModalTitle>
                                     <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: '600', color: '#334155', cursor: 'pointer', padding: '5px 10px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#f8fafc', userSelect: 'none' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={includeSignature}
+                                                onChange={(e) => setIncludeSignature(e.target.checked)}
+                                            />
+                                            Include E-Signature
+                                        </label>
                                         <Button onClick={() => handlePrintPo(previewPo)} style={{ background: colors.primary, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 16px', borderRadius: '6px', border: 'none', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
                                             <Printer size={16} /> Print Official PO
                                         </Button>
@@ -1190,7 +1199,11 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                         {/* Authorized Signatory */}
                                         <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '16px 0 18px 0', paddingRight: '15px' }}>
                                             <div style={{ textAlign: 'center', minWidth: '190px' }}>
-                                                <img src={PO_SIGN_BASE64} alt="Authorized Signatory" style={{ maxHeight: '55px', maxWidth: '150px', objectFit: 'contain', display: 'block', margin: '0 auto 3px auto' }} />
+                                                {includeSignature ? (
+                                                    <img src={PO_SIGN_BASE64} alt="Authorized Signatory" style={{ maxHeight: '55px', maxWidth: '150px', objectFit: 'contain', display: 'block', margin: '0 auto 3px auto' }} />
+                                                ) : (
+                                                    <div style={{ height: '45px' }} />
+                                                )}
                                                 <div style={{ fontWeight: '800', fontSize: '11.5px', color: '#0f172a', borderTop: '1px solid #334155', paddingTop: '4px' }}>
                                                     Authorized Signatory
                                                 </div>

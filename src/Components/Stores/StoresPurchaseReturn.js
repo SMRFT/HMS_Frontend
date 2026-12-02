@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import dayjs from 'dayjs';
 import apiRequest from '../../Auth/apiRequest';
 import { getSelectedStoreDepartment, setSelectedStoreDepartment, useStoresDepartment } from './storesDepartmentHelper';
@@ -8,7 +8,7 @@ import ReactSelect from 'react-select';
 import TablePagination, { usePagination } from './TablePagination';
 import { 
     RotateCcw, Plus, Search, Calendar, RefreshCw, Printer, 
-    CheckCircle, X, Download, Trash2, Building2, Eye, AlertTriangle, FileText
+    CheckCircle, CheckCheck, X, Download, Trash2, Building2, Eye, AlertTriangle, FileText
 } from 'lucide-react';
 import {
     PageWrapper,
@@ -113,7 +113,12 @@ const StoresPurchaseReturn = () => {
     const [fromDate, setFromDate] = useState(oneMonthAgo);
     const [toDate, setToDate] = useState(today);
     const [selectedVendor, setSelectedVendor] = useState('');
+    const [statusFilter, setStatusFilter] = useState('ALL');
     const [totalReturnValue, setTotalReturnValue] = useState(0);
+
+    const isReturnApproved = (ret) => Boolean(
+        ret?.is_approved || ['APPROVED', 'COMPLETED'].includes(String(ret?.status || '').toUpperCase())
+    );
 
     // F10 Shortcut to focus Department filter
     useEffect(() => {
@@ -128,6 +133,9 @@ const StoresPurchaseReturn = () => {
     }, []);
 
     const filteredReturns = returnsList.filter(ret => {
+        if (statusFilter === 'PENDING' && isReturnApproved(ret)) return false;
+        if (statusFilter === 'APPROVED' && !isReturnApproved(ret)) return false;
+
         if (selectedDepartment) {
             const matchedGrn = grnList.find(g => String(g.grn_number).toLowerCase() === String(ret.grn_number).toLowerCase());
             const dept = (ret.department_name || ret.department || matchedGrn?.department_name || matchedGrn?.department || '').toLowerCase().trim();
@@ -152,6 +160,8 @@ const StoresPurchaseReturn = () => {
     // Modal state
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [previewReturn, setPreviewReturn] = useState(null);
+    const [approveTarget, setApproveTarget] = useState(null);
+    const [approving, setApproving] = useState(false);
 
     // New Return Form state
     const [formData, setFormData] = useState({
@@ -197,10 +207,16 @@ const StoresPurchaseReturn = () => {
         }
     };
 
-    const fetchGrns = async () => {
+    const grnSearchTimerRef = useRef(null);
+
+    const fetchGrns = async (searchStr = '') => {
         try {
             setLoadingGrns(true);
-            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-grn/?only_numbers=true`);
+            const params = new URLSearchParams({ only_numbers: 'true', limit: '100' });
+            if (searchStr && searchStr.trim()) {
+                params.set('search', searchStr.trim());
+            }
+            const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-grn/?${params.toString()}`);
             if (res && res.success && res.data) {
                 const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
                 setGrnList(list);
@@ -211,6 +227,13 @@ const StoresPurchaseReturn = () => {
             setLoadingGrns(false);
         }
     };
+
+    const grnOptions = useMemo(() => (
+        grnList.map(g => ({
+            value: g.grn_number,
+            label: `${g.grn_number} | Inv: ${g.invoice_no || 'N/A'} | Date: ${g.date || 'N/A'}`
+        }))
+    ), [grnList]);
 
     const fetchReturns = async () => {
         try {
@@ -289,7 +312,7 @@ const StoresPurchaseReturn = () => {
                         batch_no: it.batch_no || it.batch || 'N/A',
                         original_qty: parseFloat(it.quantity || 0),
                         return_qty: 0,
-                        unit_price: parseFloat(it.rate || it.purchase_price || it.unit_price || 0),
+                        unit_price: parseFloat(it.rate || it.purchase_price || it.unit_price || it.unitCost || it.unitPrice || it.packingPrice || 0),
                         total_return_amount: 0,
                         reason: 'Damaged'
                     }))
@@ -333,7 +356,7 @@ const StoresPurchaseReturn = () => {
             setLoading(true);
             const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-purchase-returns/`, 'POST', payload);
             if (res && res.success) {
-                alert("Purchase Return & Debit Note created successfully! Stock has been automatically deducted.");
+                alert("Purchase Return & Debit Note raised as Pending Approval! Stock will be deducted once approved.");
                 setShowCreateModal(false);
                 setFormData({
                     grn_number: '',
@@ -351,6 +374,68 @@ const StoresPurchaseReturn = () => {
         } catch (err) {
             console.error("Error creating return:", err);
             alert("Error creating Purchase Return.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleApproveReturn = (ret) => {
+        if (isReturnApproved(ret)) return;
+        setApproveTarget(ret);
+    };
+
+    const confirmApproveReturn = async () => {
+        if (!approveTarget) return;
+        try {
+            setApproving(true);
+            const res = await apiRequest(
+                `${getBaseUrl.replace(/\/$/, '')}/stores-purchase-returns/${encodeURIComponent(approveTarget.return_id)}/`,
+                'PATCH',
+                { is_approved: true, status: 'APPROVED', action: 'approve' }
+            );
+            if (res && res.success) {
+                const updated = res.data || { ...approveTarget, is_approved: true, status: 'APPROVED' };
+                alert(`Purchase Return ${approveTarget.return_id} approved successfully! Stock has been deducted.`);
+                if (previewReturn && previewReturn.return_id === approveTarget.return_id) {
+                    setPreviewReturn(updated);
+                }
+                setApproveTarget(null);
+                fetchReturns();
+            } else {
+                alert(res?.error || 'Failed to approve Purchase Return.');
+            }
+        } catch (err) {
+            console.error('Error approving purchase return:', err);
+            alert('Error approving Purchase Return.');
+        } finally {
+            setApproving(false);
+        }
+    };
+
+    const handleDeleteReturn = async (ret) => {
+        if (isReturnApproved(ret)) {
+            alert('Approved Purchase Returns cannot be deleted.');
+            return;
+        }
+        if (!window.confirm(`Delete pending Purchase Return ${ret.return_id}?`)) return;
+        try {
+            setLoading(true);
+            const res = await apiRequest(
+                `${getBaseUrl.replace(/\/$/, '')}/stores-purchase-returns/${encodeURIComponent(ret.return_id)}/`,
+                'DELETE'
+            );
+            if (res && res.success) {
+                alert(`Purchase Return ${ret.return_id} deleted successfully.`);
+                if (previewReturn && previewReturn.return_id === ret.return_id) {
+                    setPreviewReturn(null);
+                }
+                fetchReturns();
+            } else {
+                alert(res?.error || 'Failed to delete Purchase Return.');
+            }
+        } catch (err) {
+            console.error('Error deleting purchase return:', err);
+            alert('Error deleting Purchase Return.');
         } finally {
             setLoading(false);
         }
@@ -849,11 +934,19 @@ const StoresPurchaseReturn = () => {
                             style={{ width: '100%' }}
                         />
                     </div>
+                    <div style={{ flex: '0 1 160px', minWidth: '140px' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted, display: 'block', marginBottom: '4px' }}>Status</label>
+                        <Select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ width: '100%' }}>
+                            <option value="ALL">All Status</option>
+                            <option value="PENDING">Pending Approval</option>
+                            <option value="APPROVED">Approved / Verified</option>
+                        </Select>
+                    </div>
                     <div style={{ display: 'flex', gap: '8px', alignSelf: 'flex-end' }}>
                         <Button onClick={fetchReturns} style={{ background: '#059669', color: '#fff', padding: '9px 16px', borderRadius: '8px', border: 'none', fontWeight: '600' }}>
                             <Search size={16} /> Filter
                         </Button>
-                        <Button onClick={() => { setFromDate(oneMonthAgo); setToDate(today); setSelectedVendor(''); setSelectedDepartment(''); setSearchTerm(''); setTimeout(fetchReturns, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
+                        <Button onClick={() => { setFromDate(oneMonthAgo); setToDate(today); setSelectedVendor(''); setSelectedDepartment(''); setStatusFilter('ALL'); setSearchTerm(''); setTimeout(fetchReturns, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
                             <RefreshCw size={16} />
                         </Button>
                     </div>
@@ -896,25 +989,28 @@ const StoresPurchaseReturn = () => {
                                 <Th>Vendor / Supplier</Th>
                                 <Th>Reason</Th>
                                 <Th style={{ textAlign: 'right' }}>Return Value</Th>
+                                <Th style={{ textAlign: 'center' }}>Status</Th>
                                 <Th style={{ textAlign: 'center' }}>Actions</Th>
                             </Tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}>
+                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}>
                                         <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', color: '#059669' }} />
                                         <p style={{ marginTop: '8px', color: colors.textMuted }}>Loading Purchase Returns...</p>
                                     </Td>
                                 </Tr>
-                            ) : returnsList.length === 0 ? (
+                            ) : filteredReturns.length === 0 ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
+                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
                                         No purchase returns found matching the filter criteria.
                                     </Td>
                                 </Tr>
                             ) : (
-                                pagination.pageData.map(ret => (
+                                pagination.pageData.map(ret => {
+                                    const approved = isReturnApproved(ret);
+                                    return (
                                     <Tr key={ret.return_id}>
                                         <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
                                         <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
@@ -933,7 +1029,25 @@ const StoresPurchaseReturn = () => {
                                             ₹{parseFloat(ret.total_return_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                         </Td>
                                         <Td style={{ textAlign: 'center' }}>
-                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                                            {approved ? (
+                                                <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                                                    <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '700', background: '#dcfce7', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                        <CheckCircle size={12} /> Verified
+                                                    </span>
+                                                    {(ret.approved_by_name || ret.approved_by) && (
+                                                        <span style={{ fontSize: '0.68rem', color: colors.textMuted }}>
+                                                            {ret.approved_by_name || ret.approved_by}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '700', background: '#fef3c7', color: '#b45309' }}>
+                                                    Pending
+                                                </span>
+                                            )}
+                                        </Td>
+                                        <Td style={{ textAlign: 'center' }}>
+                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
                                                 <Button
                                                     onClick={() => setPreviewReturn(ret)}
                                                     style={{ padding: '6px 10px', background: '#ecfdf5', color: '#059669', border: '1px solid #059669', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
@@ -942,16 +1056,46 @@ const StoresPurchaseReturn = () => {
                                                     <Eye size={14} /> View
                                                 </Button>
                                                 <Button
+                                                    disabled={approved}
+                                                    onClick={() => handleApproveReturn(ret)}
+                                                    style={{
+                                                        padding: '6px 10px',
+                                                        background: approved ? '#ecfdf5' : '#ea580c',
+                                                        color: approved ? '#059669' : '#ffffff',
+                                                        border: approved ? '1px solid #a7f3d0' : 'none',
+                                                        borderRadius: '6px',
+                                                        fontWeight: '600',
+                                                        fontSize: '0.8rem',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                        cursor: approved ? 'not-allowed' : 'pointer'
+                                                    }}
+                                                    title={approved ? 'Already Approved' : 'Confirm & Approve Return'}
+                                                >
+                                                    <CheckCheck size={14} /> {approved ? 'Verified' : 'Confirm'}
+                                                </Button>
+                                                <Button
                                                     onClick={() => handlePrintDebitNote(ret)}
                                                     style={{ padding: '6px 10px', background: '#059669', color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
                                                     title="Print Debit Note Template"
                                                 >
                                                     <Printer size={14} /> Print
                                                 </Button>
+                                                {!approved && (
+                                                    <Button
+                                                        onClick={() => handleDeleteReturn(ret)}
+                                                        style={{ padding: '6px 10px', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                        title="Delete Pending Return"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </Button>
+                                                )}
                                             </div>
                                         </Td>
                                     </Tr>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
                     </Table>
@@ -988,15 +1132,17 @@ const StoresPurchaseReturn = () => {
                                                 {loadingGrnDetails && <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: '600' }}>Fetching details...</span>}
                                             </label>
                                             <ReactSelect 
-                                                options={grnList.map(g => ({
-                                                    value: g.grn_number,
-                                                    label: `${g.grn_number} | Inv: ${g.invoice_no || 'N/A'} | Date: ${g.date || 'N/A'}`
-                                                }))}
-                                                value={grnList.map(g => ({
-                                                    value: g.grn_number,
-                                                    label: `${g.grn_number} | Inv: ${g.invoice_no || 'N/A'} | Date: ${g.date || 'N/A'}`
-                                                })).find(opt => opt.value === formData.grn_number) || (formData.grn_number ? { value: formData.grn_number, label: formData.grn_number } : null)}
+                                                options={grnOptions}
+                                                value={grnOptions.find(opt => opt.value === formData.grn_number) || (formData.grn_number ? { value: formData.grn_number, label: formData.grn_number } : null)}
                                                 onChange={opt => handleGrnSelect(opt ? opt.value : '')}
+                                                onInputChange={(inputVal, { action }) => {
+                                                    if (action === 'input-change') {
+                                                        if (grnSearchTimerRef.current) clearTimeout(grnSearchTimerRef.current);
+                                                        grnSearchTimerRef.current = setTimeout(() => {
+                                                            fetchGrns(inputVal);
+                                                        }, 300);
+                                                    }
+                                                }}
                                                 styles={customSelectStyles}
                                                 menuPortalTarget={document.body}
                                                 isSearchable
@@ -1115,6 +1261,21 @@ const StoresPurchaseReturn = () => {
                                     <FileText size={20} color="#059669" /> Debit Note (Purchase Return) Preview
                                 </ModalTitle>
                                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                    <span style={{
+                                        padding: '4px 10px',
+                                        borderRadius: '999px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: '700',
+                                        background: isReturnApproved(previewReturn) ? '#dcfce7' : '#fef3c7',
+                                        color: isReturnApproved(previewReturn) ? '#15803d' : '#b45309'
+                                    }}>
+                                        {isReturnApproved(previewReturn) ? 'VERIFIED / APPROVED' : 'PENDING APPROVAL'}
+                                    </span>
+                                    {!isReturnApproved(previewReturn) && (
+                                        <Button onClick={() => handleApproveReturn(previewReturn)} style={{ background: '#ea580c', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '6px', border: 'none', fontWeight: '600', fontSize: '0.85rem', cursor: 'pointer' }}>
+                                            <CheckCheck size={16} /> Confirm & Approve
+                                        </Button>
+                                    )}
                                     <Button onClick={() => handlePrintDebitNote(previewReturn)} style={{ background: '#059669', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '6px', border: 'none', fontWeight: '600', fontSize: '0.85rem', cursor: 'pointer' }}>
                                         <Printer size={16} /> Print Debit Note
                                     </Button>
@@ -1198,6 +1359,86 @@ const StoresPurchaseReturn = () => {
                                             <div style={{ fontSize: '0.8rem', fontWeight: '700' }}>Authorized Signatory</div>
                                         </div>
                                     </div>
+                                </div>
+                            </ModalBody>
+                        </ModalContainer>
+                    </ModalOverlay>
+                )}
+
+                {/* Verify & Approve Purchase Return Modal */}
+                {approveTarget && (
+                    <ModalOverlay style={{ zIndex: 1150 }} onClick={e => e.target === e.currentTarget && !approving && setApproveTarget(null)}>
+                        <ModalContainer style={{ maxWidth: '780px', width: '95vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+                            <ModalHeader style={{ background: '#0e7490', color: '#ffffff', padding: '14px 20px' }}>
+                                <ModalTitle style={{ color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <CheckCheck size={20} /> Verify & Approve Purchase Return: {approveTarget.return_id}
+                                </ModalTitle>
+                                <CloseButton style={{ color: '#ffffff' }} onClick={() => !approving && setApproveTarget(null)}>
+                                    <X size={20} />
+                                </CloseButton>
+                            </ModalHeader>
+                            <ModalBody style={{ padding: '20px', overflowY: 'auto' }}>
+                                <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '8px', padding: '14px 16px', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', fontSize: '0.85rem' }}>
+                                    <div>
+                                        <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>DEBIT NOTE NO</div>
+                                        <div style={{ fontWeight: '700', color: '#0f766e' }}>{approveTarget.debit_note_no || approveTarget.return_id}</div>
+                                    </div>
+                                    <div>
+                                        <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>AGAINST GRN</div>
+                                        <div style={{ fontWeight: '700' }}>{approveTarget.grn_number || 'N/A'}</div>
+                                    </div>
+                                    <div>
+                                        <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>VENDOR</div>
+                                        <div style={{ fontWeight: '700' }}>{approveTarget.vendor_name || approveTarget.vendor_id}</div>
+                                    </div>
+                                    <div>
+                                        <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>TOTAL DEBIT</div>
+                                        <div style={{ fontWeight: '800', color: '#059669' }}>₹{parseFloat(approveTarget.total_return_amount || 0).toFixed(2)}</div>
+                                    </div>
+                                </div>
+
+                                <Table style={{ fontSize: '0.84rem', marginBottom: '16px' }}>
+                                    <thead>
+                                        <Tr>
+                                            <Th>#</Th>
+                                            <Th>Item</Th>
+                                            <Th>Batch</Th>
+                                            <Th style={{ textAlign: 'right' }}>Return Qty</Th>
+                                            <Th style={{ textAlign: 'right' }}>Unit Rate</Th>
+                                            <Th style={{ textAlign: 'right' }}>Debit Amt</Th>
+                                        </Tr>
+                                    </thead>
+                                    <tbody>
+                                        {(approveTarget.items || []).map((it, idx) => (
+                                            <Tr key={idx}>
+                                                <Td>{idx + 1}</Td>
+                                                <Td style={{ fontWeight: '600' }}>{it.itemName || it.item_id}</Td>
+                                                <Td>{it.batch_no || '-'}</Td>
+                                                <Td style={{ textAlign: 'right', fontWeight: '700', color: '#ea580c' }}>{it.return_qty || it.quantity}</Td>
+                                                <Td style={{ textAlign: 'right' }}>₹{parseFloat(it.unit_price || it.rate || 0).toFixed(2)}</Td>
+                                                <Td style={{ textAlign: 'right', fontWeight: '700' }}>₹{parseFloat(it.total_return_amount || 0).toFixed(2)}</Td>
+                                            </Tr>
+                                        ))}
+                                    </tbody>
+                                </Table>
+
+                                <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', padding: '10px 14px', fontSize: '0.82rem', color: '#9a3412', marginBottom: '18px' }}>
+                                    Approving this Purchase Return will deduct the returned quantities from Item Master stock and finalize Debit Note <strong>{approveTarget.debit_note_no || approveTarget.return_id}</strong>.
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                                    <Button secondary type="button" disabled={approving} onClick={() => setApproveTarget(null)} style={{ padding: '10px 22px' }}>
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        disabled={approving}
+                                        onClick={confirmApproveReturn}
+                                        style={{ background: '#059669', color: '#ffffff', padding: '10px 26px', borderRadius: '8px', border: 'none', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: approving ? 'not-allowed' : 'pointer' }}
+                                    >
+                                        <CheckCheck size={16} />
+                                        {approving ? 'Approving...' : 'Confirm & Approve Return'}
+                                    </Button>
                                 </div>
                             </ModalBody>
                         </ModalContainer>

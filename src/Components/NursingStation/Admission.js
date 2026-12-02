@@ -552,7 +552,7 @@ const Slip = styled.div`
   width: 97.5mm;
   height: 51.0mm;
   max-width: 100%;
-  padding: 2.5mm 4mm 2mm 4mm;
+  padding: 2.5mm 9mm 2mm 3.5mm;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   color: #000;
   border: 1px dashed #94a3b8;
@@ -572,15 +572,39 @@ const SlipTopRow = styled.div`
   gap: 6px;
 `;
 const SR = styled.div`display:flex;justify-content:space-between;gap:6px;align-items:flex-start;`;
-const SL = styled.div`flex:1;min-width:0;display:flex;flex-direction:column;gap:1.5px;`;
-const SRt = styled.div`flex:0 0 auto;text-align:left;display:flex;flex-direction:column;gap:1.5px;white-space:nowrap;`;
-const SBig = styled.div`font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;text-align:right;`;
-const SLn = styled.div`margin:0;font-size:11px;font-weight:400;line-height:1.32;letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#000;`;
-const SBold = styled.div`font-weight:600;margin:0 0 1px 0;font-size:12px;line-height:1.28;letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#000;`;
+const SL = styled.div`flex:1;min-width:0;display:flex;flex-direction:column;gap:0.5px;`;
+const SRt = styled.div`flex:0 0 auto;text-align:left;display:flex;flex-direction:column;gap:1px;white-space:nowrap;`;
+const SBig = styled.div`font-size:16px;font-weight:800;line-height:1.15;white-space:nowrap;text-align:right;`;
+const SLn = styled.div`margin:0;font-size:10.5px;font-weight:700;line-height:1.22;letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#000;`;
+const SBold = styled.div`font-weight:800;margin:0 0 1px 0;font-size:11.5px;line-height:1.22;letter-spacing:normal;white-space:normal;word-break:break-word;color:#000;`;
 const PA = styled.div`display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #e5e7eb;`;
 const PBt = styled.button`height:32px;padding:0 16px;font-size:.78rem;font-weight:600;border-radius:4px;border:none;cursor:pointer;background:${p => p.sec ? '#e5e7eb' : '#7c3aed'};color:${p => p.sec ? '#374151' : '#fff'};&:hover{opacity:.88;}`;
 
 // ─── Slip & Label Helpers ───────────────────────────────────────────────────
+const getSlipPatientLine = (pd, nameFn) => {
+  if (!pd) return "";
+  const gRaw = String(pd.gender || "").trim().toUpperCase();
+  const cleanGender = gRaw.startsWith("F") ? "F" : (gRaw.startsWith("M") ? "M" : gRaw);
+  const ageUnit = pd.age_type === "M" ? "M" : pd.age_type === "D" ? "D" : "Y";
+  const ageVal = pd.age !== undefined && pd.age !== null && pd.age !== "" ? `${pd.age} ${ageUnit}` : "";
+  return [nameFn(pd).toUpperCase(), ageVal, cleanGender].filter(Boolean).join(" / ");
+};
+
+const getSlipAddressLines = (pd) => {
+  if (!pd) return [];
+  const rawPerm = String(pd.permanent_address || "").trim();
+  const permParts = rawPerm ? rawPerm.split(/[\n,]+/).map(s => s.trim().toUpperCase()).filter(Boolean) : [];
+  const extraParts = [pd.area, pd.city, pd.state]
+    .filter(Boolean)
+    .map(s => String(s).trim().toUpperCase())
+    .filter(Boolean);
+  const lines = [];
+  [...permParts, ...extraParts].forEach(part => {
+    if (part && !lines.includes(part)) lines.push(part);
+  });
+  return lines;
+};
+
 const getCustomerTypeDisplay = (pd) => {
   if (!pd) return "";
   const insName = pd.insuranceCompanyName || pd.insurance_company || "";
@@ -3607,23 +3631,16 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
     const barcodeSvgHtml = new XMLSerializer().serializeToString(svg);
 
     // Patient Name / Age / Gender line
-    const cleanGender = String(pd.gender || "").toUpperCase().startsWith("F")
-      ? "FEMALE"
-      : (String(pd.gender || "").toUpperCase().startsWith("M") ? "MALE" : String(pd.gender || "").toUpperCase());
-    const ageUnit = pd.age_type === "M" ? "MONTHS" : pd.age_type === "D" ? "DAYS" : "YEARS";
-    const ageVal = pd.age !== undefined && pd.age !== null && pd.age !== "" ? `${pd.age} ${ageUnit}` : "";
-    const patientLine = [pName(pd).toUpperCase(), [ageVal, cleanGender].filter(Boolean).join("/")].filter(Boolean).join(" / ");
+    const patientLine = getSlipPatientLine(pd, pName);
 
     // Relationship line (W/o, S/o, D/o, H/o, or Attender)
     const guardianStr = getGuardianDisplay(pd);
     const relLine = guardianStr ? `<div class="sticker-line">${guardianStr}</div>` : "";
 
-    // Address
-    const addr1 = (pd.permanent_address || "").trim().toUpperCase();
-    const addrParts = [pd.area, pd.city, pd.state].filter(Boolean).map(s => String(s).trim().toUpperCase());
-    const uniqueAddrParts = [];
-    addrParts.forEach(p => { if (p && !uniqueAddrParts.includes(p)) uniqueAddrParts.push(p); });
-    const addr2 = uniqueAddrParts.join(" ");
+    // Address (one by one)
+    const addrLinesHtml = getSlipAddressLines(pd)
+      .map(line => `<div class="sticker-line">${line}</div>`)
+      .join("");
 
     // Phone
     const rawMobile = String(pd.mobilePhone || "").trim();
@@ -3702,7 +3719,7 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
         height: 51mm;
         max-width: 97.5mm;
         box-sizing: border-box;
-        padding: 2.5mm 4mm 2mm 4mm;
+        padding: 2.5mm 9mm 2mm 3.5mm;
         overflow: hidden;
         background: #fff;
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
@@ -3716,7 +3733,7 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
         gap: 6px;
       }
       .barcode-svg-wrap {
-        width: 140px;
+        width: 112px;
         height: 25px;
         flex-shrink: 0;
         display: flex;
@@ -3735,17 +3752,17 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
         flex-shrink: 0;
       }
       .ip-title {
-        font-size: 13px;
-        font-weight: 600;
+        font-size: 16px;
+        font-weight: 800;
         white-space: nowrap;
-        line-height: 1.2;
+        line-height: 1.15;
       }
       .comp-title {
         font-size: 10.5px;
-        font-weight: 500;
+        font-weight: 700;
         margin-top: 1.5px;
         line-height: 1.2;
-        max-width: 185px;
+        max-width: 175px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -3767,35 +3784,38 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
         white-space: nowrap;
       }
       .sticker-line {
-        font-size: 11px;
-        line-height: 1.32;
+        font-size: 10.5px;
+        line-height: 1.22;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        font-weight: normal;
+        font-weight: 700;
         color: #000;
       }
       .patient-line {
-        font-size: 12px;
-        font-weight: 600;
-        line-height: 1.28;
+        font-size: 11.5px;
+        font-weight: 800;
+        line-height: 1.22;
+        white-space: normal;
+        word-break: break-word;
+        overflow: visible;
         margin-bottom: 1px;
       }
       .doc-line {
-        font-size: 11.5px;
-        font-weight: 600;
+        font-size: 11px;
+        font-weight: 800;
         margin-top: 1px;
       }
       .meta-line {
-        font-size: 11px;
-        line-height: 1.32;
-        font-weight: normal;
+        font-size: 10.5px;
+        line-height: 1.25;
+        font-weight: 700;
         white-space: nowrap;
         color: #000;
       }
       .meta-uhid {
-        font-size: 11.5px;
-        font-weight: 600;
+        font-size: 11px;
+        font-weight: 800;
       }
     </style></head><body>
       <div class="sticker-content">
@@ -3810,8 +3830,7 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
           <div class="col-left">
             <div class="sticker-line patient-line">${patientLine}</div>
             ${relLine}
-            ${addr1 ? `<div class="sticker-line">${addr1}</div>` : ""}
-            ${addr2 ? `<div class="sticker-line">${addr2}</div>` : ""}
+            ${addrLinesHtml}
             ${phoneLine ? `<div class="sticker-line">${phoneLine}</div>` : ""}
             ${docDisplay ? `<div class="sticker-line doc-line">${docDisplay}</div>` : ""}
             ${adharNo ? `<div class="sticker-line">Adhar : ${adharNo}</div>` : ""}
@@ -5367,19 +5386,11 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
         const roomDisplay = roomNo !== "-"
           ? (isPrivate || !bedNo || bedNo === "-" ? roomNo : `${roomNo}${bedNo && bedNo !== "-" ? ` / ${bedNo}` : ""}`)
           : "-";
-        const cleanGender = String(printData.gender || "").toUpperCase().startsWith("F")
-          ? "FEMALE"
-          : (String(printData.gender || "").toUpperCase().startsWith("M") ? "MALE" : String(printData.gender || "").toUpperCase());
-        const ageUnit = printData.age_type === "M" ? "MONTHS" : printData.age_type === "D" ? "DAYS" : "YEARS";
-        const ageVal = printData.age !== undefined && printData.age !== null && printData.age !== "" ? `${printData.age} ${ageUnit}` : "";
-        const patientLine = [pName(printData).toUpperCase(), [ageVal, cleanGender].filter(Boolean).join("/")].filter(Boolean).join(" / ");
+        const patientLine = getSlipPatientLine(printData, pName);
         const custType = getCustomerTypeDisplay(printData);
         const guardianStr = getGuardianDisplay(printData);
         const docDisplay = getDoctorDisplayName(printData.admittingDoctorName, printData.admittingDoctor, doctors);
-        const addrParts = [printData.area, printData.city, printData.state].filter(Boolean).map(s => String(s).trim().toUpperCase());
-        const uniqueAddrParts = [];
-        addrParts.forEach(p => { if (p && !uniqueAddrParts.includes(p)) uniqueAddrParts.push(p); });
-        const addr2 = uniqueAddrParts.join(" ");
+        const addrLines = getSlipAddressLines(printData);
 
         return (
           <ModalOverlay onClick={() => setPrintData(null)}>
@@ -5388,11 +5399,11 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
               <PMB>
                 <Slip>
                   <SlipTopRow>
-                    <BarcodeSVG value={printData.ipNumber || printData.ip_number || ""} width={140} height={25} />
+                    <BarcodeSVG value={printData.ipNumber || printData.ip_number || ""} width={112} height={25} />
                     <div style={{ textAlign: "right", minWidth: 0 }}>
                       <SBig>IP NO : {printData.ipNumber || printData.ip_number || ""}</SBig>
                       {custType && (
-                        <SLn style={{ textAlign: "right", fontSize: "10.5px", maxWidth: "185px", fontWeight: 500, marginTop: "2px" }}>
+                        <SLn style={{ textAlign: "right", fontSize: "10.5px", maxWidth: "175px", fontWeight: 700, marginTop: "2px" }}>
                           {custType}
                         </SLn>
                       )}
@@ -5402,14 +5413,15 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
                     <SL>
                       <SBold>{patientLine}</SBold>
                       {guardianStr && <SLn>{guardianStr}</SLn>}
-                      {printData.permanent_address && <SLn>{String(printData.permanent_address).toUpperCase()}</SLn>}
-                      {addr2 && <SLn>{addr2}</SLn>}
+                      {addrLines.map((line, idx) => (
+                        <SLn key={idx}>{line}</SLn>
+                      ))}
                       {printData.mobilePhone && <SLn>Ph.+91{String(printData.mobilePhone).replace(/^(\+91|91)/, "").trim()}</SLn>}
-                      {docDisplay && <SLn style={{ fontWeight: 600, fontSize: "11.5px" }}>{docDisplay}</SLn>}
+                      {docDisplay && <SLn style={{ fontWeight: 800, fontSize: "11px" }}>{docDisplay}</SLn>}
                       {(printData.aadhaar || printData.aadhar) && <SLn>Adhar : {printData.aadhaar || printData.aadhar}</SLn>}
                     </SL>
                     <SRt>
-                      <SLn style={{ fontWeight: 600, fontSize: "11.5px" }}>UHID : {printData.uhid || ""}</SLn>
+                      <SLn style={{ fontWeight: 800, fontSize: "11px" }}>UHID : {printData.uhid || ""}</SLn>
                       <SLn>DOA  : {doaDate}</SLn>
                       <SLn>TIME : {doaTime}</SLn>
                       <SLn>Room : {roomDisplay}</SLn>

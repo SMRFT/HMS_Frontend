@@ -365,22 +365,20 @@ const buildGrnPrintHtml = (grn, items, outletName, vendorName) => {
   const totalItemsCount = items.length;
   const totalStockQty = items.reduce((sum, it) => {
     const qty = parseFloat(it.quantity || 0);
-    const free = parseFloat(it.free || 0);
-    const freePack = parseFloat(it.free_pack || 0);
-    const packing = parseFloat(it.packing || 1) > 0 ? parseFloat(it.packing || 1) : 1;
+    const free = parseFloat(it.free_qty ?? it.free ?? 0);
     const tot = it.total_stock != null && parseFloat(it.total_stock) > 0
       ? parseFloat(it.total_stock)
-      : qty + (free > 0 ? free : freePack * packing);
+      : qty + free;
     return sum + tot;
   }, 0);
 
   const itemRows = items
     .map((it, idx) => {
       const qty = parseFloat(it.quantity || 0);
-      const free = parseFloat(it.free || it.free_pack || 0);
-      const mrp = parseFloat(it.unit_mrp || it.mrp || 0);
-      const sRate = parseFloat(it.selling_price || it.purchase_rate || 0);
-      const netAmt = parseFloat(it.net_amount || it.total_amount || (qty * sRate) || 0);
+      const free = parseFloat(it.free_qty ?? it.free ?? 0);
+      const mrp = parseFloat(it.unit_mrp ?? it.mrp ?? 0);
+      const sRate = parseFloat(it.selling_price ?? it.purchase_rate ?? 0);
+      const netAmt = parseFloat(it.purchase_cost ?? it.net_amount ?? it.total_amount ?? 0);
       const exp = it.expiry ? formatExpiry(it.expiry) : "-";
 
       return `<tr>
@@ -614,10 +612,10 @@ const PrintSlipModal = ({ grn, outletName, vendorName, onClose }) => {
 
             {items.map((it, idx) => {
               const qty = parseFloat(it.quantity || 0);
-              const free = parseFloat(it.free || it.free_pack || 0);
-              const mrp = parseFloat(it.unit_mrp || it.mrp || 0);
-              const sRate = parseFloat(it.selling_price || it.purchase_rate || 0);
-              const netAmt = parseFloat(it.net_amount || it.total_amount || (qty * sRate) || 0);
+              const free = parseFloat(it.free_qty ?? it.free ?? 0);
+              const mrp = parseFloat(it.unit_mrp ?? it.mrp ?? 0);
+              const sRate = parseFloat(it.selling_price ?? it.purchase_rate ?? 0);
+              const netAmt = parseFloat(it.purchase_cost ?? it.net_amount ?? it.total_amount ?? 0);
               return (
                 <div key={idx} style={{ display: "grid", gridTemplateColumns: "26px 1fr 85px 60px 40px 40px 65px 65px 75px", gap: "4px", padding: "3px 0", fontSize: "11px", alignItems: "start" }}>
                   <span>{idx + 1}</span>

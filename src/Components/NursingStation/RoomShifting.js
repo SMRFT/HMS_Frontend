@@ -936,7 +936,7 @@ const RoomPickerModal = ({ title, onClose, onSelect, baseUrl }) => {
                 onClick={() => {
                   const cl = { room_number: "", block: "", category: "", nursing_station: "" };
                   setFilter(cl);
-                  setStatusFilter("Available");
+                  setStatusFilter("ALL");
                   fetchRooms(cl);
                 }}
               >
@@ -1093,6 +1093,7 @@ const EMPTY = {
   newRoomNo: "", newBedNo: "",
   has_shifted: false,
   shift_count: 0,
+  ward_status: "",
   has_reservation: false,
   reservedRoomNo: "", reservedBedNo: "",
 };
@@ -1312,6 +1313,7 @@ const RoomShifting = ({ patient: propPatient, onClose, onSaved, onBack }) => {
         zipcode:         patient.zipcode       || "",
         has_shifted:     adm.has_shifted       || false,
         shift_count:     adm.shift_count       || 0,
+        ward_status:     adm.ward_status       || "",
         has_reservation: hasRes,
         reservedRoomNo:  adm.reservedRoomNo    || "",
         reservedBedNo:   adm.reservedBedNo     || "",
@@ -1522,6 +1524,11 @@ const RoomShifting = ({ patient: propPatient, onClose, onSaved, onBack }) => {
             </Card>
 
             {/* ── Banners ── */}
+            {(form.ward_status === "Sent for billing" || form.ward_status === "Mark for discharge" || form.ward_status === "Discharge confirmation") && (
+              <Banner style={{ marginBottom: 12 }}>
+                ⚠️ <strong>Ward Status: {form.ward_status}</strong> — This patient is already marked in the discharge/billing workflow. Please confirm before shifting rooms.
+              </Banner>
+            )}
             {form.has_reservation && (
               <Banner variant="purple" style={{ marginBottom: 12 }}>
                 🟣 Pre-reserved: <strong style={{ marginLeft: 4 }}>Room {form.reservedRoomNo} / Bed {form.reservedBedNo}</strong>&nbsp;— auto-filled below. You may change if needed.

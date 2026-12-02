@@ -1227,6 +1227,8 @@ export const buildPrintBillHtml = (data) => {
     const displayQty = effQty !== null ? effQty : qty;
     const cgstRate = Number(m.CGST_Percentage !== undefined ? m.CGST_Percentage : pricing.cgstRate);
     const sgstRate = Number(m.SGST_Percentage !== undefined ? m.SGST_Percentage : pricing.sgstRate);
+    const totalGstPct = cgstRate + sgstRate;
+    const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
     const rawC = Number(m.CGST_Amt !== undefined ? m.CGST_Amt : (m.cgst_amount ?? pricing.cgstAmt));
     const rawS = Number(m.SGST_Amt !== undefined ? m.SGST_Amt : (m.sgst_amount ?? pricing.sgstAmt));
     const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -1240,12 +1242,13 @@ export const buildPrintBillHtml = (data) => {
 
     return `
       <tr>
-        <td style="font-weight: 500; text-align: left; padding: 2px 4px; max-width: 170px; word-break: break-word; line-height: 1.2;">${m.name || m.item_name || m.medicine_name || "—"}</td>
+        <td style="font-weight: 500; text-align: left; padding: 2px 4px; max-width: 150px; word-break: break-word; line-height: 1.2;">${m.name || m.item_name || m.medicine_name || "—"}</td>
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${m.hsn_code || m.hsn || "—"}</td>
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${m.batch_number || m.batch || "—"}</td>
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${formatExpiryDate(m.expiry_date || m.expiry)}</td>
         <td style="text-align: center; font-weight: 700; padding: 2px 3px;">${displayQty}</td>
-        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${rate.toFixed(2)}</td>
+        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${mrpVal.toFixed(2)}</td>
+        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${baseRate.toFixed(2)}</td>
         <td style="text-align: center; padding: 2px 3px;">${cgstRate}</td>
         <td style="text-align: right; padding: 2px 3px; white-space: nowrap;">${cgstAmt.toFixed(2)}</td>
         <td style="text-align: center; padding: 2px 3px;">${sgstRate}</td>
@@ -1337,16 +1340,17 @@ export const buildPrintBillHtml = (data) => {
       <table class="bill-table">
         <thead>
           <tr style="border-top: 1px solid #111;">
-            <th rowspan="2" style="text-align: left; padding: 3px 4px; width: 170px;">Particulars</th>
-            <th rowspan="2" style="width: 65px; text-align: center; padding: 3px;">HSN Code</th>
-            <th rowspan="2" style="width: 70px; text-align: center; padding: 3px;">Batch</th>
-            <th rowspan="2" style="width: 55px; text-align: center; padding: 3px;">Expiry</th>
-            <th rowspan="2" style="width: 35px; text-align: center; padding: 3px;">Qty</th>
-            <th rowspan="2" style="width: 55px; text-align: right; padding: 3px 4px;">MRP</th>
+            <th rowspan="2" style="text-align: left; padding: 3px 4px; width: 150px;">Particulars</th>
+            <th rowspan="2" style="width: 58px; text-align: center; padding: 3px;">HSN Code</th>
+            <th rowspan="2" style="width: 62px; text-align: center; padding: 3px;">Batch</th>
+            <th rowspan="2" style="width: 52px; text-align: center; padding: 3px;">Expiry</th>
+            <th rowspan="2" style="width: 32px; text-align: center; padding: 3px;">Qty</th>
+            <th rowspan="2" style="width: 50px; text-align: right; padding: 3px 4px;">MRP</th>
+            <th rowspan="2" style="width: 52px; text-align: right; padding: 3px 4px;">Rate</th>
             <th colspan="2" style="text-align: center; padding: 2px 3px; border-bottom: 1px solid #888;">CGST</th>
             <th colspan="2" style="text-align: center; padding: 2px 3px; border-bottom: 1px solid #888;">SGST</th>
-            <th rowspan="2" style="width: 55px; text-align: right; padding: 3px 4px;">Disc Amt</th>
-            <th rowspan="2" style="width: 68px; text-align: right; padding: 3px 4px;">Amount</th>
+            <th rowspan="2" style="width: 50px; text-align: right; padding: 3px 4px;">Disc Amt</th>
+            <th rowspan="2" style="width: 62px; text-align: right; padding: 3px 4px;">Amount</th>
           </tr>
           <tr style="border-bottom: 1px solid #111;">
             <th style="width: 28px; text-align: center; padding: 2px 3px;">%</th>

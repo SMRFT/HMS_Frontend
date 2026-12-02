@@ -53,10 +53,10 @@ const isNumericalHeader = (text) => {
 /**
  * Common Print CSS stylesheet matching Shanmuga Hospital official report templates
  */
-const getInsurancePdfStyle = (orientation = "landscape") => `
+const getInsurancePdfStyle = (orientation = "landscape", compact = false) => `
     @page {
         size: ${orientation};
-        margin: 6mm 8mm 8mm 8mm;
+        margin: ${compact ? "4mm 5mm 6mm 5mm" : "6mm 8mm 8mm 8mm"};
         @bottom-right {
             content: "Page " counter(page);
             font-family: Arial, Helvetica, sans-serif;
@@ -243,6 +243,44 @@ const getInsurancePdfStyle = (orientation = "landscape") => `
         text-align: right !important;
         font-weight: 800 !important;
         color: #000000 !important;
+        white-space: nowrap !important;
+    }
+
+    ${compact ? `
+    table, table.ledger-table {
+        font-size: 6.5pt !important;
+        table-layout: auto !important;
+        width: 100% !important;
+    }
+    th, thead tr th, tr.col-headers th {
+        font-size: 6pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        letter-spacing: 0 !important;
+        vertical-align: middle !important;
+    }
+    td, tbody tr td {
+        font-size: 6.5pt !important;
+        padding: 3px 2px !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        vertical-align: middle !important;
+    }
+    td:not([colspan]):nth-child(1), td:not([colspan]):nth-child(2), td:not([colspan]):nth-child(3), td:not([colspan]):nth-child(4), td:not([colspan]):nth-child(12) {
+        white-space: nowrap !important;
+    }
+    th[colspan], td[colspan] {
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    tr.grand-total-row td, .grand-total-row td {
+        font-size: 7pt !important;
+        padding: 4px 2px !important;
+    }
+    ` : ""}
     }
     .text-left {
         text-align: left !important;
@@ -358,7 +396,7 @@ const getInsurancePdfStyle = (orientation = "landscape") => `
  * Isolates print execution inside a hidden iframe so the main application header,
  * navigation bar, buttons, and sidebars are NEVER printed.
  */
-export const printInsuranceReport = (elementOrId, options = {}) => {
+export const buildInsurancePrintHtml = (elementOrId, options = {}, { forWord = false } = {}) => {
     // 1. Locate source element
     let targetElem = null;
     if (typeof elementOrId === "string") {
@@ -376,9 +414,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
     }
 
     if (!targetElem) {
-        console.warn("printInsuranceReport: No printable target element found, falling back to window.print()");
-        window.print();
-        return;
+        return null;
     }
 
     // 2. Clone the element to safely sanitize without affecting live DOM
@@ -427,16 +463,25 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
     const fromDate = options.fromDate || "";
     const toDate = options.toDate || "";
     const subtitle = options.subtitle || (fromDate && toDate ? `From ${formatDate(fromDate)} To ${formatDate(toDate)}` : "");
+    const headerSubline = options.headerSubline || "";
     const orientation = options.orientation || "landscape";
+    const maxCols = Array.from(clone.querySelectorAll("table thead tr")).reduce(
+        (mx, tr) => Math.max(mx, tr.children.length),
+        0
+    );
+    const compact = Boolean(options.compact) || maxCols >= 14;
 
     // Extract patient info if available
     const patientInfo = options.patientInfo || null;
 
-    // Remove any existing in-clone hospital header so we don't duplicate
+    // Remove any existing in-clone hospital header / duplicate patient block so we don't duplicate
     const existingHeaders = clone.querySelectorAll(
-        "[class*='HospitalHeader'], [class*='report-header'], .report-header"
+        "[class*='HospitalHeader'], [class*='report-header'], .report-header, .hospital-header, .sheet-header, .header-block"
     );
     existingHeaders.forEach((h) => h.remove());
+    if (patientInfo) {
+        clone.querySelectorAll(".patient-meta-grid, .patient-bar").forEach((el) => el.remove());
+    }
 
     // Clean up tables in clone
     const tables = clone.querySelectorAll("table");
@@ -508,6 +553,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
                     <div class="patient-meta-item"><strong>Discharge:</strong> <span>${formatDate(patientInfo.discharge_date) || "-"}</span></div>
                     <div class="patient-meta-item"><strong>Doctor:</strong> <span>${patientInfo.doctor || patientInfo.doctor_name || "-"}</span></div>
                     <div class="patient-meta-item"><strong>Company/TPA:</strong> <span>${patientInfo.company || patientInfo.insurance_company || "-"}</span></div>
+                    ${patientInfo.room_no ? `<div class="patient-meta-item"><strong>Room No:</strong> <span>${patientInfo.room_no}</span></div>` : ""}
                 </div>
             </div>
         `;
@@ -517,14 +563,69 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
     const printTimeStr = dayjs().format("DD/MM/YYYY hh:mm A");
     const printedBy = localStorage.getItem("employee_name") || "HMS Staff";
 
-    const fullHtml = `
+    const fullHtml = forWord
+        ? `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+            <meta charset="utf-8" />
+            <title>${hospitalName} - ${reportTitle}</title>
+            <!--[if gte mso 9]>
+            <xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml>
+            <![endif]-->
+            <style>
+                @page Section1 {
+                    size: ${orientation === "landscape" ? "841.95pt 595.35pt" : "595.35pt 841.95pt"};
+                    margin: 18pt 20pt 18pt 20pt;
+                }
+                div.Section1 { page: Section1; }
+                ${getInsurancePdfStyle(orientation, compact)}
+                .page-frame-border { display: none !important; }
+            </style>
+        </head>
+        <body>
+            <div class="Section1">
+            <div class="document-wrapper">
+                <div class="report-header">
+                    <div class="hospital-name">${hospitalName}</div>
+                    <div class="hospital-address">${hospitalAddress}</div>
+                    ${headerSubline ? `<div class="hospital-address" style="font-size: 8.5pt; font-weight: 600;">${headerSubline}</div>` : ""}
+                    <div class="report-title">${reportTitle}</div>
+                    ${subtitle ? `<div class="report-period">${subtitle}</div>` : ""}
+                </div>
+
+                ${patientMetaHtml}
+
+                <div class="report-content-body">
+                    ${clone.innerHTML}
+                </div>
+
+                ${!clone.querySelector('.signatures-block') ? `
+                <div class="print-signatures-block" style="display: flex; justify-content: space-between; margin-top: 45px; padding: 15px 10px 10px 10px; page-break-inside: avoid;">
+                    <div style="text-align: left; font-size: 10pt; font-weight: bold; color: #000000;">
+                        <div style="border-top: 1px solid #000000; width: 180px; margin-bottom: 6px;"></div>
+                        Insurance Executive
+                    </div>
+                    <div style="text-align: right; font-size: 10pt; font-weight: bold; color: #000000;">
+                        <div style="border-top: 1px solid #000000; width: 220px; margin-bottom: 6px; margin-left: auto;"></div>
+                        General Manager - Insurance
+                    </div>
+                </div>` : ''}
+
+                <div class="report-footer">
+                    <div>Generated: ${printTimeStr} | Printed By: ${printedBy}</div>
+                    <div>${hospitalName} &bull; Confidential Insurance Audit Record</div>
+                </div>
+            </div>
+            </div>
+        </body>
+        </html>`
+        : `
         <!DOCTYPE html>
         <html>
         <head>
             <meta charset="utf-8" />
             <title>${hospitalName} - ${reportTitle}</title>
             <style>
-                ${getInsurancePdfStyle(orientation)}
+                ${getInsurancePdfStyle(orientation, compact)}
             </style>
         </head>
         <body>
@@ -533,6 +634,7 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
                 <div class="report-header">
                     <div class="hospital-name">${hospitalName}</div>
                     <div class="hospital-address">${hospitalAddress}</div>
+                    ${headerSubline ? `<div class="hospital-address" style="font-size: 8.5pt; font-weight: 600;">${headerSubline}</div>` : ""}
                     <div class="report-title">${reportTitle}</div>
                     ${subtitle ? `<div class="report-period">${subtitle}</div>` : ""}
                 </div>
@@ -563,6 +665,33 @@ export const printInsuranceReport = (elementOrId, options = {}) => {
         </body>
         </html>
     `;
+
+    return { fullHtml, reportTitle };
+};
+
+export const exportInsuranceWord = (elementOrId, options = {}) => {
+    const built = buildInsurancePrintHtml(elementOrId, options, { forWord: true });
+    if (!built) return;
+    const filename = (options.filename || built.reportTitle || "Insurance_Report").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const blob = new Blob(["\ufeff", built.fullHtml], { type: "application/msword" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${filename}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
+
+export const printInsuranceReport = (elementOrId, options = {}) => {
+    const built = buildInsurancePrintHtml(elementOrId, options, { forWord: false });
+    if (!built) {
+        console.warn("printInsuranceReport: No printable target element found, falling back to window.print()");
+        window.print();
+        return;
+    }
+    const { fullHtml } = built;
 
     // 7. Render into hidden iframe and print
     let iframe = document.getElementById("insurance-print-frame");

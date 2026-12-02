@@ -12,7 +12,7 @@ import styled from "styled-components"
 import dayjs from "dayjs"
 import jsPDF from "jspdf"
 import html2canvas from "html2canvas"
-import { InvTopToolbar, InvPagination, getTodayDateString, useInvDropMenu, InvDropBtn, InvDropMenu, InvMenuItem, InvNativeSelect } from "./InventoryUIHelper"
+import { InvTopToolbar, InvPagination, getTodayDateString, useInvDropMenu, InvDropBtn, InvDropMenu, InvMenuItem, InvNativeSelect, InvFieldGroup, InvFieldLabel } from "./InventoryUIHelper"
 
 /* ─── Styled Components ─────────────────────────────────────────────────── */
 const PageHeader = styled.div`
@@ -96,11 +96,11 @@ const PURCHASE_CATEGORIES = [
 ]
 
 const GRN_TYPE_FILTERS = [
-  { value: "", label: "All Types (IP / OP)" },
-  { value: "IP", label: "IP Pharmacy" },
-  { value: "OP", label: "OP Pharmacy" },
+  { value: "", label: "All Types" },
+  { value: "IP", label: "IP" },
+  { value: "OP", label: "OP" },
+  { value: "OPENING_STOCK", label: "Opening Stock" },
   { value: "DRUG PURCHASE", label: "Drug Purchase" },
-  { value: "OPENING_STOCK_DRUG", label: "Opening Stock" },
 ]
 
 const fmtDate = (d) => {
@@ -143,63 +143,23 @@ const GRNDocument = ({ grn, vendorInfo, items = [] }) => {
   const v = vendorInfo || {}
   const addr = [v.address_line1, v.address_line2, v.city, v.state].filter(Boolean).join(", ")
 
-  /* Normalized items calculation */
+  /* Read stored GRN item values directly without recalculation */
   const normalizedItems = (items || []).map((it, i) => {
-    const qty = parseFloat(it.quantity || it.qty || 0);
-    const pack = parseFloat(it.packing || it.pack || 1) || 1;
-    // Free quantity everywhere in units:
-    let free = parseFloat(it.free_qty || 0);
-    if (!free && it.free_pack && pack > 0) {
-      free = parseFloat(it.free_pack) * pack;
-    }
-    if (!free && it.free) {
-      free = parseFloat(it.free) || 0;
-    }
-
-    const pRate = parseFloat(it.unitPrice || it.unit_price || it.purchaseRate || it.packingPrice || it.packing_price || it.rate || 0);
-
-    // MRP for single medicine unit:
-    let mrp = parseFloat(it.unit_mrp || 0);
-    if (!mrp && it.mrp) {
-      const rawMrp = parseFloat(it.mrp) || 0;
-      if (it.pack_mrp && pack > 1) {
-        mrp = parseFloat(it.pack_mrp) / pack;
-      } else if (pack > 1 && rawMrp > 0) {
-        mrp = rawMrp / pack;
-      } else {
-        mrp = rawMrp;
-      }
-    }
-    const disc = parseFloat(it.purchase_discount_amt || it.discountedAmt || it.discount || 0);
-    const taxable = parseFloat(it.item_value || it.taxableAmt || (pRate * (qty / pack)) - disc);
-    const cgstRate = parseFloat(it.cgst_percent || it.cgstPercent || (it.tax ? it.tax / 2 : 0) || 0);
-    const sgstRate = parseFloat(it.sgst_percent || it.sgstPercent || (it.tax ? it.tax / 2 : 0) || 0);
-    const igstRate = parseFloat(it.igst_percent || it.igstPercent || 0);
-
-    const hasStoredCgst = it.cgst_amt != null || it.cgstAmt != null;
-    const hasStoredSgst = it.sgst_amt != null || it.sgstAmt != null;
-    const hasStoredIgst = it.igst_amt != null || it.igstAmt != null || it.igst != null;
-
-    const baseForTax = Math.max(0, taxable - (it.deduct_discount_for_tax !== false ? disc : 0));
-
-    const cgstAmt = hasStoredCgst
-      ? parseFloat(it.cgst_amt ?? it.cgstAmt ?? 0)
-      : (cgstRate > 0 ? Number(((baseForTax * cgstRate) / 100).toFixed(2)) : 0);
-
-    const sgstAmt = hasStoredSgst
-      ? parseFloat(it.sgst_amt ?? it.sgstAmt ?? 0)
-      : (sgstRate > 0 ? Number(((baseForTax * sgstRate) / 100).toFixed(2)) : 0);
-
-    const igstAmt = hasStoredIgst
-      ? parseFloat(it.igst_amt ?? it.igstAmt ?? it.igst ?? 0)
-      : (igstRate > 0 ? Number(((baseForTax * igstRate) / 100).toFixed(2)) : 0);
-
-    const storedPurchaseCost = parseFloat(it.purchase_cost ?? it.purchaseCost ?? 0);
-    const totalAmt = storedPurchaseCost > 0
-      ? storedPurchaseCost
-      : Number((taxable - disc + cgstAmt + sgstAmt + igstAmt).toFixed(2));
-
-    const pCost = qty > 0 ? Number((totalAmt / qty).toFixed(2)) : pRate;
+    const qty = parseFloat(it.quantity ?? it.qty ?? 0);
+    const pack = parseFloat(it.packing ?? it.pack ?? 1) || 1;
+    const free = parseFloat(it.free_qty ?? it.free ?? 0);
+    const pRate = parseFloat(it.unit_price ?? it.unitPrice ?? it.purchaseRate ?? it.packing_price ?? it.packingPrice ?? it.rate ?? 0);
+    const mrp = parseFloat(it.unit_mrp ?? it.mrp ?? it.MRP ?? 0);
+    const disc = parseFloat(it.purchase_discount_amt ?? it.discountedAmt ?? it.discount ?? 0);
+    const taxable = parseFloat(it.item_value ?? it.taxableAmt ?? 0);
+    const cgstRate = parseFloat(it.cgst_percent ?? it.cgstPercent ?? 0);
+    const sgstRate = parseFloat(it.sgst_percent ?? it.sgstPercent ?? 0);
+    const igstRate = parseFloat(it.igst_percent ?? it.igstPercent ?? 0);
+    const cgstAmt = parseFloat(it.cgst_amt ?? it.cgstAmt ?? 0);
+    const sgstAmt = parseFloat(it.sgst_amt ?? it.sgstAmt ?? 0);
+    const igstAmt = parseFloat(it.igst_amt ?? it.igstAmt ?? it.igst ?? 0);
+    const totalAmt = parseFloat(it.purchase_cost ?? it.purchaseCost ?? 0);
+    const pCost = parseFloat(it.purchase_cost_display ?? it.unit_cost ?? it.purchase_cost ?? pRate);
 
     let expDisplay = it.expiry || it.expDate || "—";
     if (expDisplay && expDisplay !== "—") {
@@ -231,35 +191,17 @@ const GRNDocument = ({ grn, vendorInfo, items = [] }) => {
     };
   });
 
-  /* Totals */
-  const storedTaxable = parseFloat(grn.taxable_amount?.$numberDecimal || grn.taxable_amount || 0);
-  const storedTotalDisc = parseFloat(grn.total_discount?.$numberDecimal || grn.total_discount || 0);
-  const storedCgst = parseFloat(grn.cgst?.$numberDecimal || grn.cgst || 0);
-  const storedSgst = parseFloat(grn.sgst?.$numberDecimal || grn.sgst || 0);
-  const storedGst = parseFloat(grn.tax_paid_to_supplier?.$numberDecimal || grn.tax_paid_to_supplier || 0);
-  const storedNet = parseFloat(grn.net_invoice_amount?.$numberDecimal || grn.net_invoice_amount || grn.net_amount || 0);
-  const storedRound = parseFloat(grn.round_amount?.$numberDecimal || grn.round_amount || 0);
-
-  const itemsTaxable = normalizedItems.reduce((s, i) => s + i.taxable, 0);
-  const totalTaxable = storedTaxable > 0 ? storedTaxable : itemsTaxable;
-
-  const itemsCgst = normalizedItems.reduce((s, i) => s + i.cgstAmt, 0);
-  const totalCgst = storedCgst > 0 ? storedCgst : itemsCgst;
-
-  const itemsSgst = normalizedItems.reduce((s, i) => s + i.sgstAmt, 0);
-  const totalSgst = storedSgst > 0 ? storedSgst : itemsSgst;
-
+  /* Read stored GRN header totals directly */
+  const totalTaxable = parseFloat(grn.taxable_amount?.$numberDecimal ?? grn.taxable_amount ?? 0);
+  const totalDisc = parseFloat(grn.total_discount?.$numberDecimal ?? grn.total_discount ?? 0);
+  const totalCgst = parseFloat(grn.cgst?.$numberDecimal ?? grn.cgst ?? 0);
+  const totalSgst = parseFloat(grn.sgst?.$numberDecimal ?? grn.sgst ?? 0);
   const totalIgst = normalizedItems.reduce((s, i) => s + i.igstAmt, 0);
-
-  const itemsDisc = normalizedItems.reduce((s, i) => s + i.disc, 0);
-  const totalDisc = storedTotalDisc > 0 ? storedTotalDisc : itemsDisc;
-
+  const totalGst = parseFloat(grn.tax_paid_to_supplier?.$numberDecimal ?? grn.tax_paid_to_supplier ?? 0);
   const totalItemAmounts = normalizedItems.reduce((s, i) => s + i.totalAmt, 0);
-  const taxOnFree = parseFloat(grn.tax_on_free_items || grn.tax_on_free || 0);
-  const totalGst = storedGst > 0 ? storedGst : (totalCgst + totalSgst + totalIgst);
-
-  const netAmt = storedNet > 0 ? storedNet : Math.round(totalTaxable - totalDisc + totalGst + taxOnFree);
-  const roundOff = storedRound !== 0 ? storedRound : Number((netAmt - (totalTaxable - totalDisc + totalGst + taxOnFree)).toFixed(2));
+  const taxOnFree = parseFloat(grn.tax_on_free_items ?? grn.tax_on_free ?? 0);
+  const netAmt = parseFloat(grn.net_invoice_amount?.$numberDecimal ?? grn.net_invoice_amount ?? grn.net_amount ?? 0);
+  const roundOff = parseFloat(grn.round_amount?.$numberDecimal ?? grn.round_amount ?? 0);
 
   /* Shared cell styles */
   const th = (extra = {}) => ({
@@ -755,6 +697,7 @@ const GRNAnalysis = () => {
         <FormContent style={{ padding: "10px 0" }}>
           <InvTopToolbar
             hideQuickDate={true}
+            searchInNextRow={true}
             pageSize={pageSize}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
@@ -787,75 +730,53 @@ const GRNAnalysis = () => {
             }}
             totalRecords={totalCount}
             customFilters={
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                {/* Status Radio Buttons (All / Draft / Verified / Received) */}
-                <div style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  background: "#f8fafc",
-                  padding: "2px 8px",
-                  borderRadius: "6px",
-                  border: "1px solid #cbd5e1",
-                  height: 30,
-                  whiteSpace: "nowrap"
-                }}>
-                  <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em" }}>
-                    Status:
-                  </span>
-                  {[
-                    { value: "", label: "All" },
-                    { value: "Pending", label: "Draft / Pending" },
-                    { value: "Verified", label: "Verified" },
-                    { value: "Received", label: "Received" }
-                  ].map((opt) => {
-                    const isChecked = statusFilter === opt.value;
-                    return (
-                      <label
-                        key={opt.value}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 3,
-                          fontSize: "0.75rem",
-                          fontWeight: isChecked ? 700 : 500,
-                          color: isChecked
-                            ? (opt.value === "Received" ? "#047857" : opt.value === "Verified" ? "#166534" : opt.value === "Pending" ? "#c2410c" : "#0f766e")
-                            : "#475569",
-                          cursor: "pointer",
-                          userSelect: "none"
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name="grn_status_radio"
-                          value={opt.value}
-                          checked={isChecked}
-                          onChange={() => {
-                            setStatusFilter(opt.value);
-                            setPage(1);
-                          }}
-                          style={{
-                            margin: 0,
-                            cursor: "pointer",
-                            accentColor: opt.value === "Received" ? "#047857" : opt.value === "Verified" ? "#166534" : opt.value === "Pending" ? "#ea580c" : "#0f766e"
-                          }}
-                        />
+              <>
+                {/* Type Filter (IP, OP, Opening Stock, Drug Purchase) */}
+                <InvFieldGroup>
+                  <InvFieldLabel>Type:</InvFieldLabel>
+                  <InvNativeSelect
+                    value={typeFilter}
+                    onChange={(e) => {
+                      setTypeFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{ width: 130, height: 28, fontSize: "0.78rem" }}
+                    aria-label="Filter by Type"
+                  >
+                    {GRN_TYPE_FILTERS.map((opt) => (
+                      <option key={opt.value || "all"} value={opt.value}>
                         {opt.label}
-                      </label>
-                    );
-                  })}
-                </div>
+                      </option>
+                    ))}
+                  </InvNativeSelect>
+                </InvFieldGroup>
+
+                {/* Status Dropdown Filter */}
+                <InvFieldGroup>
+                  <InvFieldLabel>Status:</InvFieldLabel>
+                  <InvNativeSelect
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{ width: 125, height: 28, fontSize: "0.78rem" }}
+                    aria-label="Filter by Status"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="Pending">Draft / Pending</option>
+                    <option value="Verified">Verified</option>
+                    <option value="Received">Received</option>
+                  </InvNativeSelect>
+                </InvFieldGroup>
 
                 {/* Vendor Filter */}
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
-                    Vendor:
-                  </span>
-                  <div style={{ width: 190 }}>
+                <InvFieldGroup>
+                  <InvFieldLabel>Vendor:</InvFieldLabel>
+                  <div style={{ width: 150 }}>
                     <SearchSelect
-                      height={30}
-                      style={{ height: 30, fontSize: "0.78rem" }}
+                      height={28}
+                      style={{ height: 28, fontSize: "0.76rem" }}
                       value={vendorFilter}
                       onChange={(val) => {
                         setVendorFilter(val);
@@ -871,30 +792,8 @@ const GRNAnalysis = () => {
                       placeholder="All Vendors"
                     />
                   </div>
-                </div>
-
-                {/* Type Filter */}
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569", whiteSpace: "nowrap" }}>
-                    Type:
-                  </span>
-                  <InvNativeSelect
-                    value={typeFilter}
-                    onChange={(e) => {
-                      setTypeFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    style={{ minWidth: 140, height: 30, fontSize: "0.78rem" }}
-                    aria-label="Filter by IP or OP Type"
-                  >
-                    {GRN_TYPE_FILTERS.map((opt) => (
-                      <option key={opt.value || "all"} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </InvNativeSelect>
-                </div>
-              </div>
+                </InvFieldGroup>
+              </>
             }
           />
 

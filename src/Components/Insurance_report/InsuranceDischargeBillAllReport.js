@@ -5,6 +5,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -12,7 +13,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import InsuranceDischargeBillPrintTemplate, { printDischargeBillTemplate } from './InsuranceDischargeBillPrintTemplate';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -268,6 +269,8 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
     const [ipNumber, setIpNumber] = useState(initialIp);
     const [uhid, setUhid] = useState(initialUhid);
     const [billNumber, setBillNumber] = useState(initialBillNumber);
+    const [withHeader, setWithHeader] = useState(true);
+    const [headerSpacerHeight, setHeaderSpacerHeight] = useState(200);
     const [loading, setLoading] = useState(false);
     const [payload, setPayload] = useState(null);
 
@@ -300,11 +303,7 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
     }, [initialIp, initialUhid, initialBillNumber, loadData]);
 
     const handlePrint = () => {
-        printInsuranceReport('printable-discharge-bill-sheet', {
-            reportTitle: activeReportTitle,
-            patientInfo: null, // The sheet already contains Shanmuga Hospital patient & bill metadata columns
-            orientation: 'portrait'
-        });
+        printDischargeBillTemplate('printable-discharge-bill-sheet', activeReportTitle, { withHeader, headerSpacerHeight });
     };
 
     const handleExportExcel = () => {
@@ -335,6 +334,73 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
         } catch (e) {
             console.error('Export error:', e);
             message.error('Export failed.');
+        }
+    };
+
+    const handleDownloadWord = () => {
+        const el = document.getElementById('printable-discharge-bill-sheet');
+        if (!el) {
+            message.warning('No discharge bill content available to export.');
+            return;
+        }
+        try {
+            const clone = el.cloneNode(true);
+            clone.querySelectorAll('.no-print').forEach((n) => n.remove());
+            clone.style.boxShadow = 'none';
+            clone.style.border = 'none';
+            clone.style.margin = '0';
+            clone.style.padding = '8px 12px';
+            clone.style.width = '100%';
+            clone.style.maxWidth = '100%';
+
+            const topMarginPt = withHeader ? '18pt' : `${(headerSpacerHeight * 0.75).toFixed(1)}pt`;
+            const docTitle = `${activeReportTitle || 'Discharge_Bill'}_${billNumber || ipNumber || 'Report'}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head>
+  <meta charset='utf-8'>
+  <title>${docTitle}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page Section1 {
+      size: 595.35pt 841.95pt;
+      margin: ${topMarginPt} 22pt 18pt 22pt;
+      mso-header-margin: 10pt;
+      mso-footer-margin: 10pt;
+      mso-paper-source: 0;
+    }
+    div.Section1 { page: Section1; }
+    body { font-family: 'Times New Roman', Times, serif; font-size: 9.5pt; color: #000; margin: 0; padding: 0; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { font-family: 'Times New Roman', Times, serif; font-size: 9pt; padding: 3px 4px; }
+    img { max-width: 100%; }
+    .no-print, .letterpad-spacer { display: none !important; height: 0 !important; mso-hide: all; }
+  </style>
+</head>
+<body>
+  <div class="Section1">${clone.outerHTML}</div>
+</body>
+</html>`;
+
+            const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${docTitle}.doc`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            console.error('Word export error:', e);
+            message.error('Word export failed.');
         }
     };
 
@@ -386,17 +452,18 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
                     }
                 }
             `}</style>
-            {!embedded && (
-                <ControlBar>
-                    <div className="left-side">
+            <ControlBar>
+                <div className="left-side">
+                    {!embedded && (
                         <button className="back-btn" onClick={() => navigate(-1)} title="Go back">
                             <ArrowLeft size={18} />
                         </button>
-                        <div className="title-box">
-                            <h2>{activeReportTitle}</h2>
-                            <p>Itemized inpatient hospital discharge claim bill statement with procedure, bed, investigation and pharmacy charges</p>
-                        </div>
+                    )}
+                    <div className="title-box">
+                        <h2>{activeReportTitle}</h2>
+                        <p>Itemized inpatient hospital discharge claim bill statement with procedure, bed, investigation and pharmacy charges</p>
                     </div>
+                </div>
 
                     <div className="filters-side">
                         <div className="filter-input">
@@ -440,12 +507,98 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
                             <Download size={15} /> Export Excel
                         </button>
 
+                        <label
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                color: '#334155',
+                                cursor: 'pointer',
+                                padding: '0 8px',
+                                height: '36px',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '8px',
+                                background: '#f8fafc',
+                                userSelect: 'none'
+                            }}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={withHeader}
+                                onChange={(e) => setWithHeader(e.target.checked)}
+                            />
+                            With Header
+                        </label>
+
+                        {!withHeader && (
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    background: '#f1f5f9',
+                                    border: '1px solid #cbd5e1',
+                                    padding: '0 8px',
+                                    height: '36px',
+                                    borderRadius: '8px',
+                                    fontSize: '0.78rem',
+                                    color: '#1e293b'
+                                }}
+                            >
+                                <span style={{ fontWeight: 600 }}>Header Gap:</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setHeaderSpacerHeight((prev) => Math.max(30, prev - 10))}
+                                    style={{
+                                        background: '#e2e8f0',
+                                        border: '1px solid #cbd5e1',
+                                        color: '#0f172a',
+                                        borderRadius: '4px',
+                                        width: '22px',
+                                        height: '22px',
+                                        cursor: 'pointer',
+                                        fontWeight: 700,
+                                        padding: 0
+                                    }}
+                                    title="Decrease header space by 10px"
+                                >
+                                    -
+                                </button>
+                                <span style={{ fontWeight: 800, minWidth: '42px', textAlign: 'center', color: '#0891b2' }}>
+                                    {headerSpacerHeight}px
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setHeaderSpacerHeight((prev) => Math.min(400, prev + 10))}
+                                    style={{
+                                        background: '#e2e8f0',
+                                        border: '1px solid #cbd5e1',
+                                        color: '#0f172a',
+                                        borderRadius: '4px',
+                                        width: '22px',
+                                        height: '22px',
+                                        cursor: 'pointer',
+                                        fontWeight: 700,
+                                        padding: 0
+                                    }}
+                                    title="Increase header space by 10px"
+                                >
+                                    +
+                                </button>
+                            </div>
+                        )}
+
+                        <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                            <FileText size={15} /> Word
+                        </button>
+
                         <button className="btn-print" onClick={handlePrint}>
                             <Printer size={15} /> Print
                         </button>
                     </div>
                 </ControlBar>
-            )}
 
             {loading ? (
                 <div style={{ textAlign: 'center', padding: '100px 0' }}>
@@ -453,149 +606,19 @@ const InsuranceDischargeBillAllReport = ({ embedded = false }) => {
                     <p style={{ marginTop: '14px', color: '#64748b', fontWeight: '500' }}>Loading discharge bill statement...</p>
                 </div>
             ) : (
-                <PrintableSheet id="printable-discharge-bill-sheet">
-                    {/* Official Shanmuga Hospital Ltd. Header matching image media_1795329956212_4709c03e.jpg */}
-                    <div className="sheet-hospital-header" style={{ marginBottom: '16px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div style={{ textAlign: 'center', flex: 1, padding: '0 10px' }}>
-                                <h1 style={{ margin: '0 0 2px 0', fontSize: '24px', fontWeight: '900', color: '#166534', letterSpacing: '-0.3px', textTransform: 'none' }}>
-                                    Shanmuga Hospital Ltd.,
-                                </h1>
-                                <div style={{ fontSize: '8.5px', color: '#14532d', fontWeight: 600, margin: '2px 0' }}>
-                                    Approved Hospital for Central / State / TKT / TN. GOVT. EMPLOYESS / ECHS / ESI / BSNL / FCI / ALL INSURANCE COMPANIES / CASHLESS / REIMBURSEMENT
-                                </div>
-                                <div style={{ fontSize: '9.5px', color: '#000000', fontWeight: 500 }}>
-                                    24, Saradha College Road, SALEM - 636 007.
-                                </div>
-                                <div style={{ fontSize: '9.5px', color: '#000000', fontWeight: 700, marginTop: '1px' }}>
-                                    ☎ 0427-2706666 / 87540 33833
-                                </div>
-                            </div>
-                            <div style={{ textAlign: 'right', fontSize: '9px', fontWeight: 'bold', color: '#000000', minWidth: '130px' }}>
-                                CIN : L85110TZ2020PLC033974
-                            </div>
-                        </div>
-                        <div style={{ borderBottom: '2px solid #166534', marginTop: '8px', marginBottom: '8px' }}></div>
-                        <div style={{ textAlign: 'center', fontSize: '13px', fontWeight: '900', letterSpacing: '0.5px', textTransform: 'uppercase', color: '#166534', padding: '2px 0' }}>
-                            DISCHARGE BILL
-                        </div>
-                        <div style={{ borderBottom: '1px solid #166534', marginBottom: '14px' }}></div>
-                    </div>
-
-                    {/* Patient & Bill Metadata Two Columns */}
-                    <div className="meta-container">
-                        <div className="meta-col-left">
-                            <div className="meta-row">
-                                <span className="lbl">OP Number</span>
-                                <span className="val">: {pickVal(patient.op_number, patient.uhid, uhid)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Name</span>
-                                <span className="val">: {pickVal(patient.name, patient.patient_name)} {pickVal(patient.age) !== '-' ? `${pickVal(patient.age)} Years` : ''}</span>
-                            </div>
-                            <div className="meta-row" style={{ alignItems: 'flex-start' }}>
-                                <span className="lbl">Address</span>
-                                <span className="val">: {pickVal(patient.address)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Doctor</span>
-                                <span className="val">: {pickVal(patient.doctor, patient.doctor_name)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Claim Intimation</span>
-                                <span className="val">: {pickVal(patient.claim_intimation, patient.claim_intimation_no)}</span>
-                            </div>
-                        </div>
-
-                        <div className="meta-col-right">
-                            <div className="meta-row">
-                                <span className="lbl">Bill Number</span>
-                                <span className="val">: {pickVal(billMeta.bill_number, billMeta.bill_no, patient.bill_no, patient.bill_number)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Billdate</span>
-                                <span className="val">: {pickVal(billMeta.bill_date, patient.bill_date)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Treatment start</span>
-                                <span className="val">: {pickVal(billMeta.treatment_start, billMeta.doa, patient.treatment_start, patient.doa, patient.admitted_date)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Treatment end</span>
-                                <span className="val">: {pickVal(billMeta.treatment_end, billMeta.dod, patient.treatment_end, patient.dod, patient.discharge_date)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">Company</span>
-                                <span className="val">: {pickVal(billMeta.company, billMeta.company_name, patient.company_name, patient.insurance_company)}</span>
-                            </div>
-                            <div className="meta-row">
-                                <span className="lbl">REF ID</span>
-                                <span className="val">: {pickVal(billMeta.ref_id, billMeta.approval, patient.ref_id, patient.approval)}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="divider-line" />
-
-                    {/* Package Details */}
-                    <div style={{ display: 'flex', marginBottom: '8px', fontSize: '11px' }}>
-                        <div style={{ width: '130px', fontWeight: 'bold' }}>Package Details</div>
-                        <div style={{ flex: 1, fontWeight: 'bold' }}>
-                            {pickVal(payload?.package_details, billMeta.package_details, patient.package_details)}
-                        </div>
-                    </div>
-
-                    {/* Diagnosis */}
-                    <div style={{ display: 'flex', marginBottom: '14px', fontSize: '11px' }}>
-                        <div style={{ width: '130px', fontWeight: 'bold' }}>Diagnosis</div>
-                        <div style={{ flex: 1, fontWeight: 'bold' }}>
-                            {pickVal(payload?.diagnosis, billMeta.diagnosis, patient.diagnosis)}
-                        </div>
-                    </div>
-
-                    <div className="section-heading" style={{ marginTop: '14px', marginBottom: '8px' }}>Bill Details</div>
-
-                    <div className="bill-details-container">
-                        <table className="items-table">
-                            <tbody>
-                                {(!Array.isArray(details) || details.length === 0) ? (
-                                    <tr>
-                                        <td colSpan={2} style={{ textAlign: 'center', padding: '30px', color: '#64748b', fontSize: '12px', fontWeight: 600 }}>
-                                            No record found
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    <>
-                                        {details.map((d, idx) => (
-                                            <tr key={idx}>
-                                                <td className="item-title">{d.itemName || d.category || d.particulars}</td>
-                                                <td className="item-amount" style={{ fontWeight: 'bold' }}>{Number(d.amount || d.price || 0).toFixed(2)}</td>
-                                            </tr>
-                                        ))}
-
-                                        <tr className="total-row" style={{ borderTop: '1px solid #000', borderBottom: '3px double #000' }}>
-                                            <td className="item-title" style={{ textAlign: 'center', fontWeight: '900', fontSize: '12px' }}>Total</td>
-                                            <td className="item-amount" style={{ fontWeight: '900', fontSize: '12px' }}>{Number(totalAmount).toFixed(2)}</td>
-                                        </tr>
-                                    </>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Footer Signatures: Designation ONLY */}
-                    <div className="signatures-block" style={{ display: 'flex', justifyContent: 'space-between', marginTop: '70px', paddingTop: '10px' }}>
-                        <div className="sig-col" style={{ textAlign: 'left', fontSize: '11px' }}>
-                            <div style={{ borderTop: '1px solid #000000', width: '180px', marginBottom: '6px' }}></div>
-                            <div className="sig-role" style={{ fontWeight: 'bold', fontSize: '11px', color: '#000000' }}>Insurance Executive</div>
-                        </div>
-
-                        <div className="sig-col" style={{ textAlign: 'right', fontSize: '11px' }}>
-                            <div style={{ borderTop: '1px solid #000000', width: '220px', marginBottom: '6px', marginLeft: 'auto' }}></div>
-                            <div className="sig-role" style={{ fontWeight: 'bold', fontSize: '11px', color: '#000000' }}>General Manager - Insurance</div>
-                        </div>
-                    </div>
-                </PrintableSheet>
+                <InsuranceDischargeBillPrintTemplate
+                    id="printable-discharge-bill-sheet"
+                    reportTitle={activeReportTitle}
+                    patient={patient}
+                    billMeta={billMeta}
+                    uhid={uhid}
+                    packageDetails={payload?.package_details}
+                    diagnosis={payload?.diagnosis}
+                    details={details}
+                    totalAmount={totalAmount}
+                    withHeader={withHeader}
+                    headerSpacerHeight={headerSpacerHeight}
+                />
             )}
         </Container>
     );

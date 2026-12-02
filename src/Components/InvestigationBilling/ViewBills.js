@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+  memo,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { DatePicker } from "antd";
 import dayjs from "dayjs";
@@ -24,29 +31,74 @@ import {
   colors,
 } from "../GlobalStyles";
 
+// ─── Performance tuning ───────────────────────────────────────────────────────
+const ROW_CHUNK = 100; // rows rendered per "page" while scrolling
+const SEARCH_DEBOUNCE_MS = 300; // wait before filtering on keystrokes
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 export const isBillDeleted = (bill) =>
   Boolean(
     bill &&
-      (bill.is_active === false ||
-        bill.is_deleted === true ||
-        bill.paymentStatus === "Deleted" ||
-        (bill.is_delete_requested && bill.is_approved === true)),
+    (bill.is_active === false ||
+      bill.is_deleted === true ||
+      bill.paymentStatus === "Deleted" ||
+      (bill.is_delete_requested && bill.is_approved === true)),
   );
 
 export const isBillDeletePending = (bill) =>
   Boolean(
     bill &&
-      bill.is_delete_requested &&
-      !isBillDeleted(bill) &&
-      bill.is_approved !== true,
+    (bill.is_delete_requested || bill.paymentStatus === "Delete Initiated") &&
+    !isBillDeleted(bill) &&
+    bill.is_approved !== true,
+  );
+
+export const isBillRefundInitiated = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    ((Array.isArray(bill.refunds) &&
+      bill.refunds.some((r) => !r.is_approved)) ||
+      bill.paymentStatus === "Sales Refund Initiated"),
+  );
+
+export const isBillPartiallyRefunded = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    !isBillRefundInitiated(bill) &&
+    (bill.paymentStatus === "Partially Refunded" ||
+      (Array.isArray(bill.refunds) &&
+        bill.refunds.length > 0 &&
+        bill.refunds.every((r) => r.is_approved === true) &&
+        !bill.is_fully_refunded &&
+        Array.isArray(bill.item) &&
+        bill.item.length > 0)),
+  );
+
+export const isBillRefunded = (bill) =>
+  Boolean(
+    bill &&
+    !isBillDeleted(bill) &&
+    !isBillDeletePending(bill) &&
+    !isBillRefundInitiated(bill) &&
+    !isBillPartiallyRefunded(bill) &&
+    ((Array.isArray(bill.refunds) &&
+      bill.refunds.length > 0 &&
+      bill.refunds.every((r) => r.is_approved === true)) ||
+      bill.is_fully_refunded ||
+      bill.paymentStatus === "Sales Refunded" ||
+      bill.paymentStatus === "Sales Returned"),
   );
 
 export const getBillStatus = (bill) => {
   if (isBillDeleted(bill)) return "Deleted";
-  if (isBillDeletePending(bill)) return "Delete Pending";
-  if (bill.is_fully_refunded || bill.paymentStatus === "Sales Returned")
-    return "Sales Returned";
+  if (isBillDeletePending(bill)) return "Delete Initiated";
+  if (isBillRefundInitiated(bill)) return "Sales Refund Initiated";
+  if (isBillPartiallyRefunded(bill)) return "Partially Refunded";
+  if (isBillRefunded(bill)) return "Sales Refunded";
   return bill.paymentStatus || "Unknown";
 };
 
@@ -94,6 +146,53 @@ const hasEditActivity = (bill) =>
   !isBillDeleted(bill) &&
   ((Array.isArray(bill.history) && bill.history.length > 0) ||
     bill.is_approved === false);
+
+const fmtName = (s, f, m, l) =>
+  `${s || ""} ${f || ""} ${m ? m + " " : ""}${l || ""}`.trim();
+
+// One shared Intl formatter + a small cache. Creating a new formatter via
+// toLocaleString() for every row on every render was a major slowdown.
+const BILL_DATE_FORMATTER = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
+const billDateCache = new Map();
+
+const formatBillDate = (dateStr) => {
+  if (!dateStr) return "";
+  const key = String(dateStr);
+  const cached = billDateCache.get(key);
+  if (cached !== undefined) return cached;
+  const normalized = key.endsWith("Z") || key.includes("+") ? key : key + "Z";
+  const d = new Date(normalized);
+  const out = isNaN(d.getTime())
+    ? "INVALID DATE"
+    : BILL_DATE_FORMATTER.format(d).toUpperCase();
+  if (billDateCache.size > 20000) billDateCache.clear();
+  billDateCache.set(key, out);
+  return out;
+};
+
+// Pre-computes everything the client-side filters need, once per fetch,
+// instead of on every keystroke for every bill.
+const buildBillMeta = (bill) => ({
+  fullName: [bill.salutation, bill.firstName, bill.middleName, bill.lastName]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase(),
+  uhid: String(bill.uhid || "").toLowerCase(),
+  ipNo: String(bill.ipNumber || "").toLowerCase(),
+  investBillNo: String(bill.investBillNo || "").toLowerCase(),
+  estBillNo: String(bill.EstBillNo || "").toLowerCase(),
+  status: getBillStatus(bill).toLowerCase(),
+  mode: getPaymentMode(bill).toLowerCase(),
+  billType: String(bill.bill_type ?? ""),
+});
 
 // ─── Page Layout ──────────────────────────────────────────────────────────────
 
@@ -648,6 +747,21 @@ const PrintReportBtn = styled(Button)`
   }
 `;
 
+const LoadMoreBtn = styled.button`
+  margin-left: 8px;
+  background: #f0fdfa;
+  border: 1px solid ${colors.primary};
+  color: ${colors.primary};
+  border-radius: 4px;
+  padding: 2px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover {
+    background: #ccfbf1;
+  }
+`;
+
 // ─── Frozen-column table ──────────────────────────────────────────────────────
 // border-collapse:separate is required for position:sticky to work on td/th.
 
@@ -674,6 +788,8 @@ const COL = {
   ipNo: { width: 90, left: 480 },
   patientName: { width: 180, left: 570 },
 };
+
+const TOTAL_COLUMNS = 17;
 
 const frozenShadow = `
   &::after {
@@ -1092,11 +1208,332 @@ const ActionTileIcon = styled.div`
   color: ${({ $color }) => $color};
 `;
 
+// ─── Memoized table row ───────────────────────────────────────────────────────
+// Rows only re-render when their own bill object changes, so opening a modal,
+// typing in a remarks box, etc. no longer re-renders the whole table.
+
+const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
+  return (
+    <Tr>
+      {/* ── Frozen body cells ── */}
+      <StickyTd $left={COL.slNo.left} $width={COL.slNo.width}>
+        {index + 1}
+      </StickyTd>
+      <StickyTd $left={COL.dateTime.left} $width={COL.dateTime.width}>
+        {formatBillDate(bill.investBillDate || bill.EstBillDate)}
+      </StickyTd>
+      <StickyTd $left={COL.billNo.left} $width={COL.billNo.width}>
+        <div>{bill.investBillNo || bill.EstBillNo}</div>
+
+        {/* Edit badge — only show pending for Cash bills */}
+        {hasEditActivity(bill) &&
+          !isBillDeletePending(bill) &&
+          !isBillDeleted(bill) &&
+          (bill.is_approved === true ? (
+            <span
+              title={`Approved by ${bill.approved_by_name || bill.approved_by || bill.approvedByName || ""}`}
+              style={{
+                display: "inline-block",
+                fontSize: 10,
+                background: "#dcfce7",
+                color: "#166534",
+                padding: "1px 5px",
+                borderRadius: 4,
+                fontWeight: 700,
+                marginTop: 2,
+              }}
+            >
+              ✓ Approved
+            </span>
+          ) : String(bill.paymentMethod || "").trim().toLowerCase() ===
+            "cash" ? (
+            <span
+              title="Edited bill awaiting approval in Dept BUD Report"
+              style={{
+                display: "inline-block",
+                fontSize: 10,
+                background: "#fef3c7",
+                color: "#b45309",
+                padding: "1px 5px",
+                borderRadius: 4,
+                fontWeight: 700,
+                marginTop: 2,
+              }}
+            >
+              ⏳ Edit Pending
+            </span>
+          ) : null)}
+
+        {/* Delete badge - only when delete is pending approval */}
+        {isBillDeletePending(bill) && (
+          <span
+            style={{
+              display: "inline-block",
+              fontSize: 10,
+              background: "#fee2e2",
+              color: "#b91c1c",
+              padding: "1px 5px",
+              borderRadius: 4,
+              fontWeight: 700,
+              marginTop: 2,
+            }}
+          >
+            🗑 Delete Initiated
+          </span>
+        )}
+
+        {/* Refund Pending badge */}
+        {bill.refunds &&
+          bill.refunds.length > 0 &&
+          bill.refunds.some((r) => !r.is_approved) && (
+            <span
+              title="Refund awaiting approval"
+              style={{
+                display: "inline-block",
+                fontSize: 10,
+                background: "#dbeafe",
+                color: "#1e40af",
+                padding: "1px 5px",
+                borderRadius: 4,
+                fontWeight: 700,
+                marginTop: 2,
+              }}
+            >
+              💸 Refund Pending
+            </span>
+          )}
+      </StickyTd>
+      <StickyTd $left={COL.uhid.left} $width={COL.uhid.width}>
+        {bill.uhid}
+      </StickyTd>
+      <StickyTd $left={COL.ipNo.left} $width={COL.ipNo.width}>
+        {bill.ipNumber}
+      </StickyTd>
+      <StickyTd
+        $left={COL.patientName.left}
+        $width={COL.patientName.width}
+        $last
+      >
+        {fmtName(bill.salutation, bill.firstName, bill.middleName, bill.lastName)}
+      </StickyTd>
+      {/* ── Scrollable body cells ── */}
+      <Td>
+        {bill.age && bill.age_type ? `${bill.age}/${bill.age_type}` : "-"}
+      </Td>
+      <Td>{bill.roomNo}</Td>
+      <Td>{bill.bill_name}</Td>
+      <Td>₹ {bill.finalPrice}</Td>
+      <Td>
+        {(() => {
+          const mode = getPaymentMode(bill);
+          const breakdown = bill.payment_details?.breakdown;
+          const bText = getPaymentBreakdownText(bill);
+          return (
+            <div title={bText || mode}>
+              <span
+                style={{
+                  fontWeight: 600,
+                  color:
+                    mode === "Multiple"
+                      ? "#0284c7"
+                      : mode === "Cash"
+                        ? "#16a34a"
+                        : mode === "Card"
+                          ? "#9333ea"
+                          : colors.textMain,
+                }}
+              >
+                {mode}
+              </span>
+              {mode === "Multiple" &&
+                Array.isArray(breakdown) &&
+                breakdown.length > 0 && (
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      color: colors.textMuted,
+                      marginTop: 2,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {breakdown.map((b, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          marginRight: 4,
+                          display: "inline-block",
+                          background: "#f1f5f9",
+                          padding: "1px 4px",
+                          borderRadius: 3,
+                        }}
+                      >
+                        {String(b.method || "").toUpperCase()}: ₹
+                        {parseFloat(b.Paid_amount || 0).toFixed(0)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              {mode === "Card" && bill.payment_details?.["Card Machine"] && (
+                <div
+                  style={{
+                    fontSize: "0.7rem",
+                    color: colors.textMuted,
+                    marginTop: 1,
+                  }}
+                >
+                  {bill.payment_details["Card Machine"]}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </Td>
+      <Td>{bill.doctorName}</Td>
+      <Td>{bill.created_by}</Td>
+      <Td>
+        {bill.history && bill.history.length > 0
+          ? bill.history[bill.history.length - 1].modified_by || "—"
+          : "—"}
+      </Td>
+      <RemarksTd>
+        {bill.history && bill.history.length > 0
+          ? bill.history.map((h, i) => (
+            <div
+              key={i}
+              style={{
+                marginBottom: i < bill.history.length - 1 ? 6 : 0,
+              }}
+            >
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: colors.textMain,
+                }}
+              >
+                {h.deleteRemarks || h.editRemarks || "—"}
+              </span>
+              {h.modified_by && (
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: "0.7rem",
+                    color: colors.textMuted,
+                  }}
+                >
+                  by {h.modified_by} ·{" "}
+                  {h.modified_date
+                    ? new Date(h.modified_date + "Z").toLocaleDateString(
+                      "en-IN",
+                    )
+                    : ""}
+                </span>
+              )}
+            </div>
+          ))
+          : "—"}
+      </RemarksTd>
+      <Td>
+        {isBillDeleted(bill) ? (
+          <span
+            style={{
+              background: "#fee2e2",
+              color: "#b91c1c",
+              border: "1px solid #fca5a5",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            🗑️ Deleted
+          </span>
+        ) : isBillDeletePending(bill) ? (
+          <span
+            style={{
+              background: "#fffbeb",
+              color: "#b45309",
+              border: "1px solid #fde68a",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            ⏳ Delete Initiated
+          </span>
+        ) : isBillRefundInitiated(bill) ? (
+          <span
+            style={{
+              background: "#dbeafe",
+              color: "#1e40af",
+              border: "1px solid #93c5fd",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            ⏳ Sales Refund Initiated
+          </span>
+        ) : isBillPartiallyRefunded(bill) ? (
+          <span
+            style={{
+              background: "#ffedd5",
+              color: "#c2410c",
+              border: "1px solid #fdba74",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            🔁 Partially Refunded
+          </span>
+        ) : isBillRefunded(bill) ? (
+          <span
+            style={{
+              background: "#fef3c7",
+              color: "#92400e",
+              border: "1px solid #fcd34d",
+              padding: "2px 8px",
+              borderRadius: "4px",
+              fontWeight: 700,
+              fontSize: "0.75rem",
+              display: "inline-block",
+              whiteSpace: "nowrap",
+            }}
+          >
+            🔁 Sales Refunded
+          </span>
+        ) : (
+          bill.paymentStatus
+        )}
+      </Td>
+      <StickyActionsTd>
+        <ActionsEyeBtn
+          type="button"
+          title="View Actions"
+          onClick={() => onOpenActions(bill)}
+        >
+          <EyeSVG />
+        </ActionsEyeBtn>
+      </StickyActionsTd>
+    </Tr>
+  );
+});
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const BillsReport = () => {
   const [estimateBills, setEstimateBills] = useState([]);
-  const [filteredBills, setFilteredBills] = useState([]);
   const [filters, setFilters] = useState({
     billType: [],
     doctor: "",
@@ -1120,21 +1557,15 @@ const BillsReport = () => {
     [],
   );
 
-  const grossTotal = useMemo(() => {
-    return filteredBills.reduce((acc, bill) => {
-      if (filters.status !== "Deleted" && isBillDeleted(bill)) return acc;
-      const val = parseFloat(bill.finalPrice ?? bill.total ?? 0);
-      return acc + (isNaN(val) ? 0 : val);
-    }, 0);
-  }, [filteredBills, filters.status]);
-
   const statusOptions = useMemo(
     () => [
       { value: "Paid", label: "Paid" },
       { value: "Pending", label: "Pending" },
       { value: "Deleted", label: "Deleted" },
-      { value: "Delete Pending", label: "Delete Pending" },
-      { value: "Sales Returned", label: "Sales Returned" },
+      { value: "Delete Initiated", label: "Delete Initiated" },
+      { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
+      { value: "Partially Refunded", label: "Partially Refunded" },
+      { value: "Sales Refunded", label: "Sales Refunded" },
       { value: "Cancelled", label: "Cancelled" },
     ],
     [],
@@ -1175,8 +1606,13 @@ const BillsReport = () => {
   const [viewRefundBill, setViewRefundBill] = useState(null);
   const [viewEditHistoryBill, setViewEditHistoryBill] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [billTypeSearch, setBillTypeSearch] = useState("");
   const [actionsBill, setActionsBill] = useState(null);
+  const [visibleCount, setVisibleCount] = useState(ROW_CHUNK);
+
+  const tableWrapRef = useRef(null);
+  const fetchSeqRef = useRef(0);
 
   const handleClearFilters = () => {
     setFromDate(dayjs());
@@ -1189,14 +1625,16 @@ const BillsReport = () => {
       paymentMode: "ALL",
     });
     setSearchTerm("");
+    setDebouncedSearch("");
     setBillTypeSearch("");
   };
 
   // Print modal state — { bill, isEstimate }
   const [printJob, setPrintJob] = useState(null);
 
-  const allowedActions = JSON.parse(
-    localStorage.getItem("allowedActions") || "[]",
+  const allowedActions = useMemo(
+    () => JSON.parse(localStorage.getItem("allowedActions") || "[]"),
+    [],
   );
   const canEdit = allowedActions.includes("HMS-P-IBE-RW");
   const canDelete = allowedActions.includes("HMS-P-IBD-RW");
@@ -1206,25 +1644,15 @@ const BillsReport = () => {
 
   const isBarcodeLocked = (bill) => bill.is_barcode === true;
 
-  const formatBillDate = (dateStr) => {
-    if (!dateStr) return "";
-    const normalized =
-      dateStr.endsWith("Z") || dateStr.includes("+") ? dateStr : dateStr + "Z";
-    return new Date(normalized)
-      .toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      })
-      .toUpperCase();
-  };
+  const fromDateStr = fromDate ? fromDate.format("YYYY-MM-DD") : "";
+  const toDateStr = toDate ? toDate.format("YYYY-MM-DD") : "";
+  const billTypeKey = JSON.stringify(filters.billType);
 
   // ── Fetch bills ─────────────────────────────────────────────────────────────
+  // fetchSeqRef discards responses from older requests, so quickly changing
+  // dates/filters can't overwrite newer data with a slow stale response.
   const fetchBills = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const qp = new URLSearchParams();
       Object.entries(filters).forEach(([k, v]) => {
@@ -1240,7 +1668,10 @@ const BillsReport = () => {
       });
       if (Array.isArray(filters.billType) && filters.billType.length > 0) {
         qp.append("billType", filters.billType.join(","));
-      } else if (typeof filters.billType === "string" && filters.billType.trim()) {
+      } else if (
+        typeof filters.billType === "string" &&
+        filters.billType.trim()
+      ) {
         qp.append("billType", filters.billType.trim());
       }
       qp.append("start_date", fromDate.format("YYYY-MM-DD"));
@@ -1250,26 +1681,22 @@ const BillsReport = () => {
         `${HMSURL}investBillingGet/?${qp.toString()}`,
         "GET",
       );
+      if (seq !== fetchSeqRef.current) return; // a newer request is in flight
       if (result.success) {
-        setEstimateBills(result.data);
-        setFilteredBills(result.data);
+        setEstimateBills(Array.isArray(result.data) ? result.data : []);
       } else {
         toast.error(result.error || "Failed to fetch bills");
       }
     } catch {
+      if (seq !== fetchSeqRef.current) return;
       toast.error("An unexpected error occurred");
     }
   };
 
   useEffect(() => {
     fetchBills();
-  }, [
-    JSON.stringify(filters.billType),
-    filters.doctor,
-    fromDate,
-    toDate,
-    HMSURL,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billTypeKey, filters.doctor, fromDateStr, toDateStr, HMSURL]);
 
   useEffect(() => {
     const fetchMeta = async () => {
@@ -1288,77 +1715,109 @@ const BillsReport = () => {
     fetchMeta();
   }, [HMSURL]);
 
-  // client-side filtering: patientType, status, paymentMode, billType, and unified search (UHID / IP / Patient Name / Bill No)
+  // ── Debounce the search box ─────────────────────────────────────────────────
   useEffect(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  // ── Pre-computed per-bill search/filter data (once per fetch) ───────────────
+  const billMeta = useMemo(() => {
+    const m = new WeakMap();
+    estimateBills.forEach((b) => {
+      if (b && typeof b === "object") m.set(b, buildBillMeta(b));
+    });
+    return m;
+  }, [estimateBills]);
+
+  // client-side filtering: patientType, status, paymentMode, billType, and unified search (UHID / IP / Patient Name / Bill No)
+  const filteredBills = useMemo(() => {
+    const term = debouncedSearch.trim().toLowerCase();
     const tokens = term ? term.split(/\s+/).filter(Boolean) : [];
+    const statusFilter =
+      filters.status && filters.status !== "ALL"
+        ? filters.status.toLowerCase()
+        : "";
+    const modeFilter =
+      filters.paymentMode && filters.paymentMode !== "ALL"
+        ? filters.paymentMode.toLowerCase()
+        : "";
+    const billTypeFilter =
+      Array.isArray(filters.billType) && filters.billType.length > 0
+        ? new Set(filters.billType.map(String))
+        : null;
 
-    setFilteredBills(
-      estimateBills.filter((bill) => {
-        if (filters.patientType === "IP" && !(bill.uhid && bill.ipNumber))
-          return false;
-        if (filters.patientType === "OP" && !(bill.uhid && !bill.ipNumber))
-          return false;
+    return estimateBills.filter((bill) => {
+      if (filters.patientType === "IP" && !(bill.uhid && bill.ipNumber))
+        return false;
+      if (filters.patientType === "OP" && !(bill.uhid && !bill.ipNumber))
+        return false;
 
-        if (term) {
-          const fullName = [
-            bill.salutation,
-            bill.firstName,
-            bill.middleName,
-            bill.lastName,
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-          const uhid = String(bill.uhid || "").toLowerCase();
-          const ipNo = String(bill.ipNumber || "").toLowerCase();
-          const investBillNo = String(bill.investBillNo || "").toLowerCase();
-          const estBillNo = String(bill.EstBillNo || "").toLowerCase();
+      const meta = billMeta.get(bill) || buildBillMeta(bill);
 
-          const matchesIdOrBill =
-            uhid.includes(term) ||
-            ipNo.includes(term) ||
-            investBillNo.includes(term) ||
-            estBillNo.includes(term);
+      if (term) {
+        const matchesIdOrBill =
+          meta.uhid.includes(term) ||
+          meta.ipNo.includes(term) ||
+          meta.investBillNo.includes(term) ||
+          meta.estBillNo.includes(term);
 
-          const matchesName =
-            tokens.length > 0 && tokens.every((t) => fullName.includes(t));
+        const matchesName =
+          tokens.length > 0 && tokens.every((t) => meta.fullName.includes(t));
 
-          if (!matchesIdOrBill && !matchesName) return false;
-        }
+        if (!matchesIdOrBill && !matchesName) return false;
+      }
 
-        if (filters.status && filters.status !== "ALL") {
-          const billStatus = getBillStatus(bill);
-          if (billStatus.toLowerCase() !== filters.status.toLowerCase()) {
-            return false;
-          }
-        }
+      if (statusFilter && meta.status !== statusFilter) return false;
+      if (modeFilter && meta.mode !== modeFilter) return false;
+      if (billTypeFilter && !billTypeFilter.has(meta.billType)) return false;
 
-        if (filters.paymentMode && filters.paymentMode !== "ALL") {
-          const mode = getPaymentMode(bill);
-          if (mode.toLowerCase() !== filters.paymentMode.toLowerCase()) {
-            return false;
-          }
-        }
-
-        if (Array.isArray(filters.billType) && filters.billType.length > 0) {
-          const bt = String(bill.bill_type ?? "");
-          if (!filters.billType.map(String).includes(bt)) {
-            return false;
-          }
-        }
-
-        return true;
-      }),
-    );
+      return true;
+    });
   }, [
     estimateBills,
+    billMeta,
     filters.patientType,
     filters.status,
     filters.paymentMode,
     filters.billType,
-    searchTerm,
+    debouncedSearch,
   ]);
+
+  const grossTotal = useMemo(() => {
+    return filteredBills.reduce((acc, bill) => {
+      if (filters.status !== "Deleted" && isBillDeleted(bill)) return acc;
+      const val = parseFloat(bill.finalPrice ?? bill.total ?? 0);
+      return acc + (isNaN(val) ? 0 : val);
+    }, 0);
+  }, [filteredBills, filters.status]);
+
+  // ── Progressive rendering: render rows in chunks while scrolling ───────────
+  useEffect(() => {
+    setVisibleCount(ROW_CHUNK);
+    if (tableWrapRef.current) tableWrapRef.current.scrollTop = 0;
+  }, [filteredBills]);
+
+  const totalRows = filteredBills.length;
+
+  const loadMoreRows = useCallback(() => {
+    setVisibleCount((c) => (c < totalRows ? Math.min(c + ROW_CHUNK, totalRows) : c));
+  }, [totalRows]);
+
+  const handleTableScroll = useCallback(
+    (e) => {
+      const el = e.currentTarget;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 250) {
+        loadMoreRows();
+      }
+    },
+    [loadMoreRows],
+  );
+
+  const visibleBills = useMemo(
+    () => filteredBills.slice(0, visibleCount),
+    [filteredBills, visibleCount],
+  );
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
@@ -1486,10 +1945,16 @@ const BillsReport = () => {
         paymentMethod: deleteBill.paymentMethod,
       });
       if (result.success) {
-        toast.success("Bill deleted successfully.");
-        setEstimateBills((prev) =>
-          prev.filter((b) => (b.investBillNo || b.EstBillNo) !== billNo),
+        const isCredit =
+          String(deleteBill.paymentMethod || "").trim().toLowerCase() ===
+          "credit";
+        toast.success(
+          result.data?.message ||
+            (isCredit
+              ? "Bill deleted successfully."
+              : "Delete request submitted for approval."),
         );
+        await fetchBills();
         handleDeleteCancel();
       } else {
         toast.error(result.error || "Failed to delete bill");
@@ -1573,9 +2038,6 @@ const BillsReport = () => {
       setRefundSubmitting(false);
     }
   };
-
-  const fmtName = (s, f, m, l) =>
-    `${s || ""} ${f || ""} ${m ? m + " " : ""}${l || ""}`.trim();
 
   const handleExportExcel = () => {
     if (!filteredBills || filteredBills.length === 0) {
@@ -1685,9 +2147,9 @@ const BillsReport = () => {
     const activeBillType =
       Array.isArray(filters.billType) && filters.billType.length > 0
         ? billTypeOptions
-            .filter((o) => filters.billType.includes(o.value))
-            .map((o) => o.label)
-            .join(", ")
+          .filter((o) => filters.billType.includes(o.value))
+          .map((o) => o.label)
+          .join(", ")
         : "All";
     const activeDoctor =
       filters.doctor &&
@@ -1852,9 +2314,9 @@ const BillsReport = () => {
             </div>
             <div class="card">
               Gross Total: <strong>₹ ${grossTotal.toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}</strong>
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}</strong>
             </div>
           </div>
 
@@ -1883,12 +2345,12 @@ const BillsReport = () => {
                 <td colspan="5" style="text-align: right; font-weight: 700;">Grand Total (${filteredBills.length} Bills):</td>
                 <td colspan="6"></td>
                 <td style="text-align: right; font-weight: 700; color: #0f766e;">₹ ${grossTotal.toLocaleString(
-                  "en-IN",
-                  {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  },
-                )}</td>
+      "en-IN",
+      {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      },
+    )}</td>
               </tr>
             </tfoot>
           </table>
@@ -2014,8 +2476,8 @@ const BillsReport = () => {
               value={
                 Array.isArray(filters.billType) && filters.billType.length > 0
                   ? billTypeOptions.filter((o) =>
-                      filters.billType.includes(o.value),
-                    )
+                    filters.billType.includes(o.value),
+                  )
                   : []
               }
               onChange={(selected, actionMeta) => {
@@ -2096,8 +2558,8 @@ const BillsReport = () => {
               value={
                 filters.paymentMode && filters.paymentMode !== "ALL"
                   ? paymentModeOptions.find(
-                      (o) => o.value === filters.paymentMode,
-                    ) || null
+                    (o) => o.value === filters.paymentMode,
+                  ) || null
                   : null
               }
               onChange={(selected) => {
@@ -2181,7 +2643,7 @@ const BillsReport = () => {
 
         {/* Table */}
         {filteredBills.length > 0 ? (
-          <FrozenTableWrapper>
+          <FrozenTableWrapper ref={tableWrapRef} onScroll={handleTableScroll}>
             <table>
               <thead>
                 <tr>
@@ -2226,302 +2688,36 @@ const BillsReport = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredBills.map((bill, index) => (
-                  <Tr key={index}>
-                    {/* ── Frozen body cells ── */}
-                    <StickyTd $left={COL.slNo.left} $width={COL.slNo.width}>
-                      {index + 1}
-                    </StickyTd>
-                    <StickyTd
-                      $left={COL.dateTime.left}
-                      $width={COL.dateTime.width}
-                    >
-                      {formatBillDate(bill.investBillDate || bill.EstBillDate)}
-                    </StickyTd>
-                    <StickyTd $left={COL.billNo.left} $width={COL.billNo.width}>
-                      <div>{bill.investBillNo || bill.EstBillNo}</div>
-
-                      {/* Edit badge — only show pending for Cash bills */}
-                      {hasEditActivity(bill) &&
-                        !isBillDeletePending(bill) &&
-                        !isBillDeleted(bill) &&
-                        (bill.is_approved === true ? (
-                          <span
-                            title={`Approved by ${bill.approved_by_name || bill.approved_by || bill.approvedByName || ""}`}
-                            style={{
-                              display: "inline-block",
-                              fontSize: 10,
-                              background: "#dcfce7",
-                              color: "#166534",
-                              padding: "1px 5px",
-                              borderRadius: 4,
-                              fontWeight: 700,
-                              marginTop: 2,
-                            }}
-                          >
-                            ✓ Approved
-                          </span>
-                        ) : String(bill.paymentMethod || "").trim().toLowerCase() === "cash" ? (
-                          <span
-                            title="Edited bill awaiting approval in Dept BUD Report"
-                            style={{
-                              display: "inline-block",
-                              fontSize: 10,
-                              background: "#fef3c7",
-                              color: "#b45309",
-                              padding: "1px 5px",
-                              borderRadius: 4,
-                              fontWeight: 700,
-                              marginTop: 2,
-                            }}
-                          >
-                            ⏳ Edit Pending
-                          </span>
-                        ) : null)}
-
-                      {/* Delete badge - only when delete is pending approval */}
-                      {isBillDeletePending(bill) && (
-                        <span
-                          style={{
-                            display: "inline-block",
-                            fontSize: 10,
-                            background: "#fee2e2",
-                            color: "#b91c1c",
-                            padding: "1px 5px",
-                            borderRadius: 4,
-                            fontWeight: 700,
-                            marginTop: 2,
-                          }}
-                        >
-                          🗑 Delete Pending
-                        </span>
-                      )}
-
-                      {/* Refund Pending badge */}
-                      {bill.refunds &&
-                        bill.refunds.length > 0 &&
-                        bill.refunds.some((r) => !r.is_approved) && (
-                          <span
-                            title="Refund awaiting approval"
-                            style={{
-                              display: "inline-block",
-                              fontSize: 10,
-                              background: "#dbeafe",
-                              color: "#1e40af",
-                              padding: "1px 5px",
-                              borderRadius: 4,
-                              fontWeight: 700,
-                              marginTop: 2,
-                            }}
-                          >
-                            💸 Refund Pending
-                          </span>
-                        )}
-                    </StickyTd>
-                    <StickyTd $left={COL.uhid.left} $width={COL.uhid.width}>
-                      {bill.uhid}
-                    </StickyTd>
-                    <StickyTd $left={COL.ipNo.left} $width={COL.ipNo.width}>
-                      {bill.ipNumber}
-                    </StickyTd>
-                    <StickyTd
-                      $left={COL.patientName.left}
-                      $width={COL.patientName.width}
-                      $last
-                    >
-                      {fmtName(
-                        bill.salutation,
-                        bill.firstName,
-                        bill.middleName,
-                        bill.lastName,
-                      )}
-                    </StickyTd>
-                    {/* ── Scrollable body cells ── */}
-                    <Td>
-                      {bill.age && bill.age_type
-                        ? `${bill.age}/${bill.age_type}`
-                        : "-"}
-                    </Td>
-                    <Td>{bill.roomNo}</Td>
-                    <Td>{bill.bill_name}</Td>
-                    <Td>₹ {bill.finalPrice}</Td>
-                    <Td>
-                      {(() => {
-                        const mode = getPaymentMode(bill);
-                        const breakdown = bill.payment_details?.breakdown;
-                        const bText = getPaymentBreakdownText(bill);
-                        return (
-                          <div title={bText || mode}>
-                            <span
-                              style={{
-                                fontWeight: 600,
-                                color:
-                                  mode === "Multiple"
-                                    ? "#0284c7"
-                                    : mode === "Cash"
-                                    ? "#16a34a"
-                                    : mode === "Card"
-                                    ? "#9333ea"
-                                    : colors.textMain,
-                              }}
-                            >
-                              {mode}
-                            </span>
-                            {mode === "Multiple" &&
-                              Array.isArray(breakdown) &&
-                              breakdown.length > 0 && (
-                                <div
-                                  style={{
-                                    fontSize: "0.7rem",
-                                    color: colors.textMuted,
-                                    marginTop: 2,
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  {breakdown.map((b, i) => (
-                                    <span
-                                      key={i}
-                                      style={{
-                                        marginRight: 4,
-                                        display: "inline-block",
-                                        background: "#f1f5f9",
-                                        padding: "1px 4px",
-                                        borderRadius: 3,
-                                      }}
-                                    >
-                                      {String(b.method || "").toUpperCase()}: ₹
-                                      {parseFloat(b.Paid_amount || 0).toFixed(0)}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            {mode === "Card" &&
-                              bill.payment_details?.["Card Machine"] && (
-                                <div
-                                  style={{
-                                    fontSize: "0.7rem",
-                                    color: colors.textMuted,
-                                    marginTop: 1,
-                                  }}
-                                >
-                                  {bill.payment_details["Card Machine"]}
-                                </div>
-                              )}
-                          </div>
-                        );
-                      })()}
-                    </Td>
-                    <Td>{bill.doctorName}</Td>
-                    <Td>{bill.created_by}</Td>
-                    <Td>
-                      {bill.history && bill.history.length > 0
-                        ? bill.history[bill.history.length - 1].modified_by ||
-                        "—"
-                        : "—"}
-                    </Td>
-                    <RemarksTd>
-                      {bill.history && bill.history.length > 0
-                        ? bill.history.map((h, i) => (
-                          <div
-                            key={i}
-                            style={{
-                              marginBottom:
-                                i < bill.history.length - 1 ? 6 : 0,
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontWeight: 600,
-                                color: colors.textMain,
-                              }}
-                            >
-                              {h.editRemarks || "—"}
-                            </span>
-                            {h.modified_by && (
-                              <span
-                                style={{
-                                  display: "block",
-                                  fontSize: "0.7rem",
-                                  color: colors.textMuted,
-                                }}
-                              >
-                                by {h.modified_by} ·{" "}
-                                {h.modified_date
-                                  ? new Date(
-                                    h.modified_date + "Z",
-                                  ).toLocaleDateString("en-IN")
-                                  : ""}
-                              </span>
-                            )}
-                          </div>
-                        ))
-                        : "—"}
-                    </RemarksTd>
-                    <Td>
-                      {isBillDeleted(bill) ? (
-                        <span
-                          style={{
-                            background: "#fee2e2",
-                            color: "#b91c1c",
-                            border: "1px solid #fca5a5",
-                            padding: "2px 8px",
-                            borderRadius: "4px",
-                            fontWeight: 700,
-                            fontSize: "0.75rem",
-                            display: "inline-block",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          🗑️ Deleted
-                        </span>
-                      ) : isBillDeletePending(bill) ? (
-                        <span
-                          style={{
-                            background: "#fffbeb",
-                            color: "#b45309",
-                            border: "1px solid #fde68a",
-                            padding: "2px 8px",
-                            borderRadius: "4px",
-                            fontWeight: 700,
-                            fontSize: "0.75rem",
-                            display: "inline-block",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          ⏳ Delete Pending
-                        </span>
-                      ) : bill.is_fully_refunded ||
-                        bill.paymentStatus === "Sales Returned" ? (
-                        <span
-                          style={{
-                            background: "#fef3c7",
-                            color: "#92400e",
-                            border: "1px solid #fcd34d",
-                            padding: "2px 8px",
-                            borderRadius: "4px",
-                            fontWeight: 700,
-                            fontSize: "0.75rem",
-                            display: "inline-block",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          🔁 Sales Returned
-                        </span>
-                      ) : (
-                        bill.paymentStatus
-                      )}
-                    </Td>
-                    <StickyActionsTd>
-                      <ActionsEyeBtn
-                        type="button"
-                        title="View Actions"
-                        onClick={() => setActionsBill(bill)}
-                      >
-                        <EyeSVG />
-                      </ActionsEyeBtn>
-                    </StickyActionsTd>
-                  </Tr>
+                {visibleBills.map((bill, index) => (
+                  <BillRow
+                    key={
+                      bill._id ||
+                      `${bill.investBillNo || bill.EstBillNo || "bill"}-${index}`
+                    }
+                    bill={bill}
+                    index={index}
+                    onOpenActions={setActionsBill}
+                  />
                 ))}
+                {visibleCount < totalRows && (
+                  <tr>
+                    <td
+                      colSpan={TOTAL_COLUMNS}
+                      style={{
+                        padding: "8px 12px",
+                        fontSize: "0.76rem",
+                        color: colors.textMuted,
+                        background: "#f8fafc",
+                      }}
+                    >
+                      Showing {visibleCount} of {totalRows} bills — scroll down
+                      to load more
+                      <LoadMoreBtn type="button" onClick={loadMoreRows}>
+                        Load more
+                      </LoadMoreBtn>
+                    </td>
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr style={{ background: "#f8fafc", fontWeight: "bold" }}>
@@ -2622,8 +2818,12 @@ const BillsReport = () => {
           };
           const isDeleted = isBillDeleted(b);
           const deletePending = isBillDeletePending(b);
-          const isSalesReturned =
-            b.is_fully_refunded === true || b.paymentStatus === "Sales Returned";
+          const refundInitiated = isBillRefundInitiated(b);
+          const isPartiallyRefunded = isBillPartiallyRefunded(b);
+          const isRefunded = isBillRefunded(b);
+          const isFullyRefunded =
+            b.is_fully_refunded === true ||
+            b.paymentStatus === "Sales Returned";
 
           const isCash =
             String(b.paymentMethod || "")
@@ -2634,11 +2834,21 @@ const BillsReport = () => {
           const isEditApproved = b.is_approved === true || !isCash;
 
           const editDisabled =
-            isDeleted || isSalesReturned || !isPending || locked || deletePending;
+            isDeleted ||
+            isFullyRefunded ||
+            refundInitiated ||
+            !isPending ||
+            locked ||
+            deletePending;
           const deleteDisabled =
-            isDeleted || isSalesReturned || !isPending || locked || deletePending;
+            isDeleted ||
+            isFullyRefunded ||
+            refundInitiated ||
+            !isPending ||
+            locked ||
+            deletePending;
           const refundDisabled =
-            isDeleted || isSalesReturned || isPending || locked || deletePending;
+            isDeleted || isFullyRefunded || isPending || locked || deletePending;
           const printDisabled =
             isDeleted ||
             (isCash && isEdited && !isEditApproved) ||
@@ -2717,15 +2927,17 @@ const BillsReport = () => {
               title: "Edit Bill",
               sub: isDeleted
                 ? "Disabled (Bill is Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Sales Returned)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : !isPending
-                        ? "Locked (Not pending)"
-                        : "Modify bill items",
+                : refundInitiated
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Sales Refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : !isPending
+                          ? "Locked (Not pending)"
+                          : "Modify bill items",
               disabled: editDisabled,
               theme: {
                 bg: "#fffbeb",
@@ -2741,15 +2953,17 @@ const BillsReport = () => {
               title: "Delete Bill",
               sub: isDeleted
                 ? "Disabled (Already Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Sales Returned)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : !isPending
-                        ? "Locked (Not pending)"
-                        : "Permanently remove",
+                : refundInitiated
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Sales Refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : !isPending
+                          ? "Locked (Not pending)"
+                          : "Permanently remove",
               disabled: deleteDisabled,
               theme: {
                 bg: "#fef2f2",
@@ -2765,15 +2979,17 @@ const BillsReport = () => {
               title: "Refund",
               sub: isDeleted
                 ? "Disabled (Bill is Deleted)"
-                : isSalesReturned
-                  ? "Disabled (Already fully refunded)"
-                  : deletePending
-                    ? "Delete pending approval"
-                    : locked
-                      ? "Locked (Barcode generated)"
-                      : isPending
-                        ? "Not available (Pending)"
-                        : "Refund selected items",
+                : refundInitiated && isFullyRefunded
+                  ? "Disabled (Sales Refund Initiated)"
+                  : isFullyRefunded
+                    ? "Disabled (Already fully refunded)"
+                    : deletePending
+                      ? "Delete initiated (awaiting approval)"
+                      : locked
+                        ? "Locked (Barcode generated)"
+                        : isPending
+                          ? "Not available (Pending)"
+                          : "Refund selected items",
               disabled: refundDisabled,
               theme: {
                 bg: "#ecfeff",
@@ -2832,28 +3048,59 @@ const BillsReport = () => {
                         ) || "Patient"}
                       </strong>
                       <StatusBadge
-                        $ok={!isPending && !isDeleted && !isSalesReturned}
+                        $ok={
+                          !isPending &&
+                          !isDeleted &&
+                          !isRefunded &&
+                          !isPartiallyRefunded &&
+                          !refundInitiated &&
+                          !deletePending
+                        }
                         style={
                           isDeleted
                             ? {
-                                background: "#fee2e2",
-                                color: "#b91c1c",
-                                border: "1.5px solid #fca5a5",
-                              }
-                            : isSalesReturned
+                              background: "#fee2e2",
+                              color: "#b91c1c",
+                              border: "1.5px solid #fca5a5",
+                            }
+                            : deletePending
                               ? {
-                                  background: "#fef3c7",
-                                  color: "#92400e",
-                                  border: "1.5px solid #fcd34d",
+                                background: "#fffbeb",
+                                color: "#b45309",
+                                border: "1.5px solid #fde68a",
+                              }
+                              : refundInitiated
+                                ? {
+                                  background: "#dbeafe",
+                                  color: "#1e40af",
+                                  border: "1.5px solid #93c5fd",
                                 }
-                              : {}
+                                : isPartiallyRefunded
+                                  ? {
+                                    background: "#ffedd5",
+                                    color: "#c2410c",
+                                    border: "1.5px solid #fdba74",
+                                  }
+                                  : isRefunded
+                                    ? {
+                                      background: "#fef3c7",
+                                      color: "#92400e",
+                                      border: "1.5px solid #fcd34d",
+                                    }
+                                    : {}
                         }
                       >
                         {isDeleted
                           ? "🗑️ Deleted"
-                          : isSalesReturned
-                            ? "🔁 Sales Returned"
-                            : b.paymentStatus || "—"}
+                          : deletePending
+                            ? "⏳ Delete Initiated"
+                            : refundInitiated
+                              ? "⏳ Sales Refund Initiated"
+                              : isPartiallyRefunded
+                                ? "🔁 Partially Refunded"
+                                : isRefunded
+                                  ? "🔁 Sales Refunded"
+                                  : b.paymentStatus || "—"}
                       </StatusBadge>
                     </div>
                     <ActionsInfoGrid>
@@ -2974,12 +3221,16 @@ const BillsReport = () => {
                       Array.isArray(viewBill.item) && viewBill.item.length > 0
                         ? viewBill.item
                         : Array.isArray(viewBill.original_items) &&
-                            viewBill.original_items.length > 0
+                          viewBill.original_items.length > 0
                           ? viewBill.original_items
                           : [];
-                    const isBillReturned =
+                    const isBillReturned = Boolean(
                       viewBill.is_fully_refunded ||
-                      viewBill.paymentStatus === "Sales Returned";
+                      viewBill.paymentStatus === "Sales Returned",
+                    );
+                    const refundBadgeLabel = isBillRefundInitiated(viewBill)
+                      ? "Refund Initiated"
+                      : "Refunded";
 
                     return displayItems.length > 0 ? (
                       displayItems.map((item, idx) => (
@@ -3000,7 +3251,7 @@ const BillsReport = () => {
                                   fontWeight: 600,
                                 }}
                               >
-                                Refunded
+                                {refundBadgeLabel}
                               </span>
                             ) : null}
                           </ModalTd>
@@ -3409,14 +3660,14 @@ const BillsReport = () => {
 
             <ModalBody style={{ overflowY: "auto", padding: 16 }}>
               {Array.isArray(viewEditHistoryBill.history) &&
-              viewEditHistoryBill.history.length > 0 ? (
+                viewEditHistoryBill.history.length > 0 ? (
                 [...viewEditHistoryBill.history].reverse().map((entry, idx) => {
                   const editNum = viewEditHistoryBill.history.length - idx;
                   const isCash =
                     String(
                       entry.paymentMethod ||
-                        viewEditHistoryBill.paymentMethod ||
-                        "",
+                      viewEditHistoryBill.paymentMethod ||
+                      "",
                     )
                       .trim()
                       .toLowerCase() === "cash";
@@ -3455,15 +3706,19 @@ const BillsReport = () => {
                         >
                           <span
                             style={{
-                              background: "#fef3c7",
-                              color: "#92400e",
+                              background:
+                                entry.action === "delete" ? "#fee2e2" : "#fef3c7",
+                              color:
+                                entry.action === "delete" ? "#b91c1c" : "#92400e",
                               fontWeight: 700,
                               fontSize: "0.74rem",
                               padding: "2px 8px",
                               borderRadius: 4,
                             }}
                           >
-                            Edit #{editNum}
+                            {entry.action === "delete"
+                              ? "🗑️ Delete"
+                              : `Edit #${editNum}`}
                           </span>
                           <span
                             style={{
@@ -3513,7 +3768,9 @@ const BillsReport = () => {
                               color: colors.textMuted,
                             }}
                           >
-                            👤 Edited by:{" "}
+                            {entry.action === "delete"
+                              ? "👤 Deleted by: "
+                              : "👤 Edited by: "}
                             <strong>
                               {entry.modified_by_name ||
                                 entry.modified_by ||
@@ -3531,8 +3788,8 @@ const BillsReport = () => {
                         </span>
                       </div>
 
-                      {/* Edit Remarks */}
-                      {entry.editRemarks && (
+                      {/* Edit / Delete Remarks */}
+                      {(entry.deleteRemarks || entry.editRemarks) && (
                         <div
                           style={{
                             padding: "6px 12px",
@@ -3542,14 +3799,15 @@ const BillsReport = () => {
                             color: "#92400e",
                           }}
                         >
-                          <strong>Remarks:</strong> {entry.editRemarks}
+                          <strong>Remarks:</strong>{" "}
+                          {entry.deleteRemarks || entry.editRemarks}
                         </div>
                       )}
 
                       {/* Changes breakdown */}
                       <div style={{ padding: "8px 12px" }}>
                         {!entry.changes ||
-                        Object.keys(entry.changes).length === 0 ? (
+                          Object.keys(entry.changes).length === 0 ? (
                           <div
                             style={{
                               fontSize: "0.76rem",
@@ -3558,7 +3816,7 @@ const BillsReport = () => {
                             }}
                           >
                             No specific field value changes recorded; remarks: "
-                            {entry.editRemarks || "—"}"
+                            {entry.deleteRemarks || entry.editRemarks || "—"}"
                           </div>
                         ) : (
                           <table
@@ -3660,8 +3918,8 @@ const BillsReport = () => {
                                               {typeof item === "string"
                                                 ? item
                                                 : item.itemName ||
-                                                  item.test_name ||
-                                                  JSON.stringify(item)}
+                                                item.test_name ||
+                                                JSON.stringify(item)}
                                               {item.price
                                                 ? ` (₹${parseFloat(item.price).toFixed(2)})`
                                                 : ""}

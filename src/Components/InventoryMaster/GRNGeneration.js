@@ -322,10 +322,28 @@ const OcrFieldBadge = styled.span`
   padding: 1px 5px; border-radius: 10px; margin-left: 4px; vertical-align: middle;
 `
 
-/* ─── Edit Reason Modal ─────────────────────────────────────────────────── */
+/* ─── Modal Overlays & Styling ─────────────────────────────────────────── */
 const ModalOverlay = styled.div`
   position: fixed; inset: 0; background: rgba(0,0,0,0.45);
-  z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  z-index: 2500; display: flex; align-items: center; justify-content: center; padding: 16px;
+`
+const GstModalOverlay = styled.div`
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(2px);
+  z-index: 2100; display: flex; align-items: center; justify-content: center; padding: 16px;
+`
+const GstModalBox = styled.div`
+  background: white; border-radius: 10px; width: 100%; max-width: 1240px;
+  max-height: 94vh; display: flex; flex-direction: column;
+  box-shadow: 0 25px 60px rgba(0,0,0,0.3); overflow: hidden;
+  animation: ${fadeIn} 0.18s ease forwards;
+`
+const GstModalHeader = styled.div`
+  background: #0f4c5c; color: white; padding: 12px 18px;
+  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+`
+const GstModalBody = styled.div`
+  flex: 1; overflow-y: auto; padding: 16px; background: #f8fafc;
 `
 const ModalBox = styled.div`
   background: white; border-radius: 10px; padding: 26px 30px;
@@ -760,6 +778,221 @@ const EditReasonModal = ({ draftNumber, onConfirm, onCancel }) => {
           </button>
         </ModalBtns>
       </ModalBox>
+    </ModalOverlay>
+  )
+}
+
+/* ─── MRP Alert Modal Component (Matches GST Purchase popup) ─────────────── */
+const MrpAlertModal = ({ show, onClose }) => {
+  if (!show) return null
+  return (
+    <ModalOverlay style={{ zIndex: 2700 }} onClick={onClose}>
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: "white",
+          borderRadius: 8,
+          padding: "26px 32px",
+          textAlign: "center",
+          maxWidth: 420,
+          width: "92%",
+          boxShadow: "0 25px 60px rgba(0,0,0,0.35)",
+        }}
+      >
+        <div style={{
+          width: 54,
+          height: 54,
+          borderRadius: "50%",
+          border: "2.5px solid #ef4444",
+          color: "#ef4444",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          margin: "0 auto 16px"
+        }}>
+          <X size={32} strokeWidth={2.5} />
+        </div>
+        <div style={{ fontSize: "1rem", fontWeight: 700, color: "#1e293b", marginBottom: 22 }}>
+          MRP should not be less than purchase cost!
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", gap: 12 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: "#0f766e",
+              color: "white",
+              padding: "8px 26px",
+              borderRadius: 6,
+              border: "none",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer"
+            }}
+          >
+            OK
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: "#94a3b8",
+              color: "white",
+              padding: "8px 26px",
+              borderRadius: 6,
+              border: "none",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer"
+            }}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </ModalOverlay>
+  )
+}
+
+/* ─── Duplicate Invoice Warning Modal ────────────────────────────────────── */
+const DuplicateInvoiceModal = ({ info, onClose, onProceed }) => {
+  if (!info) return null
+  return (
+    <ModalOverlay style={{ zIndex: 2700 }} onClick={onClose}>
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: "white",
+          borderRadius: 10,
+          padding: "24px 28px",
+          maxWidth: 480,
+          width: "92%",
+          boxShadow: "0 25px 60px rgba(0,0,0,0.35)"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#b45309", marginBottom: 14 }}>
+          <AlertCircle size={28} />
+          <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>Invoice Number Already Generated</h3>
+        </div>
+        <p style={{ fontSize: "0.85rem", color: "#334155", margin: "0 0 12px", lineHeight: 1.5 }}>
+          GRN for invoice number <strong style={{ color: "#0f766e" }}>{info.invoice_no}</strong> has already been generated in the system.
+        </p>
+        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "10px 14px", fontSize: "0.8rem", marginBottom: 18 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+            <span style={{ color: "#64748b" }}>GRN / Draft No:</span>
+            <strong>{info.grn_number || info.draft_number || "—"}</strong>
+          </div>
+          {info.vendor_name && (
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+              <span style={{ color: "#64748b" }}>Vendor:</span>
+              <strong>{info.vendor_name}</strong>
+            </div>
+          )}
+          {info.status && (
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span style={{ color: "#64748b" }}>Status:</span>
+              <StatusBadge status={info.status}>{info.status}</StatusBadge>
+            </div>
+          )}
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: "#0f766e",
+              color: "white",
+              padding: "7px 18px",
+              borderRadius: 6,
+              border: "none",
+              fontWeight: 700,
+              fontSize: "0.82rem",
+              cursor: "pointer"
+            }}
+          >
+            Change Invoice No
+          </button>
+          <button
+            type="button"
+            onClick={onProceed}
+            style={{
+              background: "#f1f5f9",
+              color: "#475569",
+              padding: "7px 16px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              fontWeight: 600,
+              fontSize: "0.82rem",
+              cursor: "pointer"
+            }}
+          >
+            Proceed Anyway
+          </button>
+        </div>
+      </div>
+    </ModalOverlay>
+  )
+}
+
+/* ─── GST != 5% Confirmation Modal ───────────────────────────────────────── */
+const GstConfirmModal = ({ info, onConfirm, onCancel }) => {
+  if (!info) return null
+  return (
+    <ModalOverlay style={{ zIndex: 2700 }} onClick={onCancel}>
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: "white",
+          borderRadius: 10,
+          padding: "24px 28px",
+          maxWidth: 420,
+          width: "92%",
+          boxShadow: "0 25px 60px rgba(0,0,0,0.35)",
+          textAlign: "center"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: "#b45309", marginBottom: 12 }}>
+          <AlertCircle size={28} />
+          <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>Confirm GST Rate</h3>
+        </div>
+        <p style={{ fontSize: "0.9rem", color: "#334155", margin: "0 0 20px", lineHeight: 1.5 }}>
+          You have selected <strong style={{ color: "#0f766e" }}>{info.rate}% ({info.label})</strong> for <strong>{info.taxType}</strong>. Is this ok?
+        </p>
+        <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
+          <button
+            type="button"
+            onClick={onConfirm}
+            style={{
+              background: "#0f766e",
+              color: "white",
+              padding: "7px 20px",
+              borderRadius: 6,
+              border: "none",
+              fontWeight: 700,
+              fontSize: "0.84rem",
+              cursor: "pointer"
+            }}
+          >
+            Yes, OK
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            style={{
+              background: "#f1f5f9",
+              color: "#475569",
+              padding: "7px 16px",
+              borderRadius: 6,
+              border: "1px solid #cbd5e1",
+              fontWeight: 600,
+              fontSize: "0.84rem",
+              cursor: "pointer"
+            }}
+          >
+            Cancel (Keep 5%)
+          </button>
+        </div>
+      </div>
     </ModalOverlay>
   )
 }
@@ -1406,10 +1639,14 @@ const GRNGeneration = () => {
   const [listTotalPages, setListTotalPages] = useState(1);
 
   // ── modal states ──────────────────────────────────────────────────────────
-  const [editingItemId,       setEditingItemId]       = useState(null)
-  const [showEditReasonModal, setShowEditReasonModal] = useState(false)
-  const [showAddMedModal,     setShowAddMedModal]     = useState(false)
-  const [savedDraftInfo,      setSavedDraftInfo]      = useState(null)   // { draftNo }
+  const [editingItemId,        setEditingItemId]        = useState(null)
+  const [showItemModal,        setShowItemModal]        = useState(false)
+  const [showMrpAlert,         setShowMrpAlert]         = useState(false)
+  const [gstConfirmInfo,       setGstConfirmInfo]       = useState(null)
+  const [duplicateInvoiceInfo, setDuplicateInvoiceInfo] = useState(null)
+  const [showEditReasonModal,  setShowEditReasonModal]  = useState(false)
+  const [showAddMedModal,      setShowAddMedModal]      = useState(false)
+  const [savedDraftInfo,       setSavedDraftInfo]       = useState(null)   // { draftNo }
   // pendingPayload holds the ready-to-send payload while awaiting the reason
   const pendingPayloadRef = useRef(null)
 
@@ -1620,7 +1857,7 @@ const GRNGeneration = () => {
     const raw = e.target.value
     const v = vendors.find(x => String(x.vendor_id) === String(raw)) || null
     setVendorInfo(v)
-    setGrnData(p => ({ ...p, vendor_id: raw }))
+    setGrnData(p => ({ ...p, vendor_id: raw, vendor_name: v?.name || "" }))
   }
 
   const handleGrnChange = (e) => {
@@ -1676,20 +1913,61 @@ const GRNGeneration = () => {
     let u = {...curItem, [name]: type === "checkbox" ? checked : value}
     if(name==="purchase_tax_label"){
       const f = TAX_RATES.find(t=>t.label===value)
-      u.purchase_tax_rate = f ? String(f.rate) : "0"
+      const rateVal = f ? f.rate : 0
+      u.purchase_tax_rate = String(rateVal)
+      if (rateVal !== 5) {
+        setGstConfirmInfo({ field: "purchase_tax_label", rateField: "purchase_tax_rate", label: value, rate: rateVal, taxType: "Purchase Tax" })
+      }
     }
     if(name==="selling_tax_label"){
       const f = TAX_RATES.find(t=>t.label===value)
-      u.selling_tax_rate = f ? String(f.rate) : "0"
+      const rateVal = f ? f.rate : 0
+      u.selling_tax_rate = String(rateVal)
+      if (rateVal !== 5) {
+        setGstConfirmInfo({ field: "selling_tax_label", rateField: "selling_tax_rate", label: value, rate: rateVal, taxType: "Selling Tax" })
+      }
     }
     if(name==="expiry_month"){ u.expiry = value && u.expiry_year ? `${value}/${u.expiry_year}` : "" }
     if(name==="expiry_year"){  u.expiry = u.expiry_month && value ? `${u.expiry_month}/${value}` : "" }
     setCurItem(recalcItem(u, name))
   }
 
+  const isMrpLessThanCost = useMemo(() => {
+    const unitMrp = parseFloat(curItem.mrp || curItem.unit_mrp || 0)
+    const unitCost = parseFloat(curItem.purchase_cost_display || curItem.purchase_cost || 0)
+    return unitMrp > 0 && unitCost > 0 && unitMrp <= unitCost
+  }, [curItem.mrp, curItem.unit_mrp, curItem.purchase_cost_display, curItem.purchase_cost])
+
+  const isItemFormValid = useMemo(() => {
+    if (!curItem.name || !curItem.item_id) return false
+    if (!curItem.batch?.trim()) return false
+    if (!curItem.expiry_month || !curItem.expiry_year) return false
+    if (isExpiryTooShort(curItem.expiry_month, curItem.expiry_year)) return false
+    if (!(parseFloat(curItem.packing) > 0)) return false
+    if (!(parseFloat(curItem.unit) > 0)) return false
+    if (!(parseFloat(curItem.packing_price) > 0 || parseFloat(curItem.item_value) > 0)) return false
+    if (!(parseFloat(curItem.pack_mrp) > 0 || parseFloat(curItem.total_mrp) > 0 || parseFloat(curItem.mrp) > 0)) return false
+
+    // Condition 1: Purchase Cost < unit MRP (MRP should be strictly greater)
+    const unitMrp = parseFloat(curItem.mrp || curItem.unit_mrp || 0)
+    const unitCost = parseFloat(curItem.purchase_cost_display || curItem.purchase_cost || 0)
+    if (unitMrp <= unitCost) return false
+
+    return true
+  }, [curItem, expiryTooShort])
+
+  const handleMrpBlur = () => {
+    const unitMrp = parseFloat(curItem.mrp || curItem.unit_mrp || 0)
+    const unitCost = parseFloat(curItem.purchase_cost_display || curItem.purchase_cost || 0)
+    if (unitMrp > 0 && unitCost > 0 && unitMrp <= unitCost) {
+      setShowMrpAlert(true)
+    }
+  }
+
   const validateCurItem = () => {
     if(!curItem.name){ toast.error("Select a medicine"); return false }
     if(!curItem.batch?.trim()){ toast.error("Batch number is required"); return false }
+    if(!curItem.expiry_month || !curItem.expiry_year){ toast.error("Expiry Month and Year are mandatory"); return false }
     if(expiryTooShort){ toast.error("Expiry is too short — items expiring within 6 months cannot be added"); return false }
     if(!curItem.packing || parseFloat(curItem.packing)<=0){ toast.error("Packing is mandatory and must be greater than 0"); return false }
     if(!curItem.unit || parseFloat(curItem.unit)<=0){ toast.error("No. of Units is mandatory and must be greater than 0"); return false }
@@ -1697,13 +1975,20 @@ const GRNGeneration = () => {
     if((!curItem.pack_mrp || parseFloat(curItem.pack_mrp)<=0) && (!curItem.total_mrp || parseFloat(curItem.total_mrp)<=0) && (!curItem.mrp || parseFloat(curItem.mrp)<=0)){
       toast.error("MRP is mandatory and must be greater than 0"); return false
     }
+    const unitMrp = parseFloat(curItem.mrp || curItem.unit_mrp || 0)
+    const unitCost = parseFloat(curItem.purchase_cost_display || curItem.purchase_cost || 0)
+    if (unitMrp <= unitCost) {
+      setShowMrpAlert(true)
+      return false
+    }
     return true
   }
 
   const addItem = () => {
     if(isVerified) return
     if(!validateCurItem()) return
-    setItems(p=>[...p,{...curItem,id:Date.now()}])
+    setItems(p=>[...p,{...curItem,id:Date.now() + Math.random()}])
+    toast.success(`Item "${curItem.name}" added to GRN`)
     setCurItem(EMPTY_ITEM); setLastStock(null); setTimeout(() => medSearchInputRef.current?.querySelector("input")?.focus(), 50);
   }
 
@@ -1712,14 +1997,14 @@ const GRNGeneration = () => {
     setEditingItemId(it.id)
     setCurItem({ ...it, _priceSource: it._priceSource || "packing_price" })
     fetchLastStock(it.item_id)
-    const el = document.getElementById("item-entry-card")
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" })
+    setShowItemModal(true)
   }
 
   const cancelEditItem = () => {
     setEditingItemId(null)
     setCurItem(EMPTY_ITEM)
     setLastStock(null)
+    setShowItemModal(false)
   }
 
   const saveEditItem = () => {
@@ -1730,6 +2015,7 @@ const GRNGeneration = () => {
     setEditingItemId(null)
     setCurItem(EMPTY_ITEM)
     setLastStock(null)
+    setShowItemModal(false)
     toast.success("Item updated in GRN")
   }
 
@@ -1786,6 +2072,7 @@ const GRNGeneration = () => {
     const toDateTime = (d) => d ? (d.includes("T") ? d : `${d}T00:00:00`) : d
     return {
       ...grnData,
+      vendor_name:  vendorInfo?.name || grnData.vendor_name || "",
       grn_type:     "INVOICE",
       status:       "Draft",
       date:         toDateTime(grnData.date),
@@ -1825,20 +2112,55 @@ const GRNGeneration = () => {
         }
         fetchGRNList()
       } else {
+        if (r.already_exists || r.data?.already_exists) {
+          setDuplicateInvoiceInfo({
+            invoice_no: grnData.invoice_no,
+            grn_number: r.existing_grn || r.data?.existing_grn || "",
+            vendor_name: r.vendor_name || r.data?.vendor_name || "",
+            status: "Existing"
+          })
+        }
         toast.error(r.error || "Failed to save GRN")
       }
     } catch { toast.error("Network error") } finally { setLoading(false) }
   }
 
+  const handleInvoiceBlur = async () => {
+    const inv = String(grnData.invoice_no || "").trim()
+    if (!inv || isEdit) return
+    try {
+      const checkRes = await apiRequest(`${baseUrl}check-grn-invoice/?invoice_no=${encodeURIComponent(inv)}&draft_number=${editDraftNo || ""}`, "GET")
+      if (checkRes?.exists && checkRes?.grn) {
+        setDuplicateInvoiceInfo(checkRes.grn)
+      }
+    } catch { }
+  }
+
   /* ── Save / Update Draft ── */
-  const saveGRN = async () => {
+  const saveGRN = async (forced = false) => {
     if(isVerified){ toast.warn("Verified GRN cannot be edited."); return }
     if(!grnData.purchase_category){ toast.error("Purchase Category required"); return }
     if(!grnData.vendor_id){ toast.error("Vendor required"); return }
-    if(!grnData.invoice_no){ toast.error("Invoice No required"); return }
+    if(!grnData.invoice_no || !String(grnData.invoice_no).trim()){ toast.error("Invoice No required"); return }
     if(items.length===0){ toast.error("Add at least one item"); return }
 
+    // Check if invoice number is already in DB
+    if (!forced && !isEdit) {
+      try {
+        const checkRes = await apiRequest(`${baseUrl}check-grn-invoice/?invoice_no=${encodeURIComponent(String(grnData.invoice_no).trim())}&draft_number=${editDraftNo || ""}`, "GET")
+        if (checkRes?.exists && checkRes?.grn) {
+          setDuplicateInvoiceInfo(checkRes.grn)
+          return
+        }
+      } catch (err) {
+        console.warn("Invoice check error:", err)
+      }
+    }
+
     const payload = buildPayload()
+    if (forced) {
+      payload.force_save = true
+    }
 
     if (isEdit) {
       // Existing draft — must capture edit reason before submitting
@@ -2064,7 +2386,7 @@ const GRNGeneration = () => {
                   {/* Row 1: 4 fields — Purchase Category, Invoice Date, Invoice No, Vendor Selection */}
                   <GridRow cols="repeat(4,1fr)">
                     <InputWrapper style={{margin:0}}>
-                      <Lbl>Purchase Category *</Lbl>
+                      <Lbl>Purchase Category <span style={{color:"#dc2626"}}>*</span></Lbl>
                       <Select
                         name="purchase_category"
                         value={grnData.purchase_category}
@@ -2095,16 +2417,17 @@ const GRNGeneration = () => {
 
                     <InputWrapper style={{margin:0}}>
                       <Lbl>
-                        Invoice No *
+                        Invoice No <span style={{color:"#dc2626"}}>*</span>
                         {ocrApplied && grnData.invoice_no && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Input name="invoice_no" value={grnData.invoice_no} onChange={handleGrnChange}
+                        onBlur={handleInvoiceBlur}
                         disabled={isVerified} placeholder="e.g. INV-52412" style={{fontSize:"0.8rem"}} />
                     </InputWrapper>
 
                     <InputWrapper style={{margin:0}}>
                       <Lbl>
-                        Vendor *
+                        Vendor <span style={{color:"#dc2626"}}>*</span>
                         {ocrApplied && grnData.vendor_id && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Select name="vendor_id" value={grnData.vendor_id} onChange={handleVendorChange}
@@ -2156,23 +2479,108 @@ const GRNGeneration = () => {
                       <ReadOnlyInput value={vendorInfo?.phone || ""} readOnly placeholder="Auto-filled" style={{fontSize:"0.8rem"}} />
                     </InputWrapper>
                   </GridRow>
+
+                  {/* Right side down of phone: Add Item button */}
+                  {!isVerified && (
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          if (!grnData.vendor_id) {
+                            toast.warn("Please select a vendor first");
+                            return;
+                          }
+                          setEditingItemId(null);
+                          setCurItem(EMPTY_ITEM);
+                          setShowItemModal(true);
+                        }}
+                        disabled={!grnData.vendor_id}
+                        style={{
+                          background: grnData.vendor_id ? colors.primary : "#94a3b8",
+                          color: "#ffffff",
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                          padding: "8px 20px",
+                          borderRadius: 6,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          cursor: grnData.vendor_id ? "pointer" : "not-allowed",
+                          border: "none",
+                          boxShadow: "0 2px 4px rgba(0,0,0,0.08)"
+                        }}
+                        title={grnData.vendor_id ? "Add Medicine Item" : "Select vendor first to add items"}
+                      >
+                        <Plus size={15} /> Add Item
+                      </Button>
+                    </div>
+                  )}
                 </CardBody>
               </Card>
 
-              {/* ── Item Entry ── */}
-              {!isVerified && (
-                <Card id="item-entry-card">
-                  <CardHeader>💊 Item Entry <span style={{fontWeight:400,fontSize:"0.72rem",color:colors.textMuted,marginLeft:4}}>(Manual — or edit OCR items in table below)</span></CardHeader>
-                  <CardBody>
-                    {isItemEntryEnabled ? (
+              {/* ── Item Entry Modal (GST Purchase) ── */}
+              {showItemModal && !isVerified && (
+                <GstModalOverlay onClick={() => { if (!editingItemId) setShowItemModal(false); }}>
+                  <GstModalBox onClick={e => e.stopPropagation()}>
+                    <GstModalHeader>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "1.05rem", fontWeight: 700 }}>
+                        <span>GST Purchase</span>
+                        {editingItemId && (
+                          <span style={{ fontSize: "0.78rem", background: "rgba(255,255,255,0.2)", padding: "2px 8px", borderRadius: 4 }}>
+                            Editing Item
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingItemId) cancelEditItem();
+                          else setShowItemModal(false);
+                        }}
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "white",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          padding: 4,
+                          borderRadius: 4
+                        }}
+                        title="Close"
+                      >
+                        <X size={20} />
+                      </button>
+                    </GstModalHeader>
+                    <GstModalBody>
+                      {/* Warning if MRP is <= Purchase Cost */}
+                      {isMrpLessThanCost && (
+                        <div style={{
+                          background: "#fee2e2",
+                          border: "1px solid #ef4444",
+                          color: "#b91c1c",
+                          padding: "8px 14px",
+                          borderRadius: 6,
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                          marginBottom: 12,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8
+                        }}>
+                          <AlertCircle size={16} />
+                          <span>MRP must be greater than purchase cost! Unit MRP (₹{parseFloat(curItem.mrp || curItem.unit_mrp || 0).toFixed(2)}) ≤ Purchase Cost (₹{parseFloat(curItem.purchase_cost_display || curItem.purchase_cost || 0).toFixed(2)})</span>
+                        </div>
+                      )}
+
                       <ItemPanel>
-                        {/* ── LEFT: Item & Cost ── */}
+                        {/* ── LEFT: Item & Cost Details ── */}
                         <Panel>
                           <PanelTitle>Item &amp; Cost Details</PanelTitle>
 
                           <GridRow cols="2fr 1fr" style={{marginBottom:7}}>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Medicine Name *</Lbl>
+                              <Lbl>Medicine Name <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
                                 <div ref={medSearchInputRef} style={{ flex: 1, minWidth: 0 }}>
                                   <Select
@@ -2211,7 +2619,7 @@ const GRNGeneration = () => {
 
                           <GridRow cols="1fr 1fr 1fr" style={{marginBottom:7}}>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Batch No. *</Lbl>
+                              <Lbl>Batch No. <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Input
                                 ref={batchInputRef}
                                 name="batch" value={curItem.batch} onChange={handleItemChange}
@@ -2222,17 +2630,17 @@ const GRNGeneration = () => {
                               )}
                             </InputWrapper>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Month</Lbl>
+                              <Lbl>Exp Month <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Select name="expiry_month" value={curItem.expiry_month}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
+                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_month ? "#fca5a5" : undefined}}>
                                 <option value="">MM</option>
                                 {MONTHS.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}
                               </Select>
                             </InputWrapper>
                             <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Year</Lbl>
+                              <Lbl>Exp Year <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Select name="expiry_year" value={curItem.expiry_year}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
+                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_year ? "#fca5a5" : undefined}}>
                                 <option value="">YYYY</option>
                                 {getYears().map(y=><option key={y} value={y}>{y}</option>)}
                               </Select>
@@ -2352,20 +2760,24 @@ const GRNGeneration = () => {
                           </TaxBox>
                         </Panel>
 
-                        {/* ── RIGHT: Tax Details ── */}
+                        {/* ── RIGHT: Tax & Selling Details ── */}
                         <Panel>
-                          <PanelTitle>Tax Details</PanelTitle>
+                          <PanelTitle>Tax &amp; Selling Details</PanelTitle>
                           <GridRow cols="repeat(3,1fr)" style={{marginBottom:7}}>
                             <InputWrapper style={{margin:0}}>
                               <Lbl>Total MRP ₹</Lbl>
                               <Input name="total_mrp" value={curItem.total_mrp || ""}
-                                onChange={handleItemChange} placeholder="0.00"
+                                onChange={handleItemChange}
+                                onBlur={handleMrpBlur}
+                                placeholder="0.00"
                                 style={{fontSize:"0.8rem"}} />
                             </InputWrapper>
                             <InputWrapper style={{margin:0}}>
                               <Lbl>Pack MRP ₹ <span style={{color:"#dc2626"}}>*</span></Lbl>
                               <Input name="pack_mrp" value={curItem.pack_mrp || ""}
-                                onChange={handleItemChange} placeholder="0.00"
+                                onChange={handleItemChange}
+                                onBlur={handleMrpBlur}
+                                placeholder="0.00"
                                 style={{fontSize:"0.8rem", borderColor: curItem.name && !(parseFloat(curItem.pack_mrp) > 0 || parseFloat(curItem.mrp) > 0) ? "#fca5a5" : undefined}} />
                               <LastHint>Last MRP: {lastMRP}</LastHint>
                             </InputWrapper>
@@ -2429,23 +2841,23 @@ const GRNGeneration = () => {
                             </GridRow>
                           </GreenBox>
 
-                          <div style={{marginTop:12}}>
+                          <div style={{marginTop:16}}>
                             {editingItemId ? (
                               <div style={{display:"flex", gap:8}}>
                                 <Button
                                   type="button"
                                   onClick={saveEditItem}
-                                  disabled={expiryTooShort}
+                                  disabled={!isItemFormValid}
                                   style={{
                                     flex: 1,
                                     fontSize:"0.82rem",
-                                    padding:"8px",
+                                    padding:"9px",
                                     background: "#0284c7",
-                                    opacity: expiryTooShort ? 0.5 : 1,
-                                    cursor: expiryTooShort ? "not-allowed" : "pointer"
+                                    opacity: !isItemFormValid ? 0.5 : 1,
+                                    cursor: !isItemFormValid ? "not-allowed" : "pointer"
                                   }}
                                 >
-                                  <Check size={13}/> &nbsp; Update Item
+                                  <Check size={14}/> &nbsp; Update Item
                                 </Button>
                                 <Button
                                   type="button"
@@ -2453,87 +2865,89 @@ const GRNGeneration = () => {
                                   onClick={cancelEditItem}
                                   style={{
                                     fontSize:"0.82rem",
-                                    padding:"8px 14px",
+                                    padding:"9px 16px",
                                     background: "#f1f5f9",
                                     color: "#475569"
                                   }}
                                 >
-                                  <X size={13}/> Cancel
+                                  <X size={14}/> Cancel
                                 </Button>
                               </div>
                             ) : (
-                              <Button
-                                onClick={addItem}
-                                disabled={expiryTooShort}
-                                style={{width:"100%",fontSize:"0.82rem",padding:"8px",
-                                  opacity: expiryTooShort ? 0.5 : 1,
-                                  cursor: expiryTooShort ? "not-allowed" : "pointer"}}
-                              >
-                                <Plus size={13}/> &nbsp; Add Item to GRN
-                              </Button>
+                              <div style={{display:"flex", gap:8}}>
+                                <Button
+                                  type="button"
+                                  onClick={addItem}
+                                  disabled={!isItemFormValid}
+                                  style={{
+                                    flex: 1,
+                                    fontSize:"0.82rem",
+                                    padding:"9px",
+                                    background: colors.primary,
+                                    opacity: !isItemFormValid ? 0.5 : 1,
+                                    cursor: !isItemFormValid ? "not-allowed" : "pointer"
+                                  }}
+                                  title={!isItemFormValid ? "Fill all required fields and ensure MRP > Purchase Cost" : "Add item to list"}
+                                >
+                                  <Plus size={14}/> &nbsp; Add Item
+                                </Button>
+                                <Button
+                                  type="button"
+                                  secondary
+                                  onClick={() => setShowItemModal(false)}
+                                  style={{
+                                    fontSize:"0.82rem",
+                                    padding:"9px 16px",
+                                    background: "#f1f5f9",
+                                    color: "#475569"
+                                  }}
+                                >
+                                  Close
+                                </Button>
+                              </div>
                             )}
                             {expiryTooShort && (
-                              <ExpiryWarn style={{textAlign:"center",marginTop:4}}>
+                              <ExpiryWarn style={{textAlign:"center",marginTop:6}}>
                                 ⚠️ Cannot add — expiry within 6 months
                               </ExpiryWarn>
+                            )}
+                            {!isItemFormValid && !expiryTooShort && (
+                              <div style={{fontSize:"0.72rem",color:"#64748b",textAlign:"center",marginTop:6}}>
+                                Fill required fields (Medicine, Batch, Expiry, Packing, Units, Price, MRP) and ensure Unit MRP &gt; Purchase Cost to enable Add.
+                              </div>
                             )}
                           </div>
                         </Panel>
                       </ItemPanel>
-                    ) : (
-                      <DisabledOverlay>
-                        <DisabledNotice>
-                          ⚠️ Fill Invoice No, Purchase Category and Vendor above to enable item entry.
-                        </DisabledNotice>
-                        <ItemPanel>
-                          <Panel>
-                            <PanelTitle>Item &amp; Cost Details</PanelTitle>
-                            <GridRow cols="2fr 1fr" style={{marginBottom:7}}>
-                              <InputWrapper style={{margin:0}}>
-                                <Lbl>Medicine Name *</Lbl>
-                                <Input disabled placeholder="Search medicine…" style={{fontSize:"0.8rem"}} />
-                              </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
-                                <Lbl>HSN Code</Lbl>
-                                <CalcInput disabled placeholder="Auto-filled" />
-                              </InputWrapper>
-                            </GridRow>
-                            <GridRow cols="repeat(4,1fr)" style={{marginBottom:7}}>
-                              {["Batch No. *","Exp Month","Exp Year","Free"].map(l=>(
-                                <InputWrapper key={l} style={{margin:0}}><Lbl>{l}</Lbl><Input disabled placeholder="—" style={{fontSize:"0.8rem"}} /></InputWrapper>
-                              ))}
-                            </GridRow>
-                          </Panel>
-                          <Panel>
-                            <PanelTitle>Tax Details</PanelTitle>
-                            <div style={{height:60,display:"flex",alignItems:"center",justifyContent:"center",color:"#94a3b8",fontSize:"0.8rem"}}>
-                              Tax details will appear here
-                            </div>
-                          </Panel>
-                        </ItemPanel>
-                      </DisabledOverlay>
-                    )}
-                  </CardBody>
-                </Card>
+                    </GstModalBody>
+                  </GstModalBox>
+                </GstModalOverlay>
               )}
 
               {/* ── Items Table ── */}
-              {items.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    📦 Items Added ({items.length})
+              <Card>
+                <CardHeader style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span>📦 Items Added ({items.length})</span>
                     {items.some(i => i._fromOcr) && (
                       <OcrBadge><ScanLine size={10}/>Contains OCR items — review editable fields</OcrBadge>
                     )}
-                  </CardHeader>
-                  <CardBody style={{padding:"8px 6px"}}>
-                    {items.some(i => i._fromOcr) && !isVerified && (
-                      <OcrWarnBox style={{marginBottom:8}}>
-                        <AlertCircle size={13} style={{verticalAlign:"middle",marginRight:4}}/>
-                        OCR items below are editable. Click any cell value to update batch, expiry, MRP, prices etc. before saving.
-                      </OcrWarnBox>
-                    )}
-                    <ScrollTable>
+                  </div>
+                </CardHeader>
+                <CardBody style={{padding:"8px 6px"}}>
+                  {items.length === 0 ? (
+                    <div style={{ padding: "32px 16px", textAlign: "center", color: colors.textMuted, fontSize: "0.85rem" }}>
+                      No items added yet. Click &quot;+ Add Item&quot; to enter medicines for this GRN.
+                    </div>
+                  ) : (
+                    <>
+                      {items.some(i => i._fromOcr) && !isVerified && (
+                        <OcrWarnBox style={{marginBottom:8}}>
+                          <AlertCircle size={13} style={{verticalAlign:"middle",marginRight:4}}/>
+                          OCR items below are editable. Click any cell value to update batch, expiry, MRP, prices etc. before saving.
+                        </OcrWarnBox>
+                      )}
+                      <ScrollTable>
                       <Table>
                         <thead><tr>
                           <Th style={{fontSize:"0.72rem"}}>#</Th>
@@ -2674,9 +3088,10 @@ const GRNGeneration = () => {
                         </tbody>
                       </Table>
                     </ScrollTable>
-                  </CardBody>
-                </Card>
-              )}
+                    </>
+                  )}
+                </CardBody>
+              </Card>
 
               {/* ── Financial Summary ── */}
               {items.length>0&&(
@@ -2911,6 +3326,39 @@ const GRNGeneration = () => {
           onClose={() => { setSavedDraftInfo(null); resetForm(); }}
         />
       )}
+
+      {/* ── MRP Alert Modal (Purchase Cost < Unit MRP condition) ── */}
+      <MrpAlertModal
+        show={showMrpAlert}
+        onClose={() => setShowMrpAlert(false)}
+      />
+
+      {/* ── Duplicate Invoice Warning Modal ── */}
+      <DuplicateInvoiceModal
+        info={duplicateInvoiceInfo}
+        onClose={() => setDuplicateInvoiceInfo(null)}
+        onProceed={() => {
+          setDuplicateInvoiceInfo(null);
+          saveGRN(true);
+        }}
+      />
+
+      {/* ── GST != 5% Confirmation Modal ── */}
+      <GstConfirmModal
+        info={gstConfirmInfo}
+        onConfirm={() => setGstConfirmInfo(null)}
+        onCancel={() => {
+          if (gstConfirmInfo) {
+            const reverted = {
+              ...curItem,
+              [gstConfirmInfo.field]: "RATE OF 5%",
+              [gstConfirmInfo.rateField]: "5"
+            }
+            setCurItem(recalcItem(reverted, gstConfirmInfo.field))
+          }
+          setGstConfirmInfo(null)
+        }}
+      />
 
     </PageWrapper>
   )

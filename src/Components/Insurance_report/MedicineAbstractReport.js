@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import { printInsuranceReport, exportInsuranceWord } from './printInsuranceReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -302,16 +303,25 @@ const PrintableSheet = styled.div`
   }
 `;
 
-const MedicineAbstractReport = () => {
+const MedicineAbstractReport = ({ isOldReport = false }) => {
     const navigate = useNavigate();
     const location = useLocation();
 
     // Query parameters
     const searchParams = new URLSearchParams(location.search);
+    const MIN_REPORT_DATE = dayjs('2026-11-15', 'YYYY-MM-DD');
+    const clampMinDate = (d) => (!isOldReport && d && d.isValid() && d.isBefore(MIN_REPORT_DATE, 'day') ? MIN_REPORT_DATE : d);
+    const parseAdmDate = (str) => {
+        if (!str) return dayjs(NaN);
+        const s = String(str).trim().slice(0, 10);
+        const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        return m ? dayjs(`${m[3]}-${m[2]}-${m[1]}`) : dayjs(s);
+    };
+
     const initialIp = searchParams.get('ip_number') || searchParams.get('ip_no') || '';
     const initialUhid = searchParams.get('uhid') || '';
-    const initialFrom = searchParams.get('from_date') || dayjs().subtract(60, 'day').format('YYYY-MM-DD');
-    const initialTo = searchParams.get('to_date') || dayjs().format('YYYY-MM-DD');
+    const initialFrom = searchParams.get('from_date') || (isOldReport ? '2026-09-13' : dayjs().subtract(60, 'day').format('YYYY-MM-DD'));
+    const initialTo = searchParams.get('to_date') || (isOldReport ? '2026-11-14' : dayjs().format('YYYY-MM-DD'));
 
     const [uhid, setUhid] = useState(initialUhid);
     const [ipNumber, setIpNumber] = useState(initialIp);
@@ -337,7 +347,8 @@ const MedicineAbstractReport = () => {
             const toStr = tDate ? tDate.format('YYYY-MM-DD') : '';
             const ipParam = targetIp ? targetIp.trim() : '';
             const uhidParam = targetUhid ? targetUhid.trim() : '';
-            const url = `${getBaseUrl.replace(/\/$/, '')}/report-medicine-abstract/?ip_number=${encodeURIComponent(ipParam)}&uhid=${encodeURIComponent(uhidParam)}&from_date=${fromStr}&to_date=${toStr}`;
+            const endpoint = isOldReport ? 'report-medicine-abstract-old' : 'report-medicine-abstract';
+            const url = `${getBaseUrl.replace(/\/$/, '')}/${endpoint}/?ip_number=${encodeURIComponent(ipParam)}&uhid=${encodeURIComponent(uhidParam)}&from_date=${fromStr}&to_date=${toStr}`;
 
             const res = await apiRequest(url, 'GET');
             if (res && res.success) {
@@ -385,11 +396,11 @@ const MedicineAbstractReport = () => {
                     let fD = fromDate;
                     let tD = toDate;
                     if (chosenAdm.admission_date) {
-                        const parsedStart = dayjs(chosenAdm.admission_date.slice(0, 10), 'DD/MM/YYYY');
+                        const parsedStart = parseAdmDate(chosenAdm.admission_date);
                         if (parsedStart.isValid()) {
-                            const parsedEnd = chosenAdm.discharge_date ? dayjs(chosenAdm.discharge_date.slice(0, 10), 'DD/MM/YYYY') : dayjs();
-                            fD = parsedStart;
-                            tD = parsedEnd.isValid() ? parsedEnd : dayjs();
+                            const parsedEnd = chosenAdm.discharge_date ? parseAdmDate(chosenAdm.discharge_date) : dayjs();
+                            fD = clampMinDate(parsedStart);
+                            tD = clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs());
                             setFromDate(fD);
                             setToDate(tD);
                         }
@@ -439,11 +450,11 @@ const MedicineAbstractReport = () => {
         let fD = fromDate;
         let tD = toDate;
         if (adm.admission_date) {
-            const parsedStart = dayjs(adm.admission_date.slice(0, 10), 'DD/MM/YYYY');
+            const parsedStart = parseAdmDate(adm.admission_date);
             if (parsedStart.isValid()) {
-                const parsedEnd = adm.discharge_date ? dayjs(adm.discharge_date.slice(0, 10), 'DD/MM/YYYY') : dayjs();
-                fD = parsedStart;
-                tD = parsedEnd.isValid() ? parsedEnd : dayjs();
+                const parsedEnd = adm.discharge_date ? parseAdmDate(adm.discharge_date) : dayjs();
+                fD = clampMinDate(parsedStart);
+                tD = clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs());
                 setFromDate(fD);
                 setToDate(tD);
             }
@@ -510,23 +521,37 @@ const MedicineAbstractReport = () => {
         const ws = XLSX.utils.json_to_sheet(excelRows);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Medicine Abstract');
-        XLSX.writeFile(wb, `Medicine_Abstract_${reportData.patient_info?.ip_number || 'Report'}.xlsx`);
+        const prefix = isOldReport ? 'Medicine_Abstract_OLD' : 'Medicine_Abstract';
+        XLSX.writeFile(wb, `${prefix}_${reportData.patient_info?.ip_number || 'Report'}.xlsx`);
     };
+
+    const getPrintWordOptions = () => ({
+        reportTitle: isOldReport ? 'Medicine Abstract Report (VIKAS)' : 'Medicine Abstract Report',
+        headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
+        patientInfo: {
+            uhid: patient?.op_number || patient?.uhid,
+            ip_number: patient?.ip_number || ipNumber,
+            patient_name: patient?.patient_name,
+            age_gender: patient?.age_gender,
+            admitted_date: patient?.admitted_date,
+            discharge_date: patient?.discharge_date,
+            doctor: patient?.doctor_name || patient?.doctor,
+            company: patient?.company || patient?.insurance_company || patient?.company_name || '-'
+        },
+        orientation: 'portrait',
+        filename: `${isOldReport ? 'Medicine_Abstract_VIKAS' : 'Medicine_Abstract'}_${(patient?.ip_number || ipNumber || 'Report')}`
+    });
 
     const handlePrint = () => {
         const el = document.getElementById('medicine-abstract-sheet');
         if (!el) return;
-        printInsuranceReport('medicine-abstract-sheet', {
-            reportTitle: 'Medicine Abstract Report',
-            patientInfo: {
-                uhid: patient?.op_number || patient?.uhid,
-                ip_number: patient?.ip_number || ipNumber,
-                patient_name: patient?.patient_name,
-                doctor: patient?.doctor_name || patient?.doctor,
-                company: patient?.company || patient?.insurance_company || patient?.company_name || '-'
-            },
-            orientation: 'portrait'
-        });
+        printInsuranceReport('medicine-abstract-sheet', getPrintWordOptions());
+    };
+
+    const handleDownloadWord = () => {
+        const el = document.getElementById('medicine-abstract-sheet');
+        if (!el) return;
+        exportInsuranceWord('medicine-abstract-sheet', getPrintWordOptions());
     };
 
     const patient = reportData?.patient_info;
@@ -542,8 +567,8 @@ const MedicineAbstractReport = () => {
                         <ArrowLeft size={18} />
                     </button>
                     <div className="title-box">
-                        <h2>Medicine Abstract Report</h2>
-                        <p>Specialized Insurance Inpatient Dispensation & GST Ledger</p>
+                        <h2>{isOldReport ? 'Medicine Abstract Report (OLD)' : 'Medicine Abstract Report'}</h2>
+                        <p>{isOldReport ? 'Historical Insurance Inpatient Dispensation & GST Ledger (Sep–Nov 2026)' : 'Specialized Insurance Inpatient Dispensation & GST Ledger'}</p>
                     </div>
                 </div>
 
@@ -595,12 +620,14 @@ const MedicineAbstractReport = () => {
                     <DatePicker
                         value={fromDate}
                         format="DD/MM/YYYY"
+                        disabledDate={isOldReport ? undefined : (current) => current && current.isBefore(MIN_REPORT_DATE, 'day')}
                         onChange={(d) => setFromDate(d || dayjs())}
                         style={{ height: 36, borderRadius: 8 }}
                     />
                     <DatePicker
                         value={toDate}
                         format="DD/MM/YYYY"
+                        disabledDate={isOldReport ? undefined : (current) => current && current.isBefore(MIN_REPORT_DATE, 'day')}
                         onChange={(d) => setToDate(d || dayjs())}
                         style={{ height: 36, borderRadius: 8 }}
                     />
@@ -610,6 +637,9 @@ const MedicineAbstractReport = () => {
                     </button>
                     <button className="btn-excel" onClick={handleExcelExport}>
                         <Download size={15} /> Excel
+                    </button>
+                    <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                        <FileText size={15} /> Word
                     </button>
                     <button className="btn-print" onClick={handlePrint}>
                         <Printer size={15} /> Print
@@ -624,7 +654,7 @@ const MedicineAbstractReport = () => {
                         <div className="hosp-name">SHANMUGA HOSPITAL LIMITED</div>
                         <div className="hosp-addr">51/24.Saradha College Road, Salem - 636007</div>
                         <div className="hosp-phone">04272706666</div>
-                        <div className="rep-name">Medicine Abstract Report</div>
+                        <div className="rep-name">{isOldReport ? 'Medicine Abstract Report (OLD)' : 'Medicine Abstract Report'}</div>
                     </div>
 
                     <div className="divider-line" />
