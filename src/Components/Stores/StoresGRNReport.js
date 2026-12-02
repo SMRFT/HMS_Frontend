@@ -727,10 +727,66 @@ const StoresGRNReport = () => {
     });
     const [submitting, setSubmitting] = useState(false);
 
+    // Purchase Return Approval tab & modal state
+    const [activeTab, setActiveTab] = useState('GRN');
+    const [purchaseReturns, setPurchaseReturns] = useState([]);
+    const [loadingReturns, setLoadingReturns] = useState(false);
+    const [returnStatusFilter, setReturnStatusFilter] = useState('ALL');
+    const [returnSearch, setReturnSearch] = useState('');
+    const [selectedReturnForApproval, setSelectedReturnForApproval] = useState(null);
+    const [approvingReturn, setApprovingReturn] = useState(false);
+
+    const isReturnApproved = (ret) => Boolean(
+        ret?.is_approved || ['APPROVED', 'COMPLETED'].includes(String(ret?.status || '').toUpperCase())
+    );
+
+    const fetchPurchaseReturns = async () => {
+        try {
+            setLoadingReturns(true);
+            const response = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-purchase-returns/`, 'GET');
+            if (response?.success && response.data) {
+                const list = Array.isArray(response.data) ? response.data : (Array.isArray(response.data?.data) ? response.data.data : []);
+                setPurchaseReturns(list);
+            } else {
+                setPurchaseReturns([]);
+            }
+        } catch (err) {
+            console.error("Error fetching purchase returns:", err);
+            setPurchaseReturns([]);
+        } finally {
+            setLoadingReturns(false);
+        }
+    };
+
+    const confirmApprovePurchaseReturn = async () => {
+        if (!selectedReturnForApproval) return;
+        try {
+            setApprovingReturn(true);
+            const response = await apiRequest(
+                `${getBaseUrl.replace(/\/$/, '')}/stores-purchase-returns/${encodeURIComponent(selectedReturnForApproval.return_id)}/`,
+                'PATCH',
+                { is_approved: true, status: 'APPROVED', action: 'approve' }
+            );
+            if (response?.success) {
+                alert(`Purchase Return ${selectedReturnForApproval.return_id} approved successfully! Return quantity has been deducted from Item Master.`);
+                setSelectedReturnForApproval(null);
+                fetchPurchaseReturns();
+            } else {
+                alert("Error approving Purchase Return: " + (response?.error?.message || response?.error || "Unknown error"));
+            }
+        } catch (err) {
+            console.error("Error approving purchase return:", err);
+            alert("Error approving Purchase Return.");
+        } finally {
+            setApprovingReturn(false);
+        }
+    };
+
     useEffect(() => { 
         fetchGRNs(); 
         fetchVendors();
         fetchDepartments();
+        fetchPurchaseReturns();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -1701,7 +1757,7 @@ const StoresGRNReport = () => {
                 }}>
                     <div>
                         <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: '700', color: colors.textMain }}>Stores GRN Report</h1>
-                        <p style={{ margin: '4px 0 0', color: colors.textMuted, fontSize: '0.9rem' }}>Comprehensive view of your goods receipt inventory</p>
+                        <p style={{ margin: '4px 0 0', color: colors.textMuted, fontSize: '0.9rem' }}>Comprehensive view of your goods receipt inventory & purchase return approvals</p>
                     </div>
                     <div style={{ display: 'flex', gap: '12px' }}>
                         <Button 
@@ -1730,6 +1786,214 @@ const StoresGRNReport = () => {
                     </div>
                 </div>
 
+                {/* Tab Switcher: GRN Report vs Purchase Return Approvals */}
+                {(() => {
+                    const pendingReturnsCount = purchaseReturns.filter(r => !isReturnApproved(r)).length;
+                    return (
+                        <div style={{ display: 'flex', gap: '10px', padding: '12px 40px 0', background: '#f8fafc', borderBottom: `1px solid ${colors.border}` }}>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('GRN')}
+                                style={{
+                                    padding: '10px 20px',
+                                    border: 'none',
+                                    borderBottom: activeTab === 'GRN' ? `3px solid ${colors.primary}` : '3px solid transparent',
+                                    background: activeTab === 'GRN' ? '#ffffff' : 'transparent',
+                                    color: activeTab === 'GRN' ? colors.primary : colors.textMuted,
+                                    fontWeight: '700',
+                                    fontSize: '0.9rem',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px 8px 0 0'
+                                }}
+                            >
+                                GRN Report ({filteredGrns.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('PURCHASE_RETURNS')}
+                                style={{
+                                    padding: '10px 20px',
+                                    border: 'none',
+                                    borderBottom: activeTab === 'PURCHASE_RETURNS' ? '3px solid #ea580c' : '3px solid transparent',
+                                    background: activeTab === 'PURCHASE_RETURNS' ? '#ffffff' : 'transparent',
+                                    color: activeTab === 'PURCHASE_RETURNS' ? '#ea580c' : colors.textMuted,
+                                    fontWeight: '700',
+                                    fontSize: '0.9rem',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px 8px 0 0',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '8px'
+                                }}
+                            >
+                                <span>Purchase Return Approvals</span>
+                                {pendingReturnsCount > 0 && (
+                                    <span style={{
+                                        background: '#ea580c',
+                                        color: '#ffffff',
+                                        borderRadius: '999px',
+                                        padding: '2px 8px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '800'
+                                    }}>
+                                        {pendingReturnsCount} Pending
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+                    );
+                })()}
+
+                {activeTab === 'PURCHASE_RETURNS' ? (() => {
+                    const filteredReturnsList = purchaseReturns.filter(ret => {
+                        const approved = isReturnApproved(ret);
+                        if (returnStatusFilter === 'PENDING' && approved) return false;
+                        if (returnStatusFilter === 'APPROVED' && !approved) return false;
+                        if (returnSearch.trim()) {
+                            const q = returnSearch.trim().toLowerCase();
+                            const match =
+                                String(ret.return_id || '').toLowerCase().includes(q) ||
+                                String(ret.debit_note_no || '').toLowerCase().includes(q) ||
+                                String(ret.grn_number || '').toLowerCase().includes(q) ||
+                                String(ret.vendor_name || ret.vendor_id || '').toLowerCase().includes(q);
+                            if (!match) return false;
+                        }
+                        return true;
+                    });
+                    return (
+                        <div style={{ padding: '24px 40px', background: '#ffffff' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    {[
+                                        { key: 'ALL', label: `All (${purchaseReturns.length})` },
+                                        { key: 'PENDING', label: `Pending (${purchaseReturns.filter(r => !isReturnApproved(r)).length})` },
+                                        { key: 'APPROVED', label: `Approved (${purchaseReturns.filter(r => isReturnApproved(r)).length})` }
+                                    ].map(opt => (
+                                        <button
+                                            key={opt.key}
+                                            type="button"
+                                            onClick={() => setReturnStatusFilter(opt.key)}
+                                            style={{
+                                                padding: '7px 14px',
+                                                borderRadius: '8px',
+                                                border: `1px solid ${returnStatusFilter === opt.key ? colors.primary : colors.border}`,
+                                                background: returnStatusFilter === opt.key ? colors.primary : '#f8fafc',
+                                                color: returnStatusFilter === opt.key ? '#ffffff' : colors.textMain,
+                                                fontWeight: '700',
+                                                fontSize: '0.82rem',
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                    <Input
+                                        type="text"
+                                        placeholder="Search Return ID, Debit Note, GRN, Vendor..."
+                                        value={returnSearch}
+                                        onChange={e => setReturnSearch(e.target.value)}
+                                        style={{ minWidth: '260px' }}
+                                    />
+                                    <Button secondary type="button" onClick={fetchPurchaseReturns} style={{ padding: '8px 14px' }}>
+                                        <RotateCcw size={14} /> Refresh
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <div style={{ border: `1px solid ${colors.border}`, borderRadius: '10px', overflowX: 'auto' }}>
+                                <Table>
+                                    <thead>
+                                        <Tr>
+                                            <Th>Return ID</Th>
+                                            <Th>Debit Note No</Th>
+                                            <Th>Against GRN</Th>
+                                            <Th>Return Date</Th>
+                                            <Th>Vendor</Th>
+                                            <Th>Reason</Th>
+                                            <Th style={{ textAlign: 'center' }}>Items</Th>
+                                            <Th style={{ textAlign: 'right' }}>Return Value</Th>
+                                            <Th style={{ textAlign: 'center' }}>Status</Th>
+                                            <Th style={{ textAlign: 'center' }}>Action</Th>
+                                        </Tr>
+                                    </thead>
+                                    <tbody>
+                                        {loadingReturns ? (
+                                            <Tr>
+                                                <Td colSpan="10" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
+                                                    Loading Purchase Returns...
+                                                </Td>
+                                            </Tr>
+                                        ) : filteredReturnsList.length === 0 ? (
+                                            <Tr>
+                                                <Td colSpan="10" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
+                                                    No purchase returns found.
+                                                </Td>
+                                            </Tr>
+                                        ) : (
+                                            filteredReturnsList.map(ret => {
+                                                const approved = isReturnApproved(ret);
+                                                return (
+                                                    <Tr key={ret.return_id}>
+                                                        <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
+                                                        <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
+                                                        <Td style={{ fontWeight: '600' }}>{ret.grn_number || 'N/A'}</Td>
+                                                        <Td>{ret.return_date}</Td>
+                                                        <Td>{ret.vendor_name || ret.vendor_id || '—'}</Td>
+                                                        <Td>
+                                                            <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700', background: '#ecfdf5', color: '#059669' }}>
+                                                                {ret.return_reason || 'DAMAGED'}
+                                                            </span>
+                                                        </Td>
+                                                        <Td style={{ textAlign: 'center' }}>{(ret.items || []).length}</Td>
+                                                        <Td style={{ textAlign: 'right', fontWeight: '700', color: '#059669' }}>
+                                                            ₹{parseFloat(ret.total_return_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                                        </Td>
+                                                        <Td style={{ textAlign: 'center' }}>
+                                                            {approved ? (
+                                                                <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '700', background: '#dcfce7', color: '#15803d' }}>
+                                                                    Verified
+                                                                </span>
+                                                            ) : (
+                                                                <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '700', background: '#fef3c7', color: '#b45309' }}>
+                                                                    Pending
+                                                                </span>
+                                                            )}
+                                                        </Td>
+                                                        <Td style={{ textAlign: 'center' }}>
+                                                            <Button
+                                                                disabled={approved}
+                                                                onClick={() => setSelectedReturnForApproval(ret)}
+                                                                style={{
+                                                                    padding: '6px 12px',
+                                                                    background: approved ? '#ecfdf5' : '#ea580c',
+                                                                    color: approved ? '#059669' : '#ffffff',
+                                                                    border: approved ? '1px solid #a7f3d0' : 'none',
+                                                                    borderRadius: '6px',
+                                                                    fontWeight: '700',
+                                                                    fontSize: '0.8rem',
+                                                                    display: 'inline-flex',
+                                                                    alignItems: 'center',
+                                                                    gap: '5px',
+                                                                    cursor: approved ? 'not-allowed' : 'pointer'
+                                                                }}
+                                                            >
+                                                                <CheckCheck size={14} />
+                                                                {approved ? 'Verified' : 'Confirm'}
+                                                            </Button>
+                                                        </Td>
+                                                    </Tr>
+                                                );
+                                            })
+                                        )}
+                                    </tbody>
+                                </Table>
+                            </div>
+                        </div>
+                    );
+                })() : (
+                <>
                 {/* Quick Stats Grid */}
                 <StatsGrid>
                     <StatsCard>
@@ -2105,6 +2369,8 @@ const StoresGRNReport = () => {
                         </div>
                     </div>
                 </div>
+                </>
+                )}
             </Container>
 
             {/* Payment Modal */}
@@ -2684,6 +2950,84 @@ const StoresGRNReport = () => {
                                 >
                                     <Trash2 size={16} />
                                     {cancelling ? 'Cancelling GRN...' : 'Confirm Cancellation'}
+                                </Button>
+                            </div>
+                        </ModalBody>
+                    </ModalContainer>
+                </ModalOverlay>
+            )}
+
+            {/* Verify & Approve Purchase Return Modal */}
+            {selectedReturnForApproval && (
+                <ModalOverlay onClick={e => e.target === e.currentTarget && !approvingReturn && setSelectedReturnForApproval(null)}>
+                    <ModalContainer style={{ maxWidth: '800px', width: '95%' }}>
+                        <ModalHeader style={{ background: '#0e7490', color: 'white', padding: '14px 20px' }}>
+                            <ModalTitle style={{ color: 'white', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <CheckCheck size={18} />
+                                <span>Verify & Approve Purchase Return:</span>
+                                <span style={{ fontWeight: 800 }}>{selectedReturnForApproval.return_id}</span>
+                            </ModalTitle>
+                            <CloseButton style={{ color: 'white' }} onClick={() => !approvingReturn && setSelectedReturnForApproval(null)}>✕</CloseButton>
+                        </ModalHeader>
+                        <ModalBody style={{ padding: '20px' }}>
+                            <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '8px', padding: '14px 16px', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', fontSize: '0.85rem' }}>
+                                <div>
+                                    <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>DEBIT NOTE NO</div>
+                                    <div style={{ fontWeight: '700', color: '#0f766e' }}>{selectedReturnForApproval.debit_note_no || selectedReturnForApproval.return_id}</div>
+                                </div>
+                                <div>
+                                    <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>AGAINST GRN</div>
+                                    <div style={{ fontWeight: '700' }}>{selectedReturnForApproval.grn_number || 'N/A'}</div>
+                                </div>
+                                <div>
+                                    <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>VENDOR</div>
+                                    <div style={{ fontWeight: '700' }}>{selectedReturnForApproval.vendor_name || selectedReturnForApproval.vendor_id}</div>
+                                </div>
+                                <div>
+                                    <div style={{ color: colors.textMuted, fontSize: '0.72rem', fontWeight: '700' }}>TOTAL DEBIT</div>
+                                    <div style={{ fontWeight: '800', color: '#059669' }}>₹{parseFloat(selectedReturnForApproval.total_return_amount || 0).toFixed(2)}</div>
+                                </div>
+                            </div>
+
+                            <Table style={{ fontSize: '0.84rem', marginBottom: '16px' }}>
+                                <thead>
+                                    <Tr>
+                                        <Th>#</Th>
+                                        <Th>Item</Th>
+                                        <Th>Batch</Th>
+                                        <Th style={{ textAlign: 'right' }}>Return Qty</Th>
+                                        <Th style={{ textAlign: 'right' }}>Unit Rate</Th>
+                                        <Th style={{ textAlign: 'right' }}>Debit Amt</Th>
+                                    </Tr>
+                                </thead>
+                                <tbody>
+                                    {(selectedReturnForApproval.items || []).map((it, idx) => (
+                                        <Tr key={idx}>
+                                            <Td>{idx + 1}</Td>
+                                            <Td style={{ fontWeight: '600' }}>{it.itemName || it.item_id}</Td>
+                                            <Td>{it.batch_no || '-'}</Td>
+                                            <Td style={{ textAlign: 'right', fontWeight: '700', color: '#ea580c' }}>{it.return_qty || it.quantity}</Td>
+                                            <Td style={{ textAlign: 'right' }}>₹{parseFloat(it.unit_price || it.rate || 0).toFixed(2)}</Td>
+                                            <Td style={{ textAlign: 'right', fontWeight: '700' }}>₹{parseFloat(it.total_return_amount || 0).toFixed(2)}</Td>
+                                        </Tr>
+                                    ))}
+                                </tbody>
+                            </Table>
+
+                            <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', padding: '10px 14px', fontSize: '0.82rem', color: '#9a3412', marginBottom: '18px' }}>
+                                Approving this Purchase Return will deduct the returned quantities from Item Master stock and finalize Debit Note <strong>{selectedReturnForApproval.debit_note_no || selectedReturnForApproval.return_id}</strong>.
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                                <Button secondary disabled={approvingReturn} onClick={() => setSelectedReturnForApproval(null)} style={{ padding: '10px 25px' }}>
+                                    Cancel
+                                </Button>
+                                <Button
+                                    onClick={confirmApprovePurchaseReturn}
+                                    disabled={approvingReturn}
+                                    style={{ background: '#16a34a', color: 'white', padding: '10px 30px', fontWeight: 'bold' }}
+                                >
+                                    {approvingReturn ? 'Approving...' : 'Confirm & Approve Return'}
                                 </Button>
                             </div>
                         </ModalBody>

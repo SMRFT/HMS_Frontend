@@ -806,6 +806,7 @@ const emptyForm = {
   is_pack_return_CSSD: false,
 };
 
+
 const ActionPopover = ({
   s,
   anchorEl,
@@ -1538,6 +1539,25 @@ const SurgerySchedule = () => {
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingSearch, setPendingSearch] = useState("");
   const [expandedPendingReqs, setExpandedPendingReqs] = useState(new Set());
+
+  // ── Mandatory fields required to enable Quick Requisition buttons ─────────
+  const missingRequisitionFields = useMemo(() => {
+    const missing = [];
+    if (!String(formData.ip_number || "").trim()) missing.push("IP No");
+    if (!String(formData.ot_id || "").trim()) missing.push("Operation Theater");
+    if (!String(formData.surgery_name || "").trim()) missing.push("Surgery Name");
+    if (!String(formData.surgeon_id || "").trim()) missing.push("Scheduled Surgeon");
+    if (!formData.scheduled_date) missing.push("Scheduled Date");
+    return missing;
+  }, [
+    formData.ip_number,
+    formData.ot_id,
+    formData.surgery_name,
+    formData.surgeon_id,
+    formData.scheduled_date,
+  ]);
+
+  const requisitionsEnabled = missingRequisitionFields.length === 0;
 
 
   // ── Helper to check if time slot is disabled due to active schedule ──
@@ -3167,1210 +3187,1195 @@ const SurgerySchedule = () => {
         {activeTab === "schedule" && (
           <>
 
-        {/* ── Form Panel ──────────────────────────────────────────────────── */}
-        {showForm && (
-          <FormPanel>
-            {/* Form Top Header & Quick Requisitions */}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 12,
-                paddingBottom: 14,
-                marginBottom: 16,
-                borderBottom: "1px solid #e2e8f0",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span
+            {/* ── Form Panel ──────────────────────────────────────────────────── */}
+            {showForm && (
+              <FormPanel>
+                {/* Form Top Header & Quick Requisitions */}
+                <div
                   style={{
-                    fontSize: "0.98rem",
-                    fontWeight: 700,
-                    color: colors.primaryDark,
-                  }}
-                >
-                  {editItem
-                    ? `✏️ Edit Surgery Schedule (#${editItem.reference_no})`
-                    : "＋ New Surgery Schedule"}
-                </span>
-                {formData.patient_name && (
-                  <span
-                    style={{
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                      background: "#f0fdfa",
-                      color: colors.primary,
-                      border: "1px solid #ccfbf1",
-                      borderRadius: 16,
-                      padding: "2px 10px",
-                    }}
-                  >
-                    👤 {formData.patient_name} (IP: {formData.ip_number || "—"})
-                  </span>
-                )}
-              </div>
-
-              {/* Quick Navigation to Requisition Pages */}
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  flexWrap: "wrap",
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    color: "#64748b",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    marginRight: 4,
-                  }}
-                >
-                  Quick Requisitions:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetIp = formData.ip_number || editItem?.ip_number;
-                    if (!targetIp) {
-                      toast.warning(
-                        "Please select or enter patient IP Number first"
-                      );
-                      return;
-                    }
-                    raiseLabRequest({
-                      ...editItem,
-                      ...formData,
-                      ip_number: targetIp,
-                      reference_no:
-                        editItem?.reference_no || formData.surgeryRef || "",
-                    });
-                  }}
-                  style={{
-                    display: "inline-flex",
+                    display: "flex",
+                    justifyContent: "space-between",
                     alignItems: "center",
-                    gap: 6,
-                    background: "#0891b2",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: 6,
-                    padding: "6px 12px",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    boxShadow: "0 1px 3px rgba(8, 145, 178, 0.2)",
-                    transition: "all 0.15s",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    paddingBottom: 14,
+                    marginBottom: 16,
+                    borderBottom: "1px solid #e2e8f0",
                   }}
-                  title="Navigate to Lab Billing / Request page"
                 >
-                  <FlaskConical size={14} /> Lab Request
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetIp = formData.ip_number || editItem?.ip_number;
-                    if (!targetIp) {
-                      toast.warning(
-                        "Please select or enter patient IP Number first"
-                      );
-                      return;
-                    }
-                    raiseMedicineRequest({
-                      ...editItem,
-                      ...formData,
-                      ip_number: targetIp,
-                      reference_no:
-                        editItem?.reference_no || formData.surgeryRef || "",
-                    });
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    background: "#7c3aed",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: 6,
-                    padding: "6px 12px",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    boxShadow: "0 1px 3px rgba(124, 58, 237, 0.2)",
-                    transition: "all 0.15s",
-                  }}
-                  title="Navigate to OT Medicine Request page"
-                >
-                  <Pill size={14} /> Medicine Request
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetIp = formData.ip_number || editItem?.ip_number;
-                    if (!targetIp) {
-                      toast.warning(
-                        "Please select or enter patient IP Number first"
-                      );
-                      return;
-                    }
-                    raiseImplantRequest({
-                      ...editItem,
-                      ...formData,
-                      ip_number: targetIp,
-                      reference_no:
-                        editItem?.reference_no || formData.surgeryRef || "",
-                    });
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    background: "#b45309",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: 6,
-                    padding: "6px 12px",
-                    fontSize: "0.78rem",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    boxShadow: "0 1px 3px rgba(180, 83, 9, 0.2)",
-                    transition: "all 0.15s",
-                  }}
-                  title="Navigate to OT Implant Request page"
-                >
-                  <Hammer size={14} /> Implant Request
-                </button>
-              </div>
-            </div>
-
-            <FormGrid>
-              {/* UHID */}
-              {/* UHID No */}
-              <FormGroup span={2}>
-                <Label>UHID No</Label>
-                <SearchIconInput>
-                  <input
-                    name="uhid_no"
-                    placeholder="e.g. 022 or 22"
-                    value={formData.uhid_no}
-                    onChange={handleChange}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        openUhidModal();
-                      }
-                    }}
-                  />
-                  <button type="button" onClick={openUhidModal}>
-                    <Search size={14} />
-                  </button>
-                </SearchIconInput>
-              </FormGroup>
-
-              {/* IP No */}
-              <FormGroup span={2}>
-                <Label>
-                  IP No <Required>*</Required>
-                </Label>
-                <SearchIconInput>
-                  <input
-                    name="ip_number"
-                    placeholder="e.g. 022 or 22"
-                    value={formData.ip_number}
-                    onChange={handleChange}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        openIpModal();
-                      }
-                    }}
-                  />
-                  <button type="button" onClick={openIpModal}>
-                    <Search size={14} />
-                  </button>
-                </SearchIconInput>
-              </FormGroup>
-
-              {/* Patient Name */}
-              <FormGroup span={3}>
-                <Label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
-                  <span>Patient Name</span>
-                  {formData.is_high_risk && (
-                    <HighRiskBadge reason={formData.high_risk_reason} size="sm" />
-                  )}
-                </Label>
-                <ReadonlyInput value={formData.patient_name} readOnly />
-              </FormGroup>
-
-              {/* Address */}
-              <FormGroup span={2}>
-                <Label>Address Line 1</Label>
-                <ReadonlyInput value={formData.address} readOnly />
-              </FormGroup>
-
-              {/* Age */}
-              <FormGroup span={1}>
-                <Label>Age</Label>
-                <AgeGroup>
-                  <input placeholder="Year" value={formData.age} readOnly />
-                  <input
-                    placeholder="Age Type"
-                    value={formData.age_type}
-                    readOnly
-                  />
-                </AgeGroup>
-              </FormGroup>
-
-              {/* Gender */}
-              <FormGroup span={1}>
-                <Label>Gender</Label>
-                <ReadonlyInput value={formData.gender} readOnly />
-              </FormGroup>
-
-              {/* Operation Theater */}
-              <FormGroup span={2}>
-                <Label>
-                  Operation Theater <Required>*</Required>
-                </Label>
-                <Select
-                  name="ot_id"
-                  value={formData.ot_id}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {otOptions.map((o) => (
-                    <option key={o.ot_id} value={o.ot_id}>
-                      {o.ot_name}
-                    </option>
-                  ))}
-                </Select>
-              </FormGroup>
-
-              {/* Bill Type — Surgery / Cath Lab */}
-              <FormGroup span={2}>
-                <Label>Bill Type</Label>
-                <Select
-                  name="billTypeNo"
-                  value={formData.billTypeNo}
-                  onChange={handleBillTypeChange}
-                >
-                  {BILL_TYPE_OPTIONS.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label}
-                    </option>
-                  ))}
-                </Select>
-              </FormGroup>
-
-              {/* Surgery Name — loaded from investigation-items for the chosen bill type */}
-              <FormGroup span={2}>
-                <Label>
-                  Surgery Name <Required>*</Required>
-                </Label>
-                <Select
-                  name="surgery_name"
-                  value={formData.surgery_name}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {surgicalItems.map((s) => (
-                    <option key={s.itemName} value={s.itemName}>
-                      {s.itemName}
-                    </option>
-                  ))}
-                  {/* Keep the saved name visible while editing, before the list loads */}
-                  {formData.surgery_name &&
-                    !surgicalItems.some(
-                      (s) => s.itemName === formData.surgery_name,
-                    ) && (
-                      <option value={formData.surgery_name}>
-                        {formData.surgery_name}
-                      </option>
-                    )}
-                </Select>
-              </FormGroup>
-              {/* Scheduled Surgeon — type to search doctors */}
-              <FormGroup span={3}>
-                <Label>
-                  Scheduled Surgeon <Required>*</Required>
-                </Label>
-                <SearchableSelect
-                  name="surgeon_id"
-                  value={formData.surgeon_id}
-                  onChange={handleChange}
-                  options={doctorOptions}
-                  placeholder="-- Select --"
-                />
-              </FormGroup>
-
-              {/* Scheduled Date */}
-              <FormGroup span={2}>
-                <Label>
-                  Scheduled Date <Required>*</Required>
-                </Label>
-                <DateInput
-                  type="date"
-                  name="scheduled_date"
-                  value={formData.scheduled_date}
-                  onChange={handleChange}
-                  style={{ width: "100%" }}
-                />
-              </FormGroup>
-
-              {/* Start Time */}
-              <FormGroup span={2}>
-                <Label>Start Time</Label>
-                <Select
-                  name="startTime"
-                  value={formData.startTime}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {formData.startTime &&
-                    !timeOptions.some((t) => t.value === formData.startTime) && (
-                      <option value={formData.startTime}>
-                        {formData.startTime}
-                      </option>
-                    )}
-                  {timeOptions.map((t) => {
-                    const disabled = isTimeDisabled(t.value);
-                    return (
-                      <option key={t.value} value={t.value} disabled={disabled}>
-                        {t.label} {disabled ? " (Confirmed)" : ""}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </FormGroup>
-
-              {/* End Time */}
-              <FormGroup span={2}>
-                <Label>End Time</Label>
-                <Select
-                  name="endTime"
-                  value={formData.endTime}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {formData.endTime &&
-                    !timeOptions.some((t) => t.value === formData.endTime) && (
-                      <option value={formData.endTime}>
-                        {formData.endTime}
-                      </option>
-                    )}
-                  {timeOptions.map((t) => {
-                    const isConfirmed = isEndTimeDisabled(t.value);
-                    const isBeforeStart =
-                      formData.startTime && t.value <= formData.startTime;
-                    const disabled = isConfirmed || isBeforeStart;
-                    return (
-                      <option key={t.value} value={t.value} disabled={disabled}>
-                        {t.label} {isConfirmed ? " (Confirmed)" : ""}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </FormGroup>
-
-              {/* Surgery Type */}
-              <FormGroup span={2}>
-                <Label>Surgery Type</Label>
-                <RadioGroup>
-                  <label>
-                    <input
-                      type="radio"
-                      name="surgery_type"
-                      value="Major"
-                      checked={formData.surgery_type === "Major"}
-                      onChange={handleChange}
-                    />
-                    Major
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="surgery_type"
-                      value="Minor"
-                      checked={formData.surgery_type === "Minor"}
-                      onChange={handleChange}
-                    />
-                    Minor
-                  </label>
-                </RadioGroup>
-              </FormGroup>
-
-              {/* Emergency Case */}
-              <FormGroup span={1}>
-                <Label>&nbsp;</Label>
-                <CheckLabel>
-                  <input
-                    type="checkbox"
-                    name="is_emergency"
-                    checked={formData.is_emergency}
-                    onChange={handleChange}
-                  />
-                  Emergency Case
-                </CheckLabel>
-              </FormGroup>
-
-              {/* Anaesthetist — type to search doctors */}
-              <FormGroup span={2}>
-                <Label>Anaesthetist</Label>
-                <SearchableSelect
-                  name="anaesthetist_id"
-                  value={formData.anaesthetist_id}
-                  onChange={handleChange}
-                  options={doctorOptions}
-                  placeholder="-- Select --"
-                />
-              </FormGroup>
-
-              {/* Anesthesia Name */}
-              <FormGroup span={3}>
-                <Label>Anesthesia Name</Label>
-                <Select
-                  name="anesthesia_id"
-                  value={formData.anesthesia_id}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {anesNameOptions.map((a) => (
-                    <option key={a.anesthesia_id} value={a.anesthesia_id}>
-                      {a.anesthesia_name}
-                    </option>
-                  ))}
-                </Select>
-              </FormGroup>
-
-              {/* Diagnosis */}
-              <FormGroup span={2}>
-                <Label>Diagnosis</Label>
-                <Select
-                  name="diagnosis"
-                  value={formData.diagnosis}
-                  onChange={handleChange}
-                >
-                  <option value="">-- Select --</option>
-                  {diagnosisOptions.map((d) => (
-                    <option
-                      key={d.diagnostics_id ?? d.id ?? d.diagnostics_name}
-                      value={d.diagnostics_name}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span
+                      style={{
+                        fontSize: "0.98rem",
+                        fontWeight: 700,
+                        color: colors.primaryDark,
+                      }}
                     >
-                      {d.diagnostics_name}
-                    </option>
-                  ))}
-                  {/* Fallback: show saved value if not in current list */}
-                  {formData.diagnosis &&
-                    !diagnosisOptions.find(
-                      (d) => d.diagnostics_name === formData.diagnosis,
-                    ) && (
-                      <option value={formData.diagnosis}>
-                        {formData.diagnosis}
-                      </option>
+                      {editItem
+                        ? `✏️ Edit Surgery Schedule (#${editItem.reference_no})`
+                        : "＋ New Surgery Schedule"}
+                    </span>
+                    {formData.patient_name && (
+                      <span
+                        style={{
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          background: "#f0fdfa",
+                          color: colors.primary,
+                          border: "1px solid #ccfbf1",
+                          borderRadius: 16,
+                          padding: "2px 10px",
+                        }}
+                      >
+                        👤 {formData.patient_name} (IP: {formData.ip_number || "—"})
+                      </span>
                     )}
-                </Select>
-              </FormGroup>
+                  </div>
 
-              {/* Patient Type Info — shown in the empty grid space next to Diagnosis */}
-              <FormGroup span={3} style={{ justifyContent: "flex-end" }}>
-                {formData.customer_type ? (
+                  {/* Quick Navigation to Requisition Pages */}
                   <div
                     style={{
                       display: "flex",
                       flexDirection: "column",
-                      gap: 2,
-                      background: "#eff6ff",
-                      border: "1px solid #bfdbfe",
-                      borderRadius: 7,
-                      padding: "5px 12px",
-                      alignSelf: "flex-end",
+                      alignItems: "flex-end",
+                      gap: 6,
                     }}
                   >
-                    <span
+                    {/* Hint shown only while mandatory fields are missing */}
+                    {!requisitionsEnabled && (
+                      <div
+                        style={{
+                          fontSize: "0.74rem",
+                          fontWeight: 600,
+                          color: "#b45309",
+                          background: "#fffbeb",
+                          border: "1px solid #fde68a",
+                          borderRadius: 6,
+                          padding: "3px 10px",
+                        }}
+                      >
+                        ⚠️ Fill the mandatory fields to enable these buttons
+                      </div>
+                    )}
+
+                    <div
                       style={{
-                        fontSize: "0.68rem",
-                        color: "#64748b",
-                        fontWeight: 500,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
                       }}
                     >
-                      Customer Type
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "0.82rem",
-                        fontWeight: 700,
-                        color: "#1d4ed8",
-                      }}
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 700,
+                          color: "#64748b",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          marginRight: 4,
+                        }}
+                      >
+                        Quick Requisitions:
+                      </span>
+
+                      {[
+                        {
+                          key: "lab",
+                          label: "Lab Request",
+                          icon: <FlaskConical size={14} />,
+                          bg: "#0891b2",
+                          shadow: "rgba(8, 145, 178, 0.2)",
+                          handler: raiseLabRequest,
+                          title: "Navigate to Lab Billing / Request page",
+                        },
+                        {
+                          key: "medicine",
+                          label: "Medicine Request",
+                          icon: <Pill size={14} />,
+                          bg: "#7c3aed",
+                          shadow: "rgba(124, 58, 237, 0.2)",
+                          handler: raiseMedicineRequest,
+                          title: "Navigate to OT Medicine Request page",
+                        },
+                        {
+                          key: "implant",
+                          label: "Implant Request",
+                          icon: <Hammer size={14} />,
+                          bg: "#b45309",
+                          shadow: "rgba(180, 83, 9, 0.2)",
+                          handler: raiseImplantRequest,
+                          title: "Navigate to OT Implant Request page",
+                        },
+                      ].map((btn) => (
+                        <button
+                          key={btn.key}
+                          type="button"
+                          disabled={!requisitionsEnabled}
+                          onClick={() => {
+                            if (!requisitionsEnabled) return;
+                            const targetIp = formData.ip_number || editItem?.ip_number;
+                            btn.handler({
+                              ...editItem,
+                              ...formData,
+                              ip_number: targetIp,
+                              reference_no:
+                                editItem?.reference_no || formData.surgeryRef || "",
+                            });
+                          }}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            background: requisitionsEnabled ? btn.bg : "#cbd5e1",
+                            color: requisitionsEnabled ? "#ffffff" : "#64748b",
+                            border: "none",
+                            borderRadius: 6,
+                            padding: "6px 12px",
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            cursor: requisitionsEnabled ? "pointer" : "not-allowed",
+                            opacity: requisitionsEnabled ? 1 : 0.7,
+                            boxShadow: requisitionsEnabled
+                              ? `0 1px 3px ${btn.shadow}`
+                              : "none",
+                            transition: "all 0.15s",
+                          }}
+                          title={
+                            requisitionsEnabled
+                              ? btn.title
+                              : `Fill the mandatory fields: ${missingRequisitionFields.join(", ")}`
+                          }
+                        >
+                          {btn.icon} {btn.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <FormGrid>
+                  {/* UHID */}
+                  {/* UHID No */}
+                  <FormGroup span={2}>
+                    <Label>UHID No</Label>
+                    <SearchIconInput>
+                      <input
+                        name="uhid_no"
+                        placeholder="e.g. 022 or 22"
+                        value={formData.uhid_no}
+                        onChange={handleChange}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            openUhidModal();
+                          }
+                        }}
+                      />
+                      <button type="button" onClick={openUhidModal}>
+                        <Search size={14} />
+                      </button>
+                    </SearchIconInput>
+                  </FormGroup>
+
+                  {/* IP No */}
+                  <FormGroup span={2}>
+                    <Label>
+                      IP No <Required>*</Required>
+                    </Label>
+                    <SearchIconInput>
+                      <input
+                        name="ip_number"
+                        placeholder="e.g. 022 or 22"
+                        value={formData.ip_number}
+                        onChange={handleChange}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            openIpModal();
+                          }
+                        }}
+                      />
+                      <button type="button" onClick={openIpModal}>
+                        <Search size={14} />
+                      </button>
+                    </SearchIconInput>
+                  </FormGroup>
+
+                  {/* Patient Name */}
+                  <FormGroup span={3}>
+                    <Label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
+                      <span>Patient Name</span>
+                      {formData.is_high_risk && (
+                        <HighRiskBadge reason={formData.high_risk_reason} size="sm" />
+                      )}
+                    </Label>
+                    <ReadonlyInput value={formData.patient_name} readOnly />
+                  </FormGroup>
+
+                  {/* Address */}
+                  <FormGroup span={2}>
+                    <Label>Address Line 1</Label>
+                    <ReadonlyInput value={formData.address} readOnly />
+                  </FormGroup>
+
+                  {/* Age */}
+                  <FormGroup span={1}>
+                    <Label>Age</Label>
+                    <AgeGroup>
+                      <input placeholder="Year" value={formData.age} readOnly />
+                      <input
+                        placeholder="Age Type"
+                        value={formData.age_type}
+                        readOnly
+                      />
+                    </AgeGroup>
+                  </FormGroup>
+
+                  {/* Gender */}
+                  <FormGroup span={1}>
+                    <Label>Gender</Label>
+                    <ReadonlyInput value={formData.gender} readOnly />
+                  </FormGroup>
+
+                  {/* Operation Theater */}
+                  <FormGroup span={2}>
+                    <Label>
+                      Operation Theater <Required>*</Required>
+                    </Label>
+                    <Select
+                      name="ot_id"
+                      value={formData.ot_id}
+                      onChange={handleChange}
                     >
-                      {formData.customer_type}
-                      {formData.company_name && (
+                      <option value="">-- Select --</option>
+                      {otOptions.map((o) => (
+                        <option key={o.ot_id} value={o.ot_id}>
+                          {o.ot_name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormGroup>
+
+                  {/* Bill Type — Surgery / Cath Lab */}
+                  <FormGroup span={2}>
+                    <Label>Bill Type</Label>
+                    <Select
+                      name="billTypeNo"
+                      value={formData.billTypeNo}
+                      onChange={handleBillTypeChange}
+                    >
+                      {BILL_TYPE_OPTIONS.map((b) => (
+                        <option key={b.value} value={b.value}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormGroup>
+
+                  {/* Surgery Name — loaded from investigation-items for the chosen bill type */}
+                  <FormGroup span={2}>
+                    <Label>
+                      Surgery Name <Required>*</Required>
+                    </Label>
+                    <Select
+                      name="surgery_name"
+                      value={formData.surgery_name}
+                      onChange={handleChange}
+                    >
+                      <option value="">-- Select --</option>
+                      {surgicalItems.map((s) => (
+                        <option key={s.itemName} value={s.itemName}>
+                          {s.itemName}
+                        </option>
+                      ))}
+                      {/* Keep the saved name visible while editing, before the list loads */}
+                      {formData.surgery_name &&
+                        !surgicalItems.some(
+                          (s) => s.itemName === formData.surgery_name,
+                        ) && (
+                          <option value={formData.surgery_name}>
+                            {formData.surgery_name}
+                          </option>
+                        )}
+                    </Select>
+                  </FormGroup>
+                  {/* Scheduled Surgeon — type to search doctors */}
+                  <FormGroup span={3}>
+                    <Label>
+                      Scheduled Surgeon <Required>*</Required>
+                    </Label>
+                    <SearchableSelect
+                      name="surgeon_id"
+                      value={formData.surgeon_id}
+                      onChange={handleChange}
+                      options={doctorOptions}
+                      placeholder="-- Select --"
+                    />
+                  </FormGroup>
+
+                  {/* Scheduled Date */}
+                  <FormGroup span={2}>
+                    <Label>
+                      Scheduled Date <Required>*</Required>
+                    </Label>
+                    <DateInput
+                      type="date"
+                      name="scheduled_date"
+                      value={formData.scheduled_date}
+                      onChange={handleChange}
+                      style={{ width: "100%" }}
+                    />
+                  </FormGroup>
+
+                  {/* Start Time */}
+                  <FormGroup span={2}>
+                    <Label>Start Time</Label>
+                    <Select
+                      name="startTime"
+                      value={formData.startTime}
+                      onChange={handleChange}
+                    >
+                      <option value="">-- Select --</option>
+                      {formData.startTime &&
+                        !timeOptions.some((t) => t.value === formData.startTime) && (
+                          <option value={formData.startTime}>
+                            {formData.startTime}
+                          </option>
+                        )}
+                      {timeOptions.map((t) => {
+                        const disabled = isTimeDisabled(t.value);
+                        return (
+                          <option key={t.value} value={t.value} disabled={disabled}>
+                            {t.label} {disabled ? " (Confirmed)" : ""}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                  </FormGroup>
+
+                  {/* End Time */}
+                  <FormGroup span={2}>
+                    <Label>End Time</Label>
+                    <Select
+                      name="endTime"
+                      value={formData.endTime}
+                      onChange={handleChange}
+                    >
+                      <option value="">-- Select --</option>
+                      {formData.endTime &&
+                        !timeOptions.some((t) => t.value === formData.endTime) && (
+                          <option value={formData.endTime}>
+                            {formData.endTime}
+                          </option>
+                        )}
+                      {timeOptions.map((t) => {
+                        const isConfirmed = isEndTimeDisabled(t.value);
+                        const isBeforeStart =
+                          formData.startTime && t.value <= formData.startTime;
+                        const disabled = isConfirmed || isBeforeStart;
+                        return (
+                          <option key={t.value} value={t.value} disabled={disabled}>
+                            {t.label} {isConfirmed ? " (Confirmed)" : ""}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                  </FormGroup>
+
+                  {/* Surgery Type */}
+                  <FormGroup span={2}>
+                    <Label>Surgery Type</Label>
+                    <RadioGroup>
+                      <label>
+                        <input
+                          type="radio"
+                          name="surgery_type"
+                          value="Major"
+                          checked={formData.surgery_type === "Major"}
+                          onChange={handleChange}
+                        />
+                        Major
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="surgery_type"
+                          value="Minor"
+                          checked={formData.surgery_type === "Minor"}
+                          onChange={handleChange}
+                        />
+                        Minor
+                      </label>
+                    </RadioGroup>
+                  </FormGroup>
+
+                  {/* Emergency Case */}
+                  <FormGroup span={1}>
+                    <Label>&nbsp;</Label>
+                    <CheckLabel>
+                      <input
+                        type="checkbox"
+                        name="is_emergency"
+                        checked={formData.is_emergency}
+                        onChange={handleChange}
+                      />
+                      Emergency Case
+                    </CheckLabel>
+                  </FormGroup>
+
+                  {/* Anaesthetist — type to search doctors */}
+                  <FormGroup span={2}>
+                    <Label>Anaesthetist</Label>
+                    <SearchableSelect
+                      name="anaesthetist_id"
+                      value={formData.anaesthetist_id}
+                      onChange={handleChange}
+                      options={doctorOptions}
+                      placeholder="-- Select --"
+                    />
+                  </FormGroup>
+
+                  {/* Anesthesia Name */}
+                  <FormGroup span={3}>
+                    <Label>Anesthesia Name</Label>
+                    <Select
+                      name="anesthesia_id"
+                      value={formData.anesthesia_id}
+                      onChange={handleChange}
+                    >
+                      <option value="">-- Select --</option>
+                      {anesNameOptions.map((a) => (
+                        <option key={a.anesthesia_id} value={a.anesthesia_id}>
+                          {a.anesthesia_name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormGroup>
+
+                  {/* Diagnosis */}
+                  <FormGroup span={2}>
+                    <Label>Diagnosis</Label>
+                    <Select
+                      name="diagnosis"
+                      value={formData.diagnosis}
+                      onChange={handleChange}
+                    >
+                      <option value="">-- Select --</option>
+                      {diagnosisOptions.map((d) => (
+                        <option
+                          key={d.diagnostics_id ?? d.id ?? d.diagnostics_name}
+                          value={d.diagnostics_name}
+                        >
+                          {d.diagnostics_name}
+                        </option>
+                      ))}
+                      {/* Fallback: show saved value if not in current list */}
+                      {formData.diagnosis &&
+                        !diagnosisOptions.find(
+                          (d) => d.diagnostics_name === formData.diagnosis,
+                        ) && (
+                          <option value={formData.diagnosis}>
+                            {formData.diagnosis}
+                          </option>
+                        )}
+                    </Select>
+                  </FormGroup>
+
+                  {/* Patient Type Info — shown in the empty grid space next to Diagnosis */}
+                  <FormGroup span={3} style={{ justifyContent: "flex-end" }}>
+                    {formData.customer_type ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 2,
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: 7,
+                          padding: "5px 12px",
+                          alignSelf: "flex-end",
+                        }}
+                      >
                         <span
                           style={{
+                            fontSize: "0.68rem",
+                            color: "#64748b",
                             fontWeight: 500,
-                            color: "#3b82f6",
-                            marginLeft: 6,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.04em",
                           }}
                         >
-                          · {formData.company_name}
+                          Customer Type
                         </span>
-                      )}
-                    </span>
-                  </div>
-                ) : (
-                  <div /> /* empty placeholder keeps grid alignment */
-                )}
-              </FormGroup>
+                        <span
+                          style={{
+                            fontSize: "0.82rem",
+                            fontWeight: 700,
+                            color: "#1d4ed8",
+                          }}
+                        >
+                          {formData.customer_type}
+                          {formData.company_name && (
+                            <span
+                              style={{
+                                fontWeight: 500,
+                                color: "#3b82f6",
+                                marginLeft: 6,
+                              }}
+                            >
+                              · {formData.company_name}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    ) : (
+                      <div /> /* empty placeholder keeps grid alignment */
+                    )}
+                  </FormGroup>
 
-              {/* Remarks */}
-              <FormGroup span={4}>
-                <Label>Remarks</Label>
-                <Input
-                  name="remarks"
-                  value={formData.remarks}
-                  onChange={handleChange}
-                  style={{ width: "100%" }}
-                />
-              </FormGroup>
+                  {/* Remarks */}
+                  <FormGroup span={4}>
+                    <Label>Remarks</Label>
+                    <Input
+                      name="remarks"
+                      value={formData.remarks}
+                      onChange={handleChange}
+                      style={{ width: "100%" }}
+                    />
+                  </FormGroup>
 
-              {/* Action Buttons */}
-              <FormGroup
-                span={3}
-                style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}
-              >
-                <DarkBtn onClick={cancelForm}>
-                  <X size={13} /> Cancel
-                </DarkBtn>
-                <GreenBtn onClick={handleSubmit}>
-                  <Save size={13} /> Save
-                </GreenBtn>
-                <TealBtn onClick={resetForm}>
-                  <RotateCcw size={13} /> Reset
-                </TealBtn>
-              </FormGroup>
-            </FormGrid>
-
-            {/* Error banner */}
-            {errorMsg && (
-              <div
-                style={{
-                  background: "#fee2e2",
-                  border: "1px solid #fca5a5",
-                  color: "#dc2626",
-                  borderRadius: 8,
-                  padding: "8px 14px",
-                  marginTop: 10,
-                  fontSize: "0.84rem",
-                }}
-              >
-                ⚠️ {errorMsg}
-              </div>
-            )}
-
-            {/* ── Additional Staff ──────────────────────────────────────── */}
-            <StaffSection>
-              {/* Anaesthetist card — type to search doctors */}
-              <StaffCard>
-                <StaffTitle>
-                  Anesthetist <Required>*</Required>
-                </StaffTitle>
-                <StaffRow>
-                  <SearchableSelect
-                    value={anesInput}
-                    onChange={(e) => setAnesInput(e.target.value)}
-                    options={doctorOptions}
-                    placeholder="-- Select --"
-                    style={{ flex: 1 }}
-                  />
-                  <GreenBtn
-                    onClick={addAnesEntry}
-                    style={{ padding: "6px 12px" }}
+                  {/* Action Buttons */}
+                  <FormGroup
+                    span={3}
+                    style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}
                   >
-                    <Plus size={13} /> Add
-                  </GreenBtn>
-                </StaffRow>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {addAnes.map((a) => (
-                    <TagChip key={a.id}>
-                      {a.name}
-                      <button onClick={() => removeAnes(a.id)}>×</button>
-                    </TagChip>
-                  ))}
-                </div>
-              </StaffCard>
+                    <DarkBtn onClick={cancelForm}>
+                      <X size={13} /> Cancel
+                    </DarkBtn>
+                    <GreenBtn onClick={handleSubmit}>
+                      <Save size={13} /> Save
+                    </GreenBtn>
+                    <TealBtn onClick={resetForm}>
+                      <RotateCcw size={13} /> Reset
+                    </TealBtn>
+                  </FormGroup>
+                </FormGrid>
 
-              {/* Doctor card — type to search doctors */}
-              <StaffCard>
-                <StaffTitle>
-                  Doctor <Required>*</Required>
-                </StaffTitle>
-                <StaffRow>
-                  <SearchableSelect
-                    value={docInput}
-                    onChange={(e) => setDocInput(e.target.value)}
-                    options={doctorOptions}
-                    placeholder="-- Select --"
-                    style={{ flex: 1 }}
-                  />
-                  <GreenBtn
-                    onClick={addDoctorEntry}
-                    style={{ padding: "6px 12px" }}
-                  >
-                    <Plus size={13} /> Add
-                  </GreenBtn>
-                </StaffRow>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {addDoctors.map((d) => (
-                    <TagChip key={d.id}>
-                      {d.name}
-                      <button onClick={() => removeDoctor(d.id)}>×</button>
-                    </TagChip>
-                  ))}
-                </div>
-              </StaffCard>
-            </StaffSection>
-          </FormPanel>
-        )}
-
-        {/* ── Table Section ────────────────────────────────────────────────── */}
-        <TableCard>
-          <TableTopRow>
-            {/* Status / Emergency filter chips */}
-            <div
-              style={{
-                display: "flex",
-                gap: 6,
-                flexWrap: "wrap",
-                alignItems: "center",
-              }}
-            >
-              {[
-                {
-                  key: "Scheduled",
-                  bg: "#dbeafe",
-                  color: "#1d4ed8",
-                  activeBg: "#1d4ed8",
-                },
-                {
-                  key: "Confirmed",
-                  bg: "#dcfce7",
-                  color: "#15803d",
-                  activeBg: "#15803d",
-                },
-                {
-                  key: "Postponed",
-                  bg: "#ede9fe",
-                  color: "#7c3aed",
-                  activeBg: "#7c3aed",
-                },
-                {
-                  key: "Rescheduled",
-                  bg: "#e0f2fe",
-                  color: "#0284c7",
-                  activeBg: "#0284c7",
-                },
-                {
-                  key: "Cancelled",
-                  bg: "#fee2e2",
-                  color: "#dc2626",
-                  activeBg: "#dc2626",
-                },
-                {
-                  key: "Emergency",
-                  bg: "#fee2e2",
-                  color: "#dc2626",
-                  activeBg: "#dc2626",
-                },
-              ].map(({ key, bg, color, activeBg }) => {
-                const active = activeFilters.has(key);
-                return (
-                  <button
-                    key={key}
-                    onClick={() => toggleFilter(key)}
+                {/* Error banner */}
+                {errorMsg && (
+                  <div
                     style={{
-                      padding: "3px 12px",
-                      borderRadius: 20,
-                      border: `1.5px solid ${active ? activeBg : color}`,
-                      background: active ? activeBg : bg,
-                      color: active ? "#fff" : color,
-                      fontWeight: 600,
-                      fontSize: "0.74rem",
-                      cursor: "pointer",
-                      transition: "all 0.15s",
-                      letterSpacing: "0.02em",
+                      background: "#fee2e2",
+                      border: "1px solid #fca5a5",
+                      color: "#dc2626",
+                      borderRadius: 8,
+                      padding: "8px 14px",
+                      marginTop: 10,
+                      fontSize: "0.84rem",
                     }}
                   >
-                    {key}
-                  </button>
-                );
-              })}
-              {activeFilters.size > 0 && (
-                <button
-                  onClick={() => setActiveFilters(new Set())}
+                    ⚠️ {errorMsg}
+                  </div>
+                )}
+
+                {/* ── Additional Staff ──────────────────────────────────────── */}
+                <StaffSection>
+                  {/* Anaesthetist card — type to search doctors */}
+                  <StaffCard>
+                    <StaffTitle>
+                      Anesthetist <Required>*</Required>
+                    </StaffTitle>
+                    <StaffRow>
+                      <SearchableSelect
+                        value={anesInput}
+                        onChange={(e) => setAnesInput(e.target.value)}
+                        options={doctorOptions}
+                        placeholder="-- Select --"
+                        style={{ flex: 1 }}
+                      />
+                      <GreenBtn
+                        onClick={addAnesEntry}
+                        style={{ padding: "6px 12px" }}
+                      >
+                        <Plus size={13} /> Add
+                      </GreenBtn>
+                    </StaffRow>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {addAnes.map((a) => (
+                        <TagChip key={a.id}>
+                          {a.name}
+                          <button onClick={() => removeAnes(a.id)}>×</button>
+                        </TagChip>
+                      ))}
+                    </div>
+                  </StaffCard>
+
+                  {/* Doctor card — type to search doctors */}
+                  <StaffCard>
+                    <StaffTitle>
+                      Doctor <Required>*</Required>
+                    </StaffTitle>
+                    <StaffRow>
+                      <SearchableSelect
+                        value={docInput}
+                        onChange={(e) => setDocInput(e.target.value)}
+                        options={doctorOptions}
+                        placeholder="-- Select --"
+                        style={{ flex: 1 }}
+                      />
+                      <GreenBtn
+                        onClick={addDoctorEntry}
+                        style={{ padding: "6px 12px" }}
+                      >
+                        <Plus size={13} /> Add
+                      </GreenBtn>
+                    </StaffRow>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {addDoctors.map((d) => (
+                        <TagChip key={d.id}>
+                          {d.name}
+                          <button onClick={() => removeDoctor(d.id)}>×</button>
+                        </TagChip>
+                      ))}
+                    </div>
+                  </StaffCard>
+                </StaffSection>
+              </FormPanel>
+            )}
+
+            {/* ── Table Section ────────────────────────────────────────────────── */}
+            <TableCard>
+              <TableTopRow>
+                {/* Status / Emergency filter chips */}
+                <div
                   style={{
-                    padding: "3px 10px",
-                    borderRadius: 20,
-                    border: "1.5px solid #94a3b8",
-                    background: "#f1f5f9",
-                    color: "#64748b",
-                    fontWeight: 600,
-                    fontSize: "0.72rem",
-                    cursor: "pointer",
+                    display: "flex",
+                    gap: 6,
+                    flexWrap: "wrap",
+                    alignItems: "center",
                   }}
                 >
-                  ✕ Clear
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              {/* Filter by Doctor — type to search */}
-              <SearchableSelect
-                value={selectedDoctorFilter}
-                onChange={(e) => setSelectedDoctorFilter(e.target.value)}
-                options={doctorOptions}
-                placeholder="-- Filter by Doctor --"
-                style={{ width: 200, fontSize: "0.78rem" }}
-              />
-
-              <GreenBtn
-                onClick={handleExport}
-                style={{ padding: "5px 12px", fontSize: "0.78rem" }}
-              >
-                <FileDown size={13} /> Export Data
-              </GreenBtn>
-              <TealBtn
-                onClick={handlePrint}
-                style={{ padding: "5px 12px", fontSize: "0.78rem" }}
-                title="Print filtered table"
-              >
-                <Printer size={13} /> Print
-              </TealBtn>
-              <span style={{ fontSize: "0.82rem", color: colors.textMuted }}>
-                Search:
-              </span>
-              <TableSearchInput
-                value={tableSearch}
-                onChange={(e) => setTableSearch(e.target.value)}
-                placeholder="Search By Patient Name, IP No, Surgery Name, Anesthesia, Theater"
-              />
-
-            </div>
-
-          </TableTopRow>
-
-          <TableWrapper>
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Reference No</Th>
-                  <Th>Status</Th>
-                  <Th>Patient Name</Th>
-                  <Th>IP No | SI No</Th>
-                  <Th>Date &amp; Time</Th>
-                  <Th>Admission Status</Th>
-                  <Th>Surgery Name</Th>
-                  <Th>Anesthesia</Th>
-                  <Th>Theater</Th>
-                  <Th>Assigned Staff</Th>
-                  <Th>Action</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <Td
-                      colSpan={11}
-                      style={{ textAlign: "center", padding: 24 }}
+                  {[
+                    {
+                      key: "Scheduled",
+                      bg: "#dbeafe",
+                      color: "#1d4ed8",
+                      activeBg: "#1d4ed8",
+                    },
+                    {
+                      key: "Confirmed",
+                      bg: "#dcfce7",
+                      color: "#15803d",
+                      activeBg: "#15803d",
+                    },
+                    {
+                      key: "Postponed",
+                      bg: "#ede9fe",
+                      color: "#7c3aed",
+                      activeBg: "#7c3aed",
+                    },
+                    {
+                      key: "Rescheduled",
+                      bg: "#e0f2fe",
+                      color: "#0284c7",
+                      activeBg: "#0284c7",
+                    },
+                    {
+                      key: "Cancelled",
+                      bg: "#fee2e2",
+                      color: "#dc2626",
+                      activeBg: "#dc2626",
+                    },
+                    {
+                      key: "Emergency",
+                      bg: "#fee2e2",
+                      color: "#dc2626",
+                      activeBg: "#dc2626",
+                    },
+                  ].map(({ key, bg, color, activeBg }) => {
+                    const active = activeFilters.has(key);
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => toggleFilter(key)}
+                        style={{
+                          padding: "3px 12px",
+                          borderRadius: 20,
+                          border: `1.5px solid ${active ? activeBg : color}`,
+                          background: active ? activeBg : bg,
+                          color: active ? "#fff" : color,
+                          fontWeight: 600,
+                          fontSize: "0.74rem",
+                          cursor: "pointer",
+                          transition: "all 0.15s",
+                          letterSpacing: "0.02em",
+                        }}
+                      >
+                        {key}
+                      </button>
+                    );
+                  })}
+                  {activeFilters.size > 0 && (
+                    <button
+                      onClick={() => setActiveFilters(new Set())}
+                      style={{
+                        padding: "3px 10px",
+                        borderRadius: 20,
+                        border: "1.5px solid #94a3b8",
+                        background: "#f1f5f9",
+                        color: "#64748b",
+                        fontWeight: 600,
+                        fontSize: "0.72rem",
+                        cursor: "pointer",
+                      }}
                     >
-                      Loading…
-                    </Td>
-                  </tr>
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <Td colSpan={11}>
-                      <NoResults>No data available in table</NoResults>
-                    </Td>
-                  </tr>
-                ) : (
+                      ✕ Clear
+                    </button>
+                  )}
+                </div>
 
-                  filtered.map((s) => (
-                    <Tr key={s.reference_no}>
-                      <Td style={{ fontWeight: 600, color: colors.primary }}>
-                        {s.reference_no}
-                      </Td>
-                      <Td>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 3,
-                          }}
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  {/* Filter by Doctor — type to search */}
+                  <SearchableSelect
+                    value={selectedDoctorFilter}
+                    onChange={(e) => setSelectedDoctorFilter(e.target.value)}
+                    options={doctorOptions}
+                    placeholder="-- Filter by Doctor --"
+                    style={{ width: 200, fontSize: "0.78rem" }}
+                  />
+
+                  <GreenBtn
+                    onClick={handleExport}
+                    style={{ padding: "5px 12px", fontSize: "0.78rem" }}
+                  >
+                    <FileDown size={13} /> Export Data
+                  </GreenBtn>
+                  <TealBtn
+                    onClick={handlePrint}
+                    style={{ padding: "5px 12px", fontSize: "0.78rem" }}
+                    title="Print filtered table"
+                  >
+                    <Printer size={13} /> Print
+                  </TealBtn>
+                  <span style={{ fontSize: "0.82rem", color: colors.textMuted }}>
+                    Search:
+                  </span>
+                  <TableSearchInput
+                    value={tableSearch}
+                    onChange={(e) => setTableSearch(e.target.value)}
+                    placeholder="Search By Patient Name, IP No, Surgery Name, Anesthesia, Theater"
+                  />
+
+                </div>
+
+              </TableTopRow>
+
+              <TableWrapper>
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Reference No</Th>
+                      <Th>Status</Th>
+                      <Th>Patient Name</Th>
+                      <Th>IP No | SI No</Th>
+                      <Th>Date &amp; Time</Th>
+                      <Th>Admission Status</Th>
+                      <Th>Surgery Name</Th>
+                      <Th>Anesthesia</Th>
+                      <Th>Theater</Th>
+                      <Th>Assigned Staff</Th>
+                      <Th>Action</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <Td
+                          colSpan={11}
+                          style={{ textAlign: "center", padding: 24 }}
                         >
-                          <StatusBadge s={s.status}>{s.status}</StatusBadge>
-                          {s.is_emergency && (
-                            <EmergencyTag title="Emergency Case">
-                              <EmergencyDot />
-                              EMRG
-                            </EmergencyTag>
-                          )}
-                        </div>
-                      </Td>
-                      <Td>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <span>{s.patient_name || "—"}</span>
-                          {s.is_high_risk && (
-                            <HighRiskBadge reason={s.high_risk_reason} size="sm" />
-                          )}
-                        </div>
-                      </Td>
-                      <Td>{s.ip_number}</Td>
-                      <Td style={{ minWidth: 160 }}>
-                        {/* 1. Scheduled Date & Time */}
-                        <div>
-                          <span
-                            style={{
-                              fontSize: "0.66rem",
-                              fontWeight: 700,
-                              color: "#64748b",
-                              textTransform: "uppercase",
-                              letterSpacing: "0.04em",
-                              display: "block",
-                              marginBottom: 1,
-                            }}
-                          >
-                            Scheduled
-                          </span>
-                          <span
-                            style={{
-                              fontSize: "0.81rem",
-                              color: "#1e293b",
-                              fontWeight: 500,
-                            }}
-                          >
-                            {s.scheduled_date || "—"}
-                          </span>
-                          {(s.startTime || s.endTime) && (
-                            <span
-                              style={{
-                                fontSize: "0.75rem",
-                                color: "#475569",
-                                marginLeft: 4,
-                              }}
-                            >
-                              {formatTimeAMPM(s.startTime)}
-                              {" – "}
-                              {formatTimeAMPM(s.endTime)}
-                            </span>
-                          )}
-                        </div>
+                          Loading…
+                        </Td>
+                      </tr>
+                    ) : filtered.length === 0 ? (
+                      <tr>
+                        <Td colSpan={11}>
+                          <NoResults>No data available in table</NoResults>
+                        </Td>
+                      </tr>
+                    ) : (
 
-                        {/* 2. Postponed Date & Time (if present) */}
-                        {(s.postponed_date || s.is_postponed) && (
-                          <div
-                            style={{
-                              borderTop: "1px dashed #e2e8f0",
-                              paddingTop: 4,
-                              marginTop: 4,
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: "0.66rem",
-                                fontWeight: 700,
-                                color: "#7c3aed",
-                                textTransform: "uppercase",
-                                letterSpacing: "0.04em",
-                                display: "block",
-                                marginBottom: 1,
-                              }}
-                            >
-                              Postponed
-                            </span>
-                            <span
-                              style={{
-                                fontSize: "0.81rem",
-                                color: "#7c3aed",
-                                fontWeight: 600,
-                              }}
-                            >
-                              {s.postponed_date || "—"}
-                            </span>
-                            {(s.post_startTime || s.post_endTime) && (
-                              <span
-                                style={{
-                                  fontSize: "0.75rem",
-                                  color: "#7c3aed",
-                                  marginLeft: 4,
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {formatTimeAMPM(s.post_startTime)}
-                                {" – "}
-                                {formatTimeAMPM(s.post_endTime)}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {/* 3. Rescheduled Date & Time (if present) */}
-                        {(s.rescheduled_date || s.is_rescheduled) && (
-                          <div
-                            style={{
-                              borderTop: "1px dashed #e2e8f0",
-                              paddingTop: 4,
-                              marginTop: 4,
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: "0.66rem",
-                                fontWeight: 700,
-                                color: "#0284c7",
-                                textTransform: "uppercase",
-                                letterSpacing: "0.04em",
-                                display: "block",
-                                marginBottom: 1,
-                              }}
-                            >
-                              Rescheduled
-                            </span>
-                            <span
-                              style={{
-                                fontSize: "0.81rem",
-                                color: "#0284c7",
-                                fontWeight: 600,
-                              }}
-                            >
-                              {s.rescheduled_date || "—"}
-                            </span>
-                            {(s.rescheduled_startTime || s.rescheduled_endTime) && (
-                              <span
-                                style={{
-                                  fontSize: "0.75rem",
-                                  color: "#0284c7",
-                                  marginLeft: 4,
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {formatTimeAMPM(s.rescheduled_startTime)}
-                                {" – "}
-                                {formatTimeAMPM(s.rescheduled_endTime)}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Remarks */}
-                        {(() => {
-                          const displayRemarks = s.rescheduled_remarks || s.postponed_remarks || s.remarks;
-                          if (displayRemarks) {
-                            const textColor = s.rescheduled_remarks || s.is_rescheduled
-                              ? "#0284c7"
-                              : s.postponed_remarks || s.is_postponed
-                                ? "#7c3aed"
-                                : "#475569";
-                            return (
-                              <div style={{ fontSize: "0.74rem", color: textColor, fontStyle: "italic", marginTop: 4 }}>
-                                <strong>Remarks:</strong> {displayRemarks}
-                              </div>
-                            );
-                          }
-                          if (s.status === "Rescheduled" || s.is_rescheduled) {
-                            return (
-                              <div style={{ fontSize: "0.74rem", color: "#0284c7", fontStyle: "italic", marginTop: 4 }}>
-                                <strong>Remarks:</strong> N/A
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </Td>
-                      <Td>
-                        <AdmissionBadge a={getAdmissionStatus(s)}>
-                          {getAdmissionStatus(s)}
-                        </AdmissionBadge>
-                      </Td>
-                      <Td>{s.surgery_name}</Td>
-                      <Td>{s.anesthesia_name || s.anesthesia_id || "—"}</Td>
-                      <Td>{s.ot_name || s.ot_id}</Td>
-
-                      <Td style={{ minWidth: 180 }}>
-                        {(() => {
-                          const allStaff = getAllAssignedStaff(s);
-                          if (!allStaff.length) return "—";
-
-                          return (
+                      filtered.map((s) => (
+                        <Tr key={s.reference_no}>
+                          <Td style={{ fontWeight: 600, color: colors.primary }}>
+                            {s.reference_no}
+                          </Td>
+                          <Td>
                             <div
                               style={{
-                                fontSize: "0.74rem",
-                                color: "#334155",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 3,
                               }}
                             >
-                              {allStaff.map((st, idx) => (
-                                <div
-                                  key={idx}
+                              <StatusBadge s={s.status}>{s.status}</StatusBadge>
+                              {s.is_emergency && (
+                                <EmergencyTag title="Emergency Case">
+                                  <EmergencyDot />
+                                  EMRG
+                                </EmergencyTag>
+                              )}
+                            </div>
+                          </Td>
+                          <Td>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <span>{s.patient_name || "—"}</span>
+                              {s.is_high_risk && (
+                                <HighRiskBadge reason={s.high_risk_reason} size="sm" />
+                              )}
+                            </div>
+                          </Td>
+                          <Td>{s.ip_number}</Td>
+                          <Td style={{ minWidth: 160 }}>
+                            {/* 1. Scheduled Date & Time */}
+                            <div>
+                              <span
+                                style={{
+                                  fontSize: "0.66rem",
+                                  fontWeight: 700,
+                                  color: "#64748b",
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.04em",
+                                  display: "block",
+                                  marginBottom: 1,
+                                }}
+                              >
+                                Scheduled
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: "0.81rem",
+                                  color: "#1e293b",
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {s.scheduled_date || "—"}
+                              </span>
+                              {(s.startTime || s.endTime) && (
+                                <span
                                   style={{
-                                    lineHeight: 1.35,
-                                    marginBottom: 3,
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    gap: 3,
+                                    fontSize: "0.75rem",
+                                    color: "#475569",
+                                    marginLeft: 4,
                                   }}
                                 >
+                                  {formatTimeAMPM(s.startTime)}
+                                  {" – "}
+                                  {formatTimeAMPM(s.endTime)}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* 2. Postponed Date & Time (if present) */}
+                            {(s.postponed_date || s.is_postponed) && (
+                              <div
+                                style={{
+                                  borderTop: "1px dashed #e2e8f0",
+                                  paddingTop: 4,
+                                  marginTop: 4,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: "0.66rem",
+                                    fontWeight: 700,
+                                    color: "#7c3aed",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.04em",
+                                    display: "block",
+                                    marginBottom: 1,
+                                  }}
+                                >
+                                  Postponed
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: "0.81rem",
+                                    color: "#7c3aed",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {s.postponed_date || "—"}
+                                </span>
+                                {(s.post_startTime || s.post_endTime) && (
                                   <span
                                     style={{
-                                      fontWeight: 700,
-                                      color: "#1e293b",
+                                      fontSize: "0.75rem",
+                                      color: "#7c3aed",
+                                      marginLeft: 4,
+                                      fontWeight: 600,
                                     }}
                                   >
-                                    {st.title}:
+                                    {formatTimeAMPM(s.post_startTime)}
+                                    {" – "}
+                                    {formatTimeAMPM(s.post_endTime)}
                                   </span>
-                                  <span style={{ color: "#475569" }}>
-                                    {st.name}
+                                )}
+                              </div>
+                            )}
+
+                            {/* 3. Rescheduled Date & Time (if present) */}
+                            {(s.rescheduled_date || s.is_rescheduled) && (
+                              <div
+                                style={{
+                                  borderTop: "1px dashed #e2e8f0",
+                                  paddingTop: 4,
+                                  marginTop: 4,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: "0.66rem",
+                                    fontWeight: 700,
+                                    color: "#0284c7",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.04em",
+                                    display: "block",
+                                    marginBottom: 1,
+                                  }}
+                                >
+                                  Rescheduled
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: "0.81rem",
+                                    color: "#0284c7",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {s.rescheduled_date || "—"}
+                                </span>
+                                {(s.rescheduled_startTime || s.rescheduled_endTime) && (
+                                  <span
+                                    style={{
+                                      fontSize: "0.75rem",
+                                      color: "#0284c7",
+                                      marginLeft: 4,
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {formatTimeAMPM(s.rescheduled_startTime)}
+                                    {" – "}
+                                    {formatTimeAMPM(s.rescheduled_endTime)}
                                   </span>
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })()}
-                      </Td>
+                                )}
+                              </div>
+                            )}
 
-
-
-                      <Td>
-                        <div
-                          className="action-popover-wrap"
-                          style={{
-                            position: "relative",
-                            display: "inline-block",
-                          }}
-                        >
-                          <button
-                            ref={(el) => {
-                              anchorRefs.current[s.reference_no] = el;
-                            }}
-                            onClick={() => {
-                              if (openPopover === s.reference_no) {
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              } else {
-                                setOpenPopover(s.reference_no);
-                                setPopoverData(s); // ← freeze snapshot at open time
+                            {/* Remarks */}
+                            {(() => {
+                              const displayRemarks = s.rescheduled_remarks || s.postponed_remarks || s.remarks;
+                              if (displayRemarks) {
+                                const textColor = s.rescheduled_remarks || s.is_rescheduled
+                                  ? "#0284c7"
+                                  : s.postponed_remarks || s.is_postponed
+                                    ? "#7c3aed"
+                                    : "#475569";
+                                return (
+                                  <div style={{ fontSize: "0.74rem", color: textColor, fontStyle: "italic", marginTop: 4 }}>
+                                    <strong>Remarks:</strong> {displayRemarks}
+                                  </div>
+                                );
                               }
-                            }}
-                            style={{
-                              background: "#f1f5f9",
-                              border: "1px solid #e2e8f0",
-                              borderRadius: 6,
-                              padding: "4px 10px",
-                              cursor: "pointer",
-                              fontSize: 18,
-                              letterSpacing: 2,
-                              color: "#64748b",
-                              lineHeight: 1,
-                              transition: "background 0.15s",
-                            }}
-                            title="Actions"
-                          >
-                            ···
-                          </button>
+                              if (s.status === "Rescheduled" || s.is_rescheduled) {
+                                return (
+                                  <div style={{ fontSize: "0.74rem", color: "#0284c7", fontStyle: "italic", marginTop: 4 }}>
+                                    <strong>Remarks:</strong> N/A
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
+                          </Td>
+                          <Td>
+                            <AdmissionBadge a={getAdmissionStatus(s)}>
+                              {getAdmissionStatus(s)}
+                            </AdmissionBadge>
+                          </Td>
+                          <Td>{s.surgery_name}</Td>
+                          <Td>{s.anesthesia_name || s.anesthesia_id || "—"}</Td>
+                          <Td>{s.ot_name || s.ot_id}</Td>
 
-                          {openPopover === s.reference_no && popoverData && (
-                            <ActionPopover
-                              s={popoverData}
-                              anchorEl={anchorRefs.current[s.reference_no]}
-                              onClose={() => {
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              canEdit={canEdit}
-                              canDelete={canDelete}
-                              canSchedule={canSchedule}
-                              canApprove={canApprove}
-                              canLab={canLab}
-                              canMedicine={canMedicine}
-                              canImplant={canImplant}
-                              onEdit={() => {
-                                const target = popoverData || s;
-                                openEdit(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onCancel={() => {
-                                const target = popoverData || s;
-                                handleCancel(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onPostpone={() => {
-                                const target = popoverData || s;
-                                openPostpone(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onReschedule={() => {
-                                const target = popoverData || s;
-                                openReschedule(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onCssdReq={() => {
-                                const target = popoverData || s;
-                                toggleCssdRequest(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onCssdReturn={() => {
-                                const target = popoverData || s;
-                                toggleCssdReturn(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onConfirm={() => {
-                                const target = popoverData || s;
-                                openConfirmModal(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
+                          <Td style={{ minWidth: 180 }}>
+                            {(() => {
+                              const allStaff = getAllAssignedStaff(s);
+                              if (!allStaff.length) return "—";
 
-                              onLab={() => {
-                                const target = popoverData || s;
-                                raiseLabRequest(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
+                              return (
+                                <div
+                                  style={{
+                                    fontSize: "0.74rem",
+                                    color: "#334155",
+                                  }}
+                                >
+                                  {allStaff.map((st, idx) => (
+                                    <div
+                                      key={idx}
+                                      style={{
+                                        lineHeight: 1.35,
+                                        marginBottom: 3,
+                                        display: "flex",
+                                        flexWrap: "wrap",
+                                        gap: 3,
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontWeight: 700,
+                                          color: "#1e293b",
+                                        }}
+                                      >
+                                        {st.title}:
+                                      </span>
+                                      <span style={{ color: "#475569" }}>
+                                        {st.name}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </Td>
+
+
+
+                          <Td>
+                            <div
+                              className="action-popover-wrap"
+                              style={{
+                                position: "relative",
+                                display: "inline-block",
                               }}
-                              onMedicine={() => {
-                                const target = popoverData || s;
-                                raiseMedicineRequest(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                              onImplant={() => {
-                                const target = popoverData || s;
-                                raiseImplantRequest(target);
-                                setOpenPopover(null);
-                                setPopoverData(null);
-                              }}
-                            />
-                          )}
-                        </div>
-                      </Td>
-                    </Tr>
-                  ))
-                )}
-              </tbody>
-            </Table>
-          </TableWrapper>
-        </TableCard>
-        </>
+                            >
+                              <button
+                                ref={(el) => {
+                                  anchorRefs.current[s.reference_no] = el;
+                                }}
+                                onClick={() => {
+                                  if (openPopover === s.reference_no) {
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  } else {
+                                    setOpenPopover(s.reference_no);
+                                    setPopoverData(s); // ← freeze snapshot at open time
+                                  }
+                                }}
+                                style={{
+                                  background: "#f1f5f9",
+                                  border: "1px solid #e2e8f0",
+                                  borderRadius: 6,
+                                  padding: "4px 10px",
+                                  cursor: "pointer",
+                                  fontSize: 18,
+                                  letterSpacing: 2,
+                                  color: "#64748b",
+                                  lineHeight: 1,
+                                  transition: "background 0.15s",
+                                }}
+                                title="Actions"
+                              >
+                                ···
+                              </button>
+
+                              {openPopover === s.reference_no && popoverData && (
+                                <ActionPopover
+                                  s={popoverData}
+                                  anchorEl={anchorRefs.current[s.reference_no]}
+                                  onClose={() => {
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  canEdit={canEdit}
+                                  canDelete={canDelete}
+                                  canSchedule={canSchedule}
+                                  canApprove={canApprove}
+                                  canLab={canLab}
+                                  canMedicine={canMedicine}
+                                  canImplant={canImplant}
+                                  onEdit={() => {
+                                    const target = popoverData || s;
+                                    openEdit(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onCancel={() => {
+                                    const target = popoverData || s;
+                                    handleCancel(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onPostpone={() => {
+                                    const target = popoverData || s;
+                                    openPostpone(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onReschedule={() => {
+                                    const target = popoverData || s;
+                                    openReschedule(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onCssdReq={() => {
+                                    const target = popoverData || s;
+                                    toggleCssdRequest(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onCssdReturn={() => {
+                                    const target = popoverData || s;
+                                    toggleCssdReturn(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onConfirm={() => {
+                                    const target = popoverData || s;
+                                    openConfirmModal(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+
+                                  onLab={() => {
+                                    const target = popoverData || s;
+                                    raiseLabRequest(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onMedicine={() => {
+                                    const target = popoverData || s;
+                                    raiseMedicineRequest(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onImplant={() => {
+                                    const target = popoverData || s;
+                                    raiseImplantRequest(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                />
+                              )}
+                            </div>
+                          </Td>
+                        </Tr>
+                      ))
+                    )}
+                  </tbody>
+                </Table>
+              </TableWrapper>
+            </TableCard>
+          </>
         )}
 
         {/* ── Pending Medicine Table Card ── */}
@@ -4440,7 +4445,7 @@ const SurgerySchedule = () => {
                           (s, m) =>
                             s +
                             (Number(m.pending_qty) || 0) *
-                              Number(m.rate || m.price || 0),
+                            Number(m.rate || m.price || 0),
                           0,
                         ),
                       0,
@@ -4556,7 +4561,7 @@ const SurgerySchedule = () => {
                         (s, m) =>
                           s +
                           (Number(m.pending_qty) || 0) *
-                            Number(m.rate || m.price || 0),
+                          Number(m.rate || m.price || 0),
                         0,
                       );
 
@@ -4740,11 +4745,10 @@ const SurgerySchedule = () => {
                                   req.billingStatus === "Partially Dispatched"
                                     ? "#0369a1"
                                     : "#b45309",
-                                border: `1px solid ${
-                                  req.billingStatus === "Partially Dispatched"
-                                    ? "#bae6fd"
-                                    : "#fde68a"
-                                }`,
+                                border: `1px solid ${req.billingStatus === "Partially Dispatched"
+                                  ? "#bae6fd"
+                                  : "#fde68a"
+                                  }`,
                               }}
                             >
                               {req.billingStatus || "Pending"}

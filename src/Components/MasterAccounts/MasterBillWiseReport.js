@@ -220,7 +220,7 @@ const MasterBillWiseReport = ({
     /* Fetch report */
     const fetchReport = useCallback(async (isRefresh = false) => {
         try {
-            setLoading(true);
+            setLoading(true); 
             const fDate = dateRange[0].format("YYYY-MM-DD");
             const tDate = dateRange[1].format("YYYY-MM-DD");
             const outletParam = outlet && outlet !== "all" ? `&outlet_code=${outlet}` : "";
