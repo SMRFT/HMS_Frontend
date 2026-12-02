@@ -2384,7 +2384,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [Hmsbaseurl, fromDate, toDate, onCountChange, selectedOutlet]);
+  }, [Hmsbaseurl, fromDate, toDate, selectedOutlet]);
 
   // Initial load
   useEffect(() => {
@@ -2744,14 +2744,12 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return;
     }
 
-    const billId  = patient.Bill_id ?? patient.bill_id ?? null;
-    const mongoId = patient._id ?? null;
+    const billId = patient.Bill_id ?? patient.bill_id ?? patient.ward_request_id ?? null;
 
     try {
       // ── Call convert_ward_to_bill API — allocates FEFO batches without generating bill ──
       const res = await apiRequest(`${HmsBaseUrl}convert_ward_to_bill/`, "POST", {
         Bill_id: billId,
-        _id:     mongoId,
       });
 
       const body = res?.data ?? {};

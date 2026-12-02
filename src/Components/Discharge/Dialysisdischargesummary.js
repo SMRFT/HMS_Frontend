@@ -116,6 +116,33 @@ export default function DialysisDischargeSummary() {
   const [patientSearchResults, setPatientSearchResults] = useState([]);
   const [patientSearchLoading, setPatientSearchLoading] = useState(false);
   const [admissionStatusMap, setAdmissionStatusMap] = useState({});
+  const [doctorList, setDoctorList] = useState([]);
+  const [showConsultantDropdown, setShowConsultantDropdown] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await apiRequest(`${Hmsbaseurl}doctor_list_diagnostics/`, "GET");
+        const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        if (!mounted) return;
+        const cleaned = raw
+          .filter((d) => d && (d.employeeName || d.doctor_name || d.name))
+          .map((d) => ({
+            employeeId: d.employeeId || d._id || "",
+            employeeName: String(d.employeeName || d.doctor_name || d.name || "").trim(),
+            department: d.department && d.department !== "N/A" ? d.department : "",
+          }))
+          .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+        setDoctorList(cleaned);
+      } catch (err) {
+        console.warn("Failed to load doctor_list_diagnostics:", err);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Helper to fetch live admission status & insurance details for a UHID
   const fetchPatientAdmissionAndInsurance = async (uhid, patientObj = null) => {
@@ -247,18 +274,6 @@ export default function DialysisDischargeSummary() {
       .filter(Boolean)
       .join(" ");
 
-    // Consultant from latest billing doctor or doctor field
-    let consultantName = "";
-    if (Array.isArray(patient.billing) && patient.billing.length > 0) {
-      const withDoc = patient.billing.filter(b => b.doctor_name);
-      if (withDoc.length > 0) {
-        consultantName = withDoc[0].doctor_name;
-      }
-    }
-    if (!consultantName) {
-      consultantName = patient.consulting_doctor || patient.doctor_name || patient.consultant || "";
-    }
-
     // Build address: deduplicate parts that repeat (e.g. permanent_address === city)
     const rawAddressParts = [
       patient.permanent_address,
@@ -312,7 +327,6 @@ export default function DialysisDischargeSummary() {
       })(),
       gender: patient.gender || prev.gender,
       uhid: patient.uhid || prev.uhid,
-      consultant: consultantName || prev.consultant,
       insurance: resolvedInsurance || prev.insurance,
       address: addressParts.join(", "),
       is_admitted: isPatientAdmitted,
@@ -861,9 +875,65 @@ export default function DialysisDischargeSummary() {
 
               {/* Row 2: Consultant | ICD | Insurance */}
               <div className="grid-3">
-                <div>
+                <div style={{ position: "relative" }}>
                   <label className="dds-label">Consultant</label>
-                  <input className="dds-input" placeholder="Doctor name" value={form.consultant} onChange={(e) => setField("consultant", e.target.value)} />
+                  <input
+                    className="dds-input"
+                    placeholder="Select or search doctor"
+                    value={form.consultant}
+                    onFocus={() => setShowConsultantDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowConsultantDropdown(false), 180)}
+                    onChange={(e) => {
+                      setField("consultant", e.target.value);
+                      setShowConsultantDropdown(true);
+                    }}
+                  />
+                  {showConsultantDropdown && doctorList.length > 0 && (() => {
+                    const q = String(form.consultant || "").trim().toLowerCase();
+                    const filteredDocs = q
+                      ? doctorList.filter((d) => d.employeeName.toLowerCase().includes(q))
+                      : doctorList;
+                    if (filteredDocs.length === 0) return null;
+                    return (
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          right: 0,
+                          zIndex: 50,
+                          maxHeight: 220,
+                          overflowY: "auto",
+                          background: "#fff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: 8,
+                          marginTop: 4,
+                          boxShadow: "0 10px 25px rgba(15, 23, 42, 0.12)",
+                        }}
+                      >
+                        {filteredDocs.map((doc, idx) => (
+                          <div
+                            key={doc.employeeId || `${doc.employeeName}-${idx}`}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setField("consultant", doc.employeeName);
+                              setShowConsultantDropdown(false);
+                            }}
+                            style={{
+                              padding: "8px 12px",
+                              cursor: "pointer",
+                              fontSize: "13px",
+                              borderBottom: "1px solid #f1f5f9",
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = "#f0fdfa"; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = "#fff"; }}
+                          >
+                            <span style={{ fontWeight: 600, color: "#0f172a" }}>{doc.employeeName}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="dds-label">ICD</label>
