@@ -189,10 +189,10 @@ function isPublicRoute() {
             );
           }
           localStorage.setItem("role", userRole);
-          // localStorage.setItem(
-          //   "allowedActions",
-          //   JSON.stringify(userPayload["allowed-actions"] || []),
-          // );
+          localStorage.setItem(
+            "allowedActions",
+            JSON.stringify(userPayload["allowed-actions"] || []),
+          );
         }
       } catch (tokenErr) {
         console.error("❌ Token validation failed:", tokenErr.message);
