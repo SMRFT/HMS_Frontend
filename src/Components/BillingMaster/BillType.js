@@ -202,6 +202,63 @@ const Field = ({ label, children }) => (
   </div>
 );
 
+const ItemSearchBar = ({ value, onChange, shownCount, totalCount }) => (
+  <div
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: 10,
+      marginBottom: 12,
+    }}
+  >
+    <div style={{ position: "relative", flex: 1 }}>
+      <input
+        type="text"
+        style={{
+          ...css.input,
+          height: 35,
+          fontSize: 13,
+          paddingRight: value ? 30 : 12,
+        }}
+        placeholder="🔍 Search items by name..."
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title="Clear item search"
+          style={{
+            position: "absolute",
+            right: 8,
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: "transparent",
+            border: "none",
+            color: tokens.muted,
+            cursor: "pointer",
+            fontSize: 13,
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+      )}
+    </div>
+    <span
+      style={{
+        fontSize: 12,
+        fontWeight: 600,
+        color: value.trim() ? tokens.sky : tokens.muted,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {value.trim() ? `${shownCount} / ${totalCount} items` : `${totalCount} items`}
+    </span>
+  </div>
+);
+
 const EMPTY_FORM = {
   bill_name: "",
 
@@ -232,23 +289,60 @@ const BillType = () => {
   const [formData, setFormData] = useState({ ...EMPTY_FORM });
   const [isEditMode, setIsEditMode] = useState(false);
   const [showModal, setShowModal] = useState(false);
-  const [filters, setFilters] = useState({ search: "" });
+  const [filters, setFilters] = useState({ search: "", outlet: "" });
   const [invCategories, setInvCategories] = useState([]);
   const [itemPrices, setItemPrices] = useState({});
   const [selectedInvCat, setSelectedInvCat] = useState("");
   const [originalInvCat, setOriginalInvCat] = useState("");
   const [viewRec, setViewRec] = useState(null);
+  const [invItemSearch, setInvItemSearch] = useState("");
+  const [viewItemSearch, setViewItemSearch] = useState("");
+  const [outlets, setOutlets] = useState([]);
 
   const filteredRecords = useMemo(() => {
     const q = (filters.search || "").trim().toLowerCase();
-    if (!q) return records;
+    const oq = (filters.outlet || "").trim().toLowerCase();
+    if (!q && !oq) return records;
+
+    const getOutletName = (code) =>
+      (
+        outlets.find((o) => o.outlet_code === code)?.outlet_name || ""
+      ).toLowerCase();
+
     return records.filter((r) => {
+      const outletCode = (r.outlet_code || "").toLowerCase();
+      const outletName = getOutletName(r.outlet_code);
+
+      if (oq && !outletCode.includes(oq) && !outletName.includes(oq)) {
+        return false;
+      }
+
+      if (!q) return true;
+
       const name = (r.bill_name || "").toLowerCase();
       const code = (r.billTypeNo || "").toLowerCase();
       const id = String(r.bill_type || "");
-      return name.includes(q) || code.includes(q) || id.includes(q);
+      if (
+        name.includes(q) ||
+        code.includes(q) ||
+        id.includes(q) ||
+        outletCode.includes(q) ||
+        outletName.includes(q)
+      ) {
+        return true;
+      }
+
+      const billTypeKey = String(r.bill_type);
+      return invCategories.some(
+        (cat) =>
+          (cat.billTypeNo === r.billTypeNo ||
+            (cat.Items || []).some((item) => item[billTypeKey] !== undefined)) &&
+          (cat.Items || []).some((item) =>
+            (item.itemName || "").toLowerCase().includes(q),
+          ),
+      );
     });
-  }, [records, filters.search]);
+  }, [records, filters.search, filters.outlet, invCategories, outlets]);
 
   // ── Ward Request Matrix Modal States ──
   const [showWardMatrixModal, setShowWardMatrixModal] = useState(false);
@@ -340,13 +434,29 @@ const BillType = () => {
   const canEdit = allowedActions.includes("HMS-P-BTE-RW");
   const canDelete = allowedActions.includes("HMS-P-BTD-RW");
 
-  const fetchRecords = async () => {
+  const fetchRecords = async (overrideFilters = null) => {
     setLoading(true);
-    const searchVal = (filters.search || "").trim();
-    const q = searchVal ? `?search=${encodeURIComponent(searchVal)}` : "";
+    const active =
+      overrideFilters &&
+      typeof overrideFilters === "object" &&
+      !overrideFilters.nativeEvent
+        ? overrideFilters
+        : filters;
+    const params = new URLSearchParams();
+    const searchVal = (active.search || "").trim();
+    const outletVal = (active.outlet || "").trim();
+    if (searchVal) params.append("search", searchVal);
+    if (outletVal) params.append("outlet", outletVal);
+    const q = params.toString() ? `?${params.toString()}` : "";
     const result = await apiRequest(`${HMSURL}bill-types_get/${q}`, "GET");
     if (result.success) setRecords(result.data?.records || []);
     setLoading(false);
+  };
+
+  const clearFilters = () => {
+    const empty = { search: "", outlet: "" };
+    setFilters(empty);
+    fetchRecords(empty);
   };
 
   const fetchInvCategories = async () => {
@@ -356,8 +466,6 @@ const BillType = () => {
     );
     if (result.success) setInvCategories(result.data?.records || []);
   };
-
-  const [outlets, setOutlets] = useState([]);
 
   const fetchOutlets = async () => {
     const result = await apiRequest(`${HMSURL}outlets/`, "GET");
@@ -383,6 +491,7 @@ const BillType = () => {
     setItemPrices({});
     setSelectedInvCat("");
     setOriginalInvCat("");
+    setInvItemSearch("");
     setIsEditMode(false);
     setShowModal(true);
   };
@@ -419,6 +528,7 @@ const BillType = () => {
     }
 
     setItemPrices(prices);
+    setInvItemSearch("");
     setIsEditMode(true);
     setShowModal(true);
   };
@@ -719,15 +829,31 @@ const BillType = () => {
             }}
           >
             <input
-              style={{ ...css.input, maxWidth: 280 }}
-              placeholder="Search by name or code..."
+              style={{ ...css.input, maxWidth: 260 }}
+              placeholder="Search by name, code or item name..."
               value={filters.search}
-              onChange={(e) => setFilters({ search: e.target.value })}
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, search: e.target.value }))
+              }
               onKeyDown={(e) => e.key === "Enter" && fetchRecords()}
             />
-            <button style={css.btn("ghost")} onClick={fetchRecords}>
+            <input
+              style={{ ...css.input, maxWidth: 220 }}
+              placeholder="Search by outlet..."
+              value={filters.outlet}
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, outlet: e.target.value }))
+              }
+              onKeyDown={(e) => e.key === "Enter" && fetchRecords()}
+            />
+            <button style={css.btn("ghost")} onClick={() => fetchRecords()}>
               Search
             </button>
+            {(filters.search || filters.outlet) && (
+              <button style={css.btn("outline")} onClick={clearFilters}>
+                ✕ Clear
+              </button>
+            )}
 
             <div style={{ flex: 1 }} />
 
@@ -847,7 +973,10 @@ const BillType = () => {
                           padding: "4px 8px",
                           marginRight: 5,
                         }}
-                        onClick={() => setViewRec(rec)}
+                        onClick={() => {
+                          setViewItemSearch("");
+                          setViewRec(rec);
+                        }}
                       >
                         View
                       </button>
@@ -1070,6 +1199,7 @@ const BillType = () => {
                       onChange={(e) => {
                         const val = e.target.value;
                         setSelectedInvCat(val);
+                        setInvItemSearch("");
                         setFormData((prev) => ({ ...prev, billTypeNo: val }));
 
                         const billTypeKey = String(formData.bill_type);
@@ -1125,9 +1255,17 @@ const BillType = () => {
                   );
                   if (!cat) return null;
 
+                  const allItems = cat.Items || [];
+                  const q = invItemSearch.trim().toLowerCase();
+                  const filteredCatItems = q
+                    ? allItems.filter((item) =>
+                        (item.itemName || "").toLowerCase().includes(q),
+                      )
+                    : allItems;
+
                   return (
                     <>
-                      {!cat.Items || cat.Items.length === 0 ? (
+                      {allItems.length === 0 ? (
                         <div
                           style={{
                             padding: "12px",
@@ -1139,130 +1277,154 @@ const BillType = () => {
                           No items in this category.
                         </div>
                       ) : (
-                        <table
-                          style={{
-                            width: "100%",
-                            borderCollapse: "collapse",
-                            fontSize: 13,
-                          }}
-                        >
-                          <thead>
-                            <tr style={{ background: tokens.bg }}>
-                              <th
-                                style={{
-                                  padding: "8px 12px",
-                                  textAlign: "left",
-                                  fontWeight: 600,
-                                  color: tokens.muted,
-                                  borderBottom: `2px solid ${tokens.border}`,
-                                }}
-                              >
-                                Item Name
-                              </th>
-                              <th
-                                style={{
-                                  padding: "8px 12px",
-                                  textAlign: "left",
-                                  fontWeight: 600,
-                                  color: tokens.muted,
-                                  borderBottom: `2px solid ${tokens.border}`,
-                                  width: 180,
-                                }}
-                              >
-                                NABH Code
-                              </th>
-                              <th
-                                style={{
-                                  padding: "8px 12px",
-                                  textAlign: "right",
-                                  fontWeight: 600,
-                                  color: tokens.muted,
-                                  borderBottom: `2px solid ${tokens.border}`,
-                                  width: 140,
-                                }}
-                              >
-                                Price (₹)
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {cat.Items.map((item, idx) => {
-                              const key = `${cat.billTypeNo}:${item.itemName}`;
-                              const itemData = itemPrices[key];
-                              let priceVal = "";
-                              let nabhVal = "";
-                              if (typeof itemData === "object" && itemData !== null) {
-                                priceVal = itemData.price ?? "";
-                                nabhVal = itemData.nabh_code ?? "";
-                              } else if (itemData !== undefined && itemData !== null) {
-                                priceVal = itemData;
-                              }
-
-                              return (
-                                <tr
-                                  key={item.itemName}
+                        <>
+                          <ItemSearchBar
+                            value={invItemSearch}
+                            onChange={setInvItemSearch}
+                            shownCount={filteredCatItems.length}
+                            totalCount={allItems.length}
+                          />
+                          <table
+                            style={{
+                              width: "100%",
+                              borderCollapse: "collapse",
+                              fontSize: 13,
+                            }}
+                          >
+                            <thead>
+                              <tr style={{ background: tokens.bg }}>
+                                <th
                                   style={{
-                                    background:
-                                      idx % 2 === 0 ? tokens.white : tokens.bg,
+                                    padding: "8px 12px",
+                                    textAlign: "left",
+                                    fontWeight: 600,
+                                    color: tokens.muted,
+                                    borderBottom: `2px solid ${tokens.border}`,
                                   }}
                                 >
+                                  Item Name
+                                </th>
+                                <th
+                                  style={{
+                                    padding: "8px 12px",
+                                    textAlign: "left",
+                                    fontWeight: 600,
+                                    color: tokens.muted,
+                                    borderBottom: `2px solid ${tokens.border}`,
+                                    width: 180,
+                                  }}
+                                >
+                                  NABH Code
+                                </th>
+                                <th
+                                  style={{
+                                    padding: "8px 12px",
+                                    textAlign: "right",
+                                    fontWeight: 600,
+                                    color: tokens.muted,
+                                    borderBottom: `2px solid ${tokens.border}`,
+                                    width: 140,
+                                  }}
+                                >
+                                  Price (₹)
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredCatItems.length === 0 ? (
+                                <tr>
                                   <td
+                                    colSpan={3}
                                     style={{
-                                      padding: "8px 12px",
-                                      color: tokens.text,
-                                      borderBottom: `1px solid ${tokens.border}`,
+                                      padding: "16px 12px",
+                                      textAlign: "center",
+                                      color: tokens.muted,
+                                      fontSize: 13,
                                     }}
                                   >
-                                    {item.itemName}
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "5px 12px",
-                                      borderBottom: `1px solid ${tokens.border}`,
-                                    }}
-                                  >
-                                    <input
-                                      style={{ ...css.priceInput, textAlign: "left" }}
-                                      type="text"
-                                      placeholder="NABH Code"
-                                      value={nabhVal}
-                                      onChange={(e) =>
-                                        handlePriceChange(
-                                          cat.billTypeNo,
-                                          item.itemName,
-                                          "nabh_code",
-                                          e.target.value,
-                                        )
-                                      }
-                                    />
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "5px 12px",
-                                      borderBottom: `1px solid ${tokens.border}`,
-                                    }}
-                                  >
-                                    <input
-                                      style={css.priceInput}
-                                      type="number"
-                                      min="0"
-                                      placeholder="0"
-                                      value={priceVal}
-                                      onChange={(e) =>
-                                        handlePriceChange(
-                                          cat.billTypeNo,
-                                          item.itemName,
-                                          "price",
-                                          e.target.value,
-                                        )
-                                      }
-                                    />
+                                    No items match "{invItemSearch}".
                                   </td>
                                 </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
+                              ) : (
+                                filteredCatItems.map((item, idx) => {
+                                  const key = `${cat.billTypeNo}:${item.itemName}`;
+                                  const itemData = itemPrices[key];
+                                  let priceVal = "";
+                                  let nabhVal = "";
+                                  if (typeof itemData === "object" && itemData !== null) {
+                                    priceVal = itemData.price ?? "";
+                                    nabhVal = itemData.nabh_code ?? "";
+                                  } else if (itemData !== undefined && itemData !== null) {
+                                    priceVal = itemData;
+                                  }
+
+                                  return (
+                                    <tr
+                                      key={item.itemName}
+                                      style={{
+                                        background:
+                                          idx % 2 === 0 ? tokens.white : tokens.bg,
+                                      }}
+                                    >
+                                      <td
+                                        style={{
+                                          padding: "8px 12px",
+                                          color: tokens.text,
+                                          borderBottom: `1px solid ${tokens.border}`,
+                                        }}
+                                      >
+                                        {item.itemName}
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "5px 12px",
+                                          borderBottom: `1px solid ${tokens.border}`,
+                                        }}
+                                      >
+                                        <input
+                                          style={{ ...css.priceInput, textAlign: "left" }}
+                                          type="text"
+                                          placeholder="NABH Code"
+                                          value={nabhVal}
+                                          onChange={(e) =>
+                                            handlePriceChange(
+                                              cat.billTypeNo,
+                                              item.itemName,
+                                              "nabh_code",
+                                              e.target.value,
+                                            )
+                                          }
+                                        />
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "5px 12px",
+                                          borderBottom: `1px solid ${tokens.border}`,
+                                        }}
+                                      >
+                                        <input
+                                          style={css.priceInput}
+                                          type="number"
+                                          min="0"
+                                          placeholder="0"
+                                          value={priceVal}
+                                          onChange={(e) =>
+                                            handlePriceChange(
+                                              cat.billTypeNo,
+                                              item.itemName,
+                                              "price",
+                                              e.target.value,
+                                            )
+                                          }
+                                        />
+                                      </td>
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+                        </>
                       )}
                     </>
                   );
@@ -1453,12 +1615,26 @@ const BillType = () => {
                 const itemsWithPrice = (cat.Items || []).filter(
                   (item) => item[billTypeKey] !== undefined,
                 );
+                const q = viewItemSearch.trim().toLowerCase();
+                const filteredViewItems = q
+                  ? itemsWithPrice.filter((item) =>
+                      (item.itemName || "").toLowerCase().includes(q),
+                    )
+                  : itemsWithPrice;
                 return (
                   <div style={css.card}>
                     <div style={css.cardTitle}>
                       <div style={css.sectionLine} /> Investigation Prices —{" "}
                       {cat.BillType}
                     </div>
+                    {itemsWithPrice.length > 0 && (
+                      <ItemSearchBar
+                        value={viewItemSearch}
+                        onChange={setViewItemSearch}
+                        shownCount={filteredViewItems.length}
+                        totalCount={itemsWithPrice.length}
+                      />
+                    )}
                     <table
                       style={{
                         width: "100%",
@@ -1506,57 +1682,73 @@ const BillType = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {itemsWithPrice.map((item, idx) => {
-                          const val = item[billTypeKey];
-                          let price = "";
-                          let nabh_code = "";
-                          if (typeof val === "object" && val !== null) {
-                            price = val.price !== undefined && val.price !== null ? String(val.price) : "";
-                            nabh_code = val.nabh_code !== undefined && val.nabh_code !== null ? String(val.nabh_code) : "";
-                          } else if (val !== undefined && val !== null) {
-                            price = String(val);
-                          }
-                          return (
-                            <tr
-                              key={item.itemName}
+                        {filteredViewItems.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={3}
                               style={{
-                                background:
-                                  idx % 2 === 0 ? tokens.white : tokens.bg,
+                                padding: "16px 12px",
+                                textAlign: "center",
+                                color: tokens.muted,
+                                fontSize: 13,
                               }}
                             >
-                              <td
+                              No items match "{viewItemSearch}".
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredViewItems.map((item, idx) => {
+                            const val = item[billTypeKey];
+                            let price = "";
+                            let nabh_code = "";
+                            if (typeof val === "object" && val !== null) {
+                              price = val.price !== undefined && val.price !== null ? String(val.price) : "";
+                              nabh_code = val.nabh_code !== undefined && val.nabh_code !== null ? String(val.nabh_code) : "";
+                            } else if (val !== undefined && val !== null) {
+                              price = String(val);
+                            }
+                            return (
+                              <tr
+                                key={item.itemName}
                                 style={{
-                                  padding: "8px 12px",
-                                  color: tokens.text,
-                                  borderBottom: `1px solid ${tokens.border}`,
+                                  background:
+                                    idx % 2 === 0 ? tokens.white : tokens.bg,
                                 }}
                               >
-                                {item.itemName}
-                              </td>
-                              <td
-                                style={{
-                                  padding: "8px 12px",
-                                  color: tokens.muted,
-                                  fontWeight: 500,
-                                  borderBottom: `1px solid ${tokens.border}`,
-                                }}
-                              >
-                                {nabh_code || "—"}
-                              </td>
-                              <td
-                                style={{
-                                  padding: "8px 12px",
-                                  textAlign: "right",
-                                  fontWeight: 600,
-                                  color: tokens.sky,
-                                  borderBottom: `1px solid ${tokens.border}`,
-                                }}
-                              >
-                                ₹{price}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                                <td
+                                  style={{
+                                    padding: "8px 12px",
+                                    color: tokens.text,
+                                    borderBottom: `1px solid ${tokens.border}`,
+                                  }}
+                                >
+                                  {item.itemName}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "8px 12px",
+                                    color: tokens.muted,
+                                    fontWeight: 500,
+                                    borderBottom: `1px solid ${tokens.border}`,
+                                  }}
+                                >
+                                  {nabh_code || "—"}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "8px 12px",
+                                    textAlign: "right",
+                                    fontWeight: 600,
+                                    color: tokens.sky,
+                                    borderBottom: `1px solid ${tokens.border}`,
+                                  }}
+                                >
+                                  ₹{price}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
