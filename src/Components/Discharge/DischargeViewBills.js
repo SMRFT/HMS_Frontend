@@ -405,7 +405,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
     setListBusy(true);
     setListErr("");
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ status: "Billed" });
       if (fromDate) params.append("from_date", fromDate);
       if (toDate) params.append("to_date", toDate);
       if (searchQuery && searchQuery.trim()) params.append("search", searchQuery.trim());
@@ -598,7 +598,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
 
   // ── Filtering (Safety local client-side filter + in-memory instant search) ───
   const filtered = useMemo(() => {
-    let list = bills;
+    let list = bills.filter(b => String(b.status || "").trim().toLowerCase() !== "estimate");
 
     if (selectedCustomerType !== "ALL") {
       list = list.filter(b => {
