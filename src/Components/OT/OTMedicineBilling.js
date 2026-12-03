@@ -1219,6 +1219,8 @@ const OTMedicineBilling = () => {
     customerType: pd.customerType || pd.customer_type || "-",
     companyName: pd.companyName || pd.company_name || "-",
     surgeryRef: pd.surgeryRef || "",
+    billTypeNo: pd.billTypeNo || "",
+    surgeryCategory: pd.surgeryCategory || "",
     is_emergency: !!pd.is_emergency,
   };
 
@@ -1231,6 +1233,7 @@ const OTMedicineBilling = () => {
 
   const [editMode, setEditMode] = useState(false);
   const [editingRequestId, setEditingRequestId] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [packages, setPackages] = useState([]);
   const [packageSearch, setPackageSearch] = useState("");
@@ -1546,6 +1549,7 @@ const OTMedicineBilling = () => {
 
   // ── Confirm / Update ───────────────────────────────────────────────────────
   const handleConfirm = async () => {
+    if (isSubmitting) return;
     if (!selectedMedicines.length) return alert("No medicines added.");
 
     // Normalised payload — dispatched_qty is always sent (null for new items)
@@ -1565,51 +1569,58 @@ const OTMedicineBilling = () => {
       0,
     );
 
-    if (editMode) {
-      const payload = {
-        bill_id: editingRequestId,
-        medicine_particulars,
-        total_amount: total,
-        doctor_id: doctor,
-        Package_id: selectedPackageId || "",
-      };
-      const res = await apiRequest(
-        `${HmsBaseUrl}update_ot_medicine_ward_request/`,
-        "PUT",
-        payload,
-      );
-      if (res.success) {
-        alert("Request updated successfully");
-        resetForm();
-        setShowForm(false);
-        fetchRequests();
-      } else alert(res.error || "Update failed");
-    } else {
-      const otRoomName = (resolvedPatient.ot_name && resolvedPatient.ot_name !== "-" ? resolvedPatient.ot_name : (resolvedPatient.roomBed?.split("|")[0].trim() || "-"));
-      const payload = {
-        uhid: resolvedPatient.uhid,
-        ipNumber: resolvedPatient.ipNo,
-        patient_name: resolvedPatient.name,
-        wardName: otRoomName,
-        room_no: otRoomName,
-        ot_name: resolvedPatient.ot_name || otRoomName,
-        medicine_particulars,
-        total_amount: total,
-        doctor_id: doctor,
-        surgeryRef: resolvedPatient.surgeryRef,
-        Package_id: selectedPackageId || "",
-      };
-      const res = await apiRequest(
-        `${HmsBaseUrl}save_ot_medicine_ward_request/`,
-        "POST",
-        payload,
-      );
-      if (res.success) {
-        alert("Ward Request saved successfully");
-        resetForm();
-        setShowForm(false);
-        fetchRequests();
-      } else alert(res.error || "Save failed");
+    setIsSubmitting(true);
+    try {
+      if (editMode) {
+        const payload = {
+          bill_id: editingRequestId,
+          medicine_particulars,
+          total_amount: total,
+          doctor_id: doctor,
+          Package_id: selectedPackageId || "",
+        };
+        const res = await apiRequest(
+          `${HmsBaseUrl}update_ot_medicine_ward_request/`,
+          "PUT",
+          payload,
+        );
+        if (res.success) {
+          alert("Request updated successfully");
+          resetForm();
+          setShowForm(false);
+          fetchRequests();
+        } else alert(res.error || "Update failed");
+      } else {
+        const otRoomName = (resolvedPatient.ot_name && resolvedPatient.ot_name !== "-" ? resolvedPatient.ot_name : (resolvedPatient.roomBed?.split("|")[0].trim() || "-"));
+        const payload = {
+          uhid: resolvedPatient.uhid,
+          ipNumber: resolvedPatient.ipNo,
+          patient_name: resolvedPatient.name,
+          wardName: otRoomName,
+          room_no: otRoomName,
+          ot_name: resolvedPatient.ot_name || otRoomName,
+          medicine_particulars,
+          total_amount: total,
+          doctor_id: doctor,
+          surgeryRef: resolvedPatient.surgeryRef,
+          billTypeNo: resolvedPatient.billTypeNo,
+          surgeryCategory: resolvedPatient.surgeryCategory,
+          Package_id: selectedPackageId || "",
+        };
+        const res = await apiRequest(
+          `${HmsBaseUrl}save_ot_medicine_ward_request/`,
+          "POST",
+          payload,
+        );
+        if (res.success) {
+          alert("Ward Request saved successfully");
+          resetForm();
+          setShowForm(false);
+          fetchRequests();
+        } else alert(res.error || "Save failed");
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -1985,8 +1996,13 @@ const OTMedicineBilling = () => {
                   <AddBtn
                     style={{ width: "100%", padding: "12px" }}
                     onClick={handleConfirm}
+                    disabled={isSubmitting}
                   >
-                    {editMode ? "💾 Update Request" : "✅ Confirm Request"}
+                    {isSubmitting
+                      ? "Saving..."
+                      : editMode
+                        ? "💾 Update Request"
+                        : "✅ Confirm Request"}
                   </AddBtn>
                 </SidePanelFooter>
               </SidePanel>
