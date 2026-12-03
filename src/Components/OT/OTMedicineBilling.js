@@ -1599,6 +1599,7 @@ const OTMedicineBilling = () => {
           wardName: otRoomName,
           room_no: otRoomName,
           ot_name: resolvedPatient.ot_name || otRoomName,
+          outlet_code: pharmacyDept,
           medicine_particulars,
           total_amount: total,
           doctor_id: doctor,
