@@ -2342,6 +2342,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                           {pageMeds && pageMeds.length > 0 ? (
                             pageMeds.map((med, i) => {
                               const qty      = Number(med.qty !== undefined ? med.qty : (med.quantity ?? 0));
+                              const bQty     = Number(med.billed_qty);
                               const dQty     = Number(med.dispatched_qty);
                               const bQty     = Number(med.billed_qty);
                               const displayQty = (med.dispatched_qty !== undefined && med.dispatched_qty !== null && med.dispatched_qty !== "" && !isNaN(dQty) && dQty > 0)
