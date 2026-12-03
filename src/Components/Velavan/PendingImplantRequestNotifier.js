@@ -107,10 +107,23 @@ const PendingImplantRequestNotifier = () => {
 
   const HMSURL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
-  const allowedActions = JSON.parse(
-    localStorage.getItem("allowedActions") || "[]",
-  );
-  const canView = allowedActions.includes("HMS-P-OTIRV-R");
+  let allowedActions = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem("allowedActions") || "[]");
+    allowedActions = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.allowed_pages)
+        ? parsed.allowed_pages
+        : [];
+  } catch {
+    allowedActions = [];
+  }
+  const canView =
+    allowedActions.includes("HMS-P-OTIRV-RW") ||
+    allowedActions.includes("HMS-P-OTIRV-R") ||
+    allowedActions.includes("HMS-P-OTIRV") ||
+    allowedActions.includes("HMS-R-SA") ||
+    allowedActions.includes("SUPERADMIN");
 
   useEffect(() => {
     if (!canView) return;

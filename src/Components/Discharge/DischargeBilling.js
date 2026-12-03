@@ -2881,6 +2881,11 @@ const DischargeBilling = () => {
                               border: "1px solid #bbf7d0"
                             }}>
                               Sent for billing (IP: {req.ipNumber || "—"})
+                              {(req.sentForBillingAt || req.requestTime) && (
+                                <span style={{ marginLeft: 6, fontWeight: 600, color: "#166534" }}>
+                                  · 🕒 {req.sentForBillingAt || `${req.requestDateDisplay ? `${req.requestDateDisplay} ` : ""}${req.requestTime}`}
+                                </span>
+                              )}
                             </span>
                             {req.roomNo && (
                               <span style={{
@@ -2969,8 +2974,16 @@ const DischargeBilling = () => {
             <CardHead>
               <CardTitle>Patient Lookup &amp; Admission Information</CardTitle>
               {patient ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {!patient.is_ready_for_billing && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {patient.is_ready_for_billing ? (
+                    <span style={{
+                      fontSize: "0.72rem", fontWeight: 700, padding: "3px 10px",
+                      borderRadius: "12px", background: "#dcfce7", color: "#15803d",
+                      border: "1px solid #bbf7d0"
+                    }}>
+                      Sent for billing{patient.sent_for_billing_at ? ` · 🕒 ${patient.sent_for_billing_at}` : ""}
+                    </span>
+                  ) : (
                     <WardWarningPill>
                       ⚠️ Ward Status: {patient.ward_status || "Not Sent for billing"}
                     </WardWarningPill>
@@ -3070,15 +3083,24 @@ const DischargeBilling = () => {
                         <MetricVal>{formatAdmissionDate(patient.admission_date)}</MetricVal>
                       </MetricBox>
                       <MetricBox>
-                        <MetricLabel style={{ color: "#dc2626", fontWeight: 700 }}>🏥 Discharge Date *</MetricLabel>
+                        <MetricLabel style={{ color: isInsurancePatient ? "#dc2626" : T.textMuted, fontWeight: 700 }}>
+                          {isInsurancePatient ? "🏥 Discharge Date *" : "🏥 Discharge Date"}
+                        </MetricLabel>
                         <input
                           type="date"
+                          disabled={!isInsurancePatient}
                           value={form.discharge_date || ""}
-                          onChange={e => setForm("discharge_date", e.target.value)}
+                          onChange={e => {
+                            if (isInsurancePatient) setForm("discharge_date", e.target.value);
+                          }}
                           style={{
-                            border: "1.5px solid #dc2626", borderRadius: 5,
+                            border: isInsurancePatient ? "1.5px solid #dc2626" : "1px solid #cbd5e1",
+                            borderRadius: 5,
                             padding: "3px 8px", fontSize: "0.82rem", fontWeight: 700,
-                            color: "#dc2626", background: "#fff5f5", cursor: "pointer",
+                            color: isInsurancePatient ? "#dc2626" : "#64748b",
+                            background: isInsurancePatient ? "#fff5f5" : "#f1f5f9",
+                            cursor: isInsurancePatient ? "pointer" : "not-allowed",
+                            opacity: isInsurancePatient ? 1 : 0.75,
                             outline: "none", width: "100%", marginTop: 2
                           }}
                         />
