@@ -4516,7 +4516,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           const cgstPct = Number(item.CGST_Percentage !== undefined ? item.CGST_Percentage : pricing.cgstRate);
                           const sgstPct = Number(item.SGST_Percentage !== undefined ? item.SGST_Percentage : pricing.sgstRate);
                           const totalGstPct = cgstPct + sgstPct;
-                          const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
+                          const baseRate = totalGstPct > 0 ? (rate / (1 + totalGstPct / 100)) : rate;
                           const rawC = Number(item.CGST_Amt !== undefined ? item.CGST_Amt : (item.cgst_amount ?? pricing.cgstAmt));
                           const rawS = Number(item.SGST_Amt !== undefined ? item.SGST_Amt : (item.sgst_amount ?? pricing.sgstAmt));
                           const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -4535,7 +4535,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{item.batch_number || item.batch || "—"}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{formatExpiryForBill(item.expiry_date || item.expiry || item.expiryDate)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", fontWeight: 700 }}>{displayQty}</td>
-                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{mrpVal.toFixed(2)}</td>
+                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{rate.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{baseRate.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center" }}>{cgstPct}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "right", whiteSpace: "nowrap" }}>{cgstAmt.toFixed(2)}</td>
