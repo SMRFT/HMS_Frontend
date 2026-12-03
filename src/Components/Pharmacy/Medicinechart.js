@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import styled, { keyframes, createGlobalStyle, css } from "styled-components";
+import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
 import {
   Search,
@@ -2007,6 +2008,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [viewMode, setViewMode]               = useState("table"); // "table" or "cards"
   const [printPatient, setPrintPatient]       = useState(null);
   const [selectedPatientModal, setSelectedPatientModal] = useState(null);
+  const [stockNoticeModal, setStockNoticeModal] = useState(null);
   const [currentPage, setCurrentPage]         = useState(1);
   const itemsPerPage                          = 10;
 
@@ -2756,50 +2758,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       if (!res.success || body.success === false) {
         // pending = true means stock unavailable — keep record pending, do NOT open billing screen
         if (body.pending || res?.pending) {
-          const issues = (body.issues || res?.issues || [])
-            .map(i => `• ${i.item_name || `Item #${i.item_id}`}: ${i.reason} (need ${i.needed_qty}, avail ${i.available_qty ?? 0})`)
-            .join("\n");
-          alert(
-            `⚠️ Stock unavailable — Medicine chart kept pending.\n\nAffected items:\n${issues || "One or more items have no stock in this outlet."}`
-          );
+          const issuesList = body.issues || res?.issues || [];
+          setStockNoticeModal({
+            isAllOutOfStock: true,
+            issues: issuesList,
+            onConfirm: () => setStockNoticeModal(null),
+          });
           return;
         }
         console.error("convert_ward_to_bill API error:", res.error || body.error);
-        alert(`Error: ${res.error || body.error || "Failed to convert to bill"}`);
+        toast.error(res.error || body.error || "Failed to convert to bill", { autoClose: 4500 });
         return;
       }
 
-      // If some items were out of stock while others were allocated, inform the user and proceed with available items
-      if (body.partial_stock && Array.isArray(body.issues) && body.issues.length > 0) {
-        const issueLines = body.issues
-          .map(i => `• ${i.item_name || `Item #${i.item_id}`}: ${i.reason} (need ${i.needed_qty}, avail ${i.available_qty ?? 0})`)
-          .join("\n");
-        alert(
-          `⚠️ Out-of-stock item(s) will remain Pending:\n\n${issueLines}\n\nProceeding to bill the available item(s).`
-        );
-      }
-
-      // Notify tabs that status moved to Processing
-      try {
-        localStorage.setItem("hms_last_billing_update", Date.now().toString());
-        if (typeof BroadcastChannel !== "undefined") {
-          new BroadcastChannel("hms_billing_channel").postMessage({
-            type:          "BILL_PROCESSING",
-            billId,
-            isWardRequest: true,
-          });
-        }
-      } catch (err) {}
-
-      setMedicineData(prev =>
-        prev.map(p =>
-          (p.Bill_id ?? p.bill_id) === billId
-            ? { ...p, billing_status: "Processing" }
-            : p
-        )
-      );
-
-      // Load FEFO-allocated items into the Pharmacy Billing page for verification & saving
+      // Build normalized available items BEFORE deciding whether to show notice modal
       const serverMeds = Array.isArray(body.medicine_particulars)
         ? body.medicine_particulars
         : items;
@@ -2836,15 +2808,50 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         .filter(it => Number(it.qty || 0) > 0);
 
       if (normalizedItems.length === 0) {
-        alert("All items in this prescription have already been fully dispatched and billed.");
+        toast.info("All items in this prescription have already been fully dispatched and billed.", { autoClose: 4000 });
         return;
       }
 
-      onConvertToBill({ ...patient, medicine_items: normalizedItems });
+      const proceedToBillingPage = () => {
+        try {
+          localStorage.setItem("hms_last_billing_update", Date.now().toString());
+          if (typeof BroadcastChannel !== "undefined") {
+            new BroadcastChannel("hms_billing_channel").postMessage({
+              type:          "BILL_PROCESSING",
+              billId,
+              isWardRequest: true,
+            });
+          }
+        } catch (err) {}
+
+        setMedicineData(prev =>
+          prev.map(p =>
+            (p.Bill_id ?? p.bill_id) === billId
+              ? { ...p, billing_status: "Processing" }
+              : p
+          )
+        );
+        onConvertToBill({ ...patient, medicine_items: normalizedItems });
+      };
+
+      // If some items are out of stock or partially stocked, show message box with OK button first
+      if (body.partial_stock && Array.isArray(body.issues) && body.issues.length > 0) {
+        setStockNoticeModal({
+          isAllOutOfStock: false,
+          issues: body.issues,
+          onConfirm: () => {
+            setStockNoticeModal(null);
+            proceedToBillingPage();
+          },
+        });
+        return;
+      }
+
+      proceedToBillingPage();
 
     } catch (err) {
       console.error("convert_ward_to_bill API failed:", err);
-      alert("Network error. Please try again.");
+      toast.error("Network error. Please try again.", { autoClose: 4000 });
     }
   }, [onConvertToBill, HmsBaseUrl]);
 
@@ -3369,17 +3376,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                               style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <CardPrintBtn
-                                type="button"
-                                title="Print Prescription"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openPrintModalSafe(patient);
-                                }}
-                              >
-                                <Printer size={13} />
-                              </CardPrintBtn>
-
                               <CardViewBtn
                                 type="button"
                                 title="View Items"
@@ -3600,17 +3596,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     <span className="dot" />
                     {patient.billing_status || "Pending"}
                   </StatusPill>
-
-                  <CardPrintBtn
-                    type="button"
-                    title="Print Prescription"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPrintPatient(patient);
-                    }}
-                  >
-                    <Printer size={15} />
-                  </CardPrintBtn>
 
                   <CardViewBtn
                     type="button"
@@ -4636,6 +4621,70 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           document.body
         );
       })()}
+      {stockNoticeModal && createPortal(
+        <ModalOverlay onClick={() => setStockNoticeModal(null)}>
+          <ModalBox style={{ width: 620, maxWidth: "95vw" }} onClick={e => e.stopPropagation()}>
+            <ModalHeader style={{ background: stockNoticeModal.isAllOutOfStock ? "linear-gradient(135deg, #b91c1c 0%, #dc2626 100%)" : "linear-gradient(135deg, #b45309 0%, #d97706 100%)" }}>
+              <ModalTitle>
+                <AlertCircle size={18} />
+                {stockNoticeModal.isAllOutOfStock
+                  ? "Out of Stock — Kept Pending"
+                  : "Out-of-Stock / Partial Stock Notice"}
+              </ModalTitle>
+              <ModalCloseBtn onClick={() => setStockNoticeModal(null)}>✕</ModalCloseBtn>
+            </ModalHeader>
+            <ModalBody style={{ maxHeight: "65vh", overflowY: "auto" }}>
+              <div style={{ fontSize: "0.875rem", color: "#334155", marginBottom: 12 }}>
+                {stockNoticeModal.isAllOutOfStock
+                  ? "All requested items are currently out of stock in this outlet. This request will remain Pending until stock is available."
+                  : "The following items have no stock or partial stock. Out-of-stock / remaining quantities will stay Pending so a new bill can be generated when stock arrives:"}
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                    <th style={{ padding: "8px 10px", textAlign: "left" }}>Item Name</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Requested</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Available</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Pending</th>
+                    <th style={{ padding: "8px 10px", textAlign: "left" }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(stockNoticeModal.issues || []).map((it, idx) => {
+                    const req = Number(it.needed_qty ?? 0);
+                    const avail = Number(it.available_qty ?? 0);
+                    const pend = Math.max(0, req - avail);
+                    return (
+                      <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <td style={{ padding: "8px 10px", fontWeight: 600, color: "#0f172a" }}>
+                          {it.item_name || `Item #${it.item_id}`}
+                        </td>
+                        <td style={{ padding: "8px 10px", textAlign: "center" }}>{req}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "center", color: avail > 0 ? "#b45309" : "#dc2626", fontWeight: 700 }}>
+                          {avail}
+                        </td>
+                        <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 600 }}>{pend}</td>
+                        <td style={{ padding: "8px 10px", color: avail > 0 ? "#b45309" : "#dc2626" }}>
+                          {avail > 0 ? "Partial (billing available qty)" : "Out of stock (Pending)"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ModalBody>
+            <ModalFooter>
+              {!stockNoticeModal.isAllOutOfStock && (
+                <SecondaryBtn onClick={() => setStockNoticeModal(null)}>Cancel</SecondaryBtn>
+              )}
+              <PrimaryBtn onClick={stockNoticeModal.onConfirm}>
+                OK{!stockNoticeModal.isAllOutOfStock ? " — Proceed to Bill Available Items" : ""}
+              </PrimaryBtn>
+            </ModalFooter>
+          </ModalBox>
+        </ModalOverlay>,
+        document.body
+      )}
     </>
   );
 };
