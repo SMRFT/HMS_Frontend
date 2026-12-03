@@ -152,9 +152,10 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
         const retId = (ret.return_id || '').toLowerCase();
         const debitNo = (ret.debit_note_no || '').toLowerCase();
         const grnNo = (ret.grn_number || '').toLowerCase();
+        const retInvNo = (ret.return_invoice_no || '').toLowerCase();
         const vendorName = (ret.vendor_name || ret.vendor_id || '').toLowerCase();
         const reason = (ret.return_reason || '').toLowerCase();
-        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || vendorName.includes(q) || reason.includes(q);
+        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || retInvNo.includes(q) || vendorName.includes(q) || reason.includes(q);
     }).sort((a, b) => String(a.vendor_name || a.return_id || '').localeCompare(String(b.vendor_name || b.return_id || ''), undefined, { sensitivity: 'base' }));
 
     const totalQtyReturned = filteredReturns.reduce((acc, r) => acc + (parseFloat(r.total_return_quantity || 0) || (r.items || []).reduce((sum, it) => sum + (parseFloat(it.return_quantity || it.quantity || 0)), 0)), 0);
@@ -182,8 +183,11 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
         fetchVendors();
         fetchGrns();
         fetchDepartments();
-        fetchReturns();
     }, []);
+
+    useEffect(() => {
+        fetchReturns();
+    }, [selectedDepartment]);
 
     const fetchDepartments = async () => {
         try {
@@ -228,6 +232,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
             if (fromDate) query.push(`from_date=${fromDate}`);
             if (toDate) query.push(`to_date=${toDate}`);
             if (selectedVendor) query.push(`vendor_id=${selectedVendor}`);
+            if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
 
             const queryString = query.length > 0 ? `?${query.join('&')}` : '';
@@ -300,6 +305,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
             'Return ID': ret.return_id,
             'Debit Note No': ret.debit_note_no,
             'GRN Number': ret.grn_number,
+            'Return Invoice No': ret.return_invoice_no || '',
             'Return Date': ret.return_date,
             'Vendor ID': ret.vendor_id,
             'Vendor Name': ret.vendor_name,
@@ -641,6 +647,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                         <div class="info-block">
                             <div class="block-title">RETURN REFERENCE & REASON</div>
                             <div class="meta-row"><span class="meta-label">Against GRN:</span><span class="meta-val">${ret.grn_number || 'N/A'}</span></div>
+                            ${ret.return_invoice_no ? `<div class="meta-row"><span class="meta-label">Return Invoice No:</span><span class="meta-val">${ret.return_invoice_no}</span></div>` : ''}
                             <div class="meta-row"><span class="meta-label">Return Reason:</span><span class="meta-val" style="color:#059669; font-weight:800;">${ret.return_reason || 'DAMAGED'}</span></div>
                             <div class="meta-row"><span class="meta-label">Return Date:</span><span class="meta-val">${ret.return_date}</span></div>
                             ${ret.remarks ? `<div class="meta-row"><span class="meta-label">Remarks:</span><span class="meta-val">${ret.remarks}</span></div>` : ''}
@@ -826,33 +833,38 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                                 <Th>Return ID</Th>
                                 <Th>Debit Note No</Th>
                                 <Th>GRN Number</Th>
+                                <Th>Return Inv No</Th>
                                 <Th>Return Date</Th>
                                 <Th>Vendor / Supplier</Th>
                                 <Th>Reason</Th>
                                 <Th style={{ textAlign: 'right' }}>Return Value</Th>
+                                <Th style={{ textAlign: 'center' }}>Status</Th>
                                 <Th style={{ textAlign: 'center' }}>Actions</Th>
                             </Tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}>
+                                    <Td colSpan="10" style={{ textAlign: 'center', padding: '40px' }}>
                                         <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', color: '#059669' }} />
                                         <p style={{ marginTop: '8px', color: colors.textMuted }}>Loading Purchase Returns...</p>
                                     </Td>
                                 </Tr>
                             ) : returnsList.length === 0 ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
+                                    <Td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
                                         No purchase returns found matching the filter criteria.
                                     </Td>
                                 </Tr>
                             ) : (
-                                pagination.pageData.map(ret => (
+                                pagination.pageData.map(ret => {
+                                    const approved = Boolean(ret?.is_approved || ['APPROVED', 'COMPLETED'].includes(String(ret?.status || '').toUpperCase()));
+                                    return (
                                     <Tr key={ret.return_id}>
                                         <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
                                         <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
                                         <Td>{ret.grn_number || 'N/A'}</Td>
+                                        <Td>{ret.return_invoice_no || '—'}</Td>
                                         <Td>{ret.return_date}</Td>
                                         <Td>
                                             <div style={{ fontWeight: '600' }}>{ret.vendor_name || ret.vendor_id}</div>
@@ -865,6 +877,18 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                                         </Td>
                                         <Td style={{ textAlign: 'right', fontWeight: '700', color: '#059669' }}>
                                             ₹{parseFloat(ret.total_return_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        </Td>
+                                        <Td style={{ textAlign: 'center' }}>
+                                            <span style={{
+                                                padding: '4px 10px',
+                                                borderRadius: '999px',
+                                                fontSize: '0.74rem',
+                                                fontWeight: '700',
+                                                background: approved ? '#dcfce7' : '#fef3c7',
+                                                color: approved ? '#15803d' : '#b45309'
+                                            }}>
+                                                {approved ? 'Verified' : 'Pending'}
+                                            </span>
                                         </Td>
                                         <Td style={{ textAlign: 'center' }}>
                                             <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
@@ -885,7 +909,8 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                                             </div>
                                         </Td>
                                     </Tr>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
                     </Table>
@@ -933,6 +958,9 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                                             <div style={{ fontSize: '0.95rem', fontWeight: '700', color: colors.textMain, marginTop: '4px' }}>NO: {previewReturn.debit_note_no || previewReturn.return_id}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Date: {previewReturn.return_date}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Against GRN: <strong>{previewReturn.grn_number || 'N/A'}</strong></div>
+                                            {previewReturn.return_invoice_no && (
+                                                <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Return Invoice No: <strong>{previewReturn.return_invoice_no}</strong></div>
+                                            )}
                                         </div>
                                     </div>
 

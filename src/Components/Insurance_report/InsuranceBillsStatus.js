@@ -474,6 +474,8 @@ const InsuranceBillsStatus = ({ embedded = false }) => {
                 (item.op_number || '').toLowerCase().includes(q) ||
                 (item.ip_number || '').toLowerCase().includes(q) ||
                 (item.bill_id || '').toLowerCase().includes(q) ||
+                (item.raw_bill_no || '').toLowerCase().includes(q) ||
+                (item.sh_bill_no || '').toLowerCase().includes(q) ||
                 (item.company_name || '').toLowerCase().includes(q) ||
                 (item.card_number || '').toLowerCase().includes(q) ||
                 (item.claim_ref || '').toLowerCase().includes(q)

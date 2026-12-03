@@ -34,6 +34,7 @@ import {
 } from "../GlobalStyles";
 import A4MultiPageViewer from "./A4MultiPageViewer";
 import FrontOfficeReportTable from "./FrontOfficeReportTable";
+import { fetchCachedOutlets, cachedApiRequest } from "../MasterAccounts/masterAccountsHelper";
 
 // ─── STYLED COMPONENTS (Matching Accounts Reports / ReportsDashboard) ─────────
 
@@ -314,6 +315,11 @@ const FrontOfficeReports = () => {
   const [deptTypeFilter, setDeptTypeFilter] = useState("all");
   const [streamFilter, setStreamFilter] = useState("all");
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
+  const [billTypeFilter, setBillTypeFilter] = useState("all");
+  const [availableBillTypes, setAvailableBillTypes] = useState([]);
+  const [outletsList, setOutletsList] = useState([]);
+  const [selectedOutlet, setSelectedOutlet] = useState("all");
+  const [billTypesList, setBillTypesList] = useState([]);
 
   const [doctors, setDoctors] = useState([]);
   const [summaryData, setSummaryData] = useState({});
@@ -350,6 +356,21 @@ const FrontOfficeReports = () => {
       }
     };
     fetchDoctors();
+  }, [HMS_BASE_URL]);
+
+  useEffect(() => {
+    const fetchOutletsAndBillTypes = async () => {
+      try {
+        const data = await fetchCachedOutlets(HMS_BASE_URL);
+        if (Array.isArray(data)) setOutletsList(data);
+      } catch (e) {}
+      try {
+        const res = await cachedApiRequest(`${HMS_BASE_URL}bill-types_get/`, "GET");
+        const recs = res?.records || res?.data?.records || res?.data;
+        if (Array.isArray(recs)) setBillTypesList(recs);
+      } catch (e) {}
+    };
+    fetchOutletsAndBillTypes();
   }, [HMS_BASE_URL]);
 
   const fetchSummary = useCallback(async () => {
@@ -396,7 +417,9 @@ const FrontOfficeReports = () => {
         icon: <Activity size={24} />,
         color: "#0d9488",
         kpiKey: "total_investigations",
+        path: "/DailyInvestigationCount",
         permission: "HMS-RPT-DAILY-INVESTIGATION",
+        allowWithHubAccess: true,
         hasDeptFilter: true,
       },
       {
@@ -407,8 +430,11 @@ const FrontOfficeReports = () => {
         color: "#7c3aed",
         kpiKey: "total_cash_collection",
         isCurrency: true,
+        path: "/CashAndCreditRecords",
         permission: "HMS-RPT-CASH-CREDIT-RECORDS",
-        hasStreamFilter: true,
+        allowWithHubAccess: true,
+        hasOutletFilter: true,
+        hasBillTypeFilter: true,
         hasPaymentModeFilter: true,
       },
       {
@@ -418,7 +444,11 @@ const FrontOfficeReports = () => {
         icon: <Pill size={24} />,
         color: "#0284c7",
         kpiKey: "total_op_pharmacy_bills",
+        path: "/OPPharmacyBills",
         permission: "HMS-RPT-OP-PHARMACY-BILLS",
+        allowWithHubAccess: true,
+        hasOutletFilter: true,
+        hasBillTypeFilter: true,
         hasPaymentModeFilter: true,
       },
       {
@@ -428,6 +458,7 @@ const FrontOfficeReports = () => {
         icon: <Users size={24} />,
         color: colors.primary,
         kpiKey: "total_op",
+        path: "/OPPatientRegister",
         permission: "HMS-RPT-OP-PATIENTS",
         hasDoctorFilter: true,
         hasVisitTypeFilter: true,
@@ -439,6 +470,7 @@ const FrontOfficeReports = () => {
         icon: <UserPlus size={24} />,
         color: "#2563eb",
         kpiKey: "total_referred",
+        path: "/ReferredPatientsReport",
         permission: "HMS-RPT-REFERRED-PATIENTS",
         hasDoctorFilter: true,
         hasVisitTypeFilter: true,
@@ -450,6 +482,7 @@ const FrontOfficeReports = () => {
         icon: <FileText size={24} />,
         color: "#7c3aed",
         kpiKey: "total_admissions",
+        path: "/AdmissionRegister",
         permission: "HMS-RPT-ADMISSION-REGISTER",
         hasDoctorFilter: true,
       },
@@ -460,6 +493,7 @@ const FrontOfficeReports = () => {
         icon: <UserCheck size={24} />,
         color: "#0284c7",
         kpiKey: "total_admissions",
+        path: "/DoctorWiseAdmission",
         permission: "HMS-RPT-DOCTOR-WISE-ADMISSION",
         hasDoctorFilter: true,
       },
@@ -470,6 +504,7 @@ const FrontOfficeReports = () => {
         icon: <LogOut size={24} />,
         color: "#e11d48",
         kpiKey: "total_discharges",
+        path: "/DischargeRegister",
         permission: "HMS-RPT-DISCHARGE-REGISTER",
         hasDoctorFilter: true,
       },
@@ -481,6 +516,7 @@ const FrontOfficeReports = () => {
         color: "#059669",
         kpiKey: "total_ip_collection",
         isCurrency: true,
+        path: "/DoctorWiseIPCollection",
         permission: "HMS-RPT-DOCTOR-WISE-IP-COLLECTION",
         hasDoctorFilter: true,
       },
@@ -491,6 +527,7 @@ const FrontOfficeReports = () => {
         icon: <Baby size={24} />,
         color: "#db2777",
         kpiKey: "total_newborns",
+        path: "/NewBornBabiesReport",
         permission: "HMS-RPT-NEWBORN-BABIES",
       },
       {
@@ -531,12 +568,17 @@ const FrontOfficeReports = () => {
     const q = searchQuery.toLowerCase().trim();
     return reportCards.filter((card) => {
       if (hasCustomConfig && userReportPerms && typeof userReportPerms === "object") {
+        const hasHubAccess = Boolean(
+          userReportPerms["/FrontOfficeReports"] ||
+            userReportPerms["HMS-RPT-FRONT-OFFICE"]
+        );
         const isAllowed = Boolean(
           userReportPerms[card.id] ||
             userReportPerms[card.title] ||
             userReportPerms[card.permission] ||
             userReportPerms[card.path] ||
-            userReportPerms[`/${card.id}`]
+            userReportPerms[`/${card.id}`] ||
+            (card.allowWithHubAccess && hasHubAccess)
         );
         if (!isAllowed) return false;
       }
@@ -559,6 +601,9 @@ const FrontOfficeReports = () => {
     setDeptTypeFilter("all");
     setStreamFilter("all");
     setPaymentModeFilter("all");
+    setBillTypeFilter("all");
+    setAvailableBillTypes([]);
+    setSelectedOutlet("all");
     setIsConfigModalVisible(true);
   };
 
@@ -760,20 +805,21 @@ const FrontOfficeReports = () => {
           </FormRow>
         )}
 
-        {selectedReport?.hasStreamFilter && (
+        {selectedReport?.hasOutletFilter && outletsList.length > 0 && (
           <FormRow style={{ marginTop: 14 }}>
             <InputWrapper style={{ width: "100%" }}>
-              <Label>Billing Stream</Label>
+              <Label>Outlet</Label>
               <Select
-                value={streamFilter}
-                onChange={(e) => setStreamFilter(e.target.value)}
+                value={selectedOutlet}
+                onChange={(e) => setSelectedOutlet(e.target.value)}
                 style={{ width: "100%", borderRadius: "8px", height: "42px" }}
               >
-                <option value="all">All Streams (OP Reg, Investigation, OP Pharmacy, Discharge)</option>
-                <option value="op_reg">OP Registration</option>
-                <option value="investigation">Investigation Billing</option>
-                <option value="op_pharmacy">OP Pharmacy</option>
-                <option value="discharge">Discharge Billing</option>
+                <option value="all">All Outlets</option>
+                {outletsList.map((o) => (
+                  <option key={o.outlet_code || o.outlet_id || o.id} value={o.outlet_code || o.outlet_id}>
+                    {o.outlet_name || o.name} ({o.outlet_code || o.outlet_id})
+                  </option>
+                ))}
               </Select>
             </InputWrapper>
           </FormRow>
@@ -819,9 +865,102 @@ const FrontOfficeReports = () => {
           selectedReport={selectedReport}
           dateRange={dateRange}
           setDateRange={setDateRange}
+          outlets={selectedReport?.hasOutletFilter ? outletsList : []}
+          selectedOutlet={selectedOutlet}
+          setSelectedOutlet={setSelectedOutlet}
           isMaximized={isMaximized}
           setIsMaximized={setIsMaximized}
           onClose={closeModal}
+          customFilters={
+            selectedReport && (
+              <>
+                {selectedReport.hasDoctorFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Doctor:</span>
+                    <select
+                      value={selectedDoctor}
+                      onChange={(e) => setSelectedDoctor(e.target.value)}
+                    >
+                      <option value="all">All Doctors</option>
+                      {doctors.map((d, idx) => (
+                        <option key={d.employeeId || idx} value={d.employeeName || d.employeeId}>
+                          {d.employeeName || d.employeeId}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasVisitTypeFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Visit Type:</span>
+                    <select
+                      value={visitTypeFilter}
+                      onChange={(e) => setVisitTypeFilter(e.target.value)}
+                    >
+                      <option value="all">All Visits</option>
+                      <option value="new">New Visits</option>
+                      <option value="renew">Renew Visits</option>
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasDeptFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Department:</span>
+                    <select
+                      value={deptTypeFilter}
+                      onChange={(e) => setDeptTypeFilter(e.target.value)}
+                    >
+                      <option value="all">All Departments</option>
+                      <option value="LAB">Lab Only</option>
+                      <option value="RADIOLOGY">Radiology / Scans</option>
+                      <option value="OTHER">Other Diagnostics</option>
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasBillTypeFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Bill Type:</span>
+                    <select
+                      value={billTypeFilter}
+                      onChange={(e) => setBillTypeFilter(e.target.value)}
+                    >
+                      <option value="all">All Bill Types</option>
+                      <option value="Cash Bills">Cash Bills</option>
+                      <option value="Credit Bills">Credit Bills (All)</option>
+                      {Array.from(
+                        new Set([
+                          ...(billTypesList || []).map((b) => String(b.bill_name || b.bill_type || "").trim()),
+                          ...(availableBillTypes || []).map((bt) => String(bt || "").trim()),
+                        ])
+                      )
+                        .filter((bt) => bt && bt !== "Cash Bills" && bt !== "Credit Bills")
+                        .sort((a, b) => a.localeCompare(b))
+                        .map((bt) => (
+                          <option key={bt} value={bt}>
+                            {bt}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasPaymentModeFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Payment Type:</span>
+                    <select
+                      value={paymentModeFilter}
+                      onChange={(e) => setPaymentModeFilter(e.target.value)}
+                    >
+                      <option value="all">All Payment Types</option>
+                      <option value="cash">Cash</option>
+                      <option value="credit">Non-Cash (Credit/Card/UPI)</option>
+                      <option value="card">Card</option>
+                      <option value="upi">UPI</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )
+          }
         >
           {selectedReport && (
             <FrontOfficeReportTable
@@ -833,6 +972,9 @@ const FrontOfficeReports = () => {
               deptType={deptTypeFilter}
               stream={streamFilter}
               paymentMode={paymentModeFilter}
+              billType={billTypeFilter}
+              outlet={selectedOutlet}
+              onBillTypesLoaded={setAvailableBillTypes}
             />
           )}
         </A4MultiPageViewer>

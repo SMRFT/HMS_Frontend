@@ -534,6 +534,13 @@ const ReportTableWrapper = styled.div`
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
 `;
 
+const TableScrollArea = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 62vh;
+`;
+
 const StyledTable = styled.table`
   width: 100%;
   border-collapse: collapse;
@@ -1874,7 +1881,8 @@ const DrugPurchaseReportsDashboard = () => {
                                 </ReportTableWrapper>
                             ) : (
                                 <ReportTableWrapper>
-                                    <StyledTable>
+                                    <TableScrollArea>
+                                        <StyledTable style={{ minWidth: 'max-content' }}>
                                         <thead>
                                             <tr>
                                                 {(reportData.columns || []).map((col) => (
@@ -1882,7 +1890,9 @@ const DrugPurchaseReportsDashboard = () => {
                                                         key={col.key}
                                                         style={{
                                                             width: col.width,
-                                                            textAlign: col.align || 'left'
+                                                            minWidth: col.width || '90px',
+                                                            textAlign: col.align || 'left',
+                                                            whiteSpace: 'nowrap'
                                                         }}
                                                     >
                                                         {col.label}
@@ -1896,7 +1906,7 @@ const DrugPurchaseReportsDashboard = () => {
                                                     {(reportData.columns || []).map((col) => {
                                                         const val = row[col.key];
                                                         const isNum = typeof val === 'number';
-                                                        const isCur = isNum && (col.key.includes('amount') || col.key.includes('cost') || col.key.includes('taxable') || col.key.includes('total') || col.key.includes('net') || col.key.includes('rate') || col.key.includes('valuation') || col.key.includes('spend'));
+                                                        const isCur = isNum && (col.key === 'mrp' || col.key.includes('amount') || col.key.includes('cost') || col.key.includes('taxable') || col.key.includes('total') || col.key.includes('net') || col.key.includes('rate') || col.key.includes('valuation') || col.key.includes('spend'));
                                                         return (
                                                             <td
                                                                 key={col.key}
@@ -1919,7 +1929,8 @@ const DrugPurchaseReportsDashboard = () => {
                                                 </tr>
                                             )}
                                         </tbody>
-                                    </StyledTable>
+                                        </StyledTable>
+                                    </TableScrollArea>
 
                                     {/* Pagination */}
                                     <PaginationBar>

@@ -136,11 +136,32 @@ const StoresPurchaseReturn = () => {
         if (statusFilter === 'PENDING' && isReturnApproved(ret)) return false;
         if (statusFilter === 'APPROVED' && !isReturnApproved(ret)) return false;
 
-        if (selectedDepartment) {
+        if (selectedDepartment && selectedDepartment !== 'ALL') {
             const matchedGrn = grnList.find(g => String(g.grn_number).toLowerCase() === String(ret.grn_number).toLowerCase());
-            const dept = (ret.department_name || ret.department || matchedGrn?.department_name || matchedGrn?.department || '').toLowerCase().trim();
-            const target = selectedDepartment.toLowerCase().trim();
-            if (dept !== target && !dept.includes(target)) return false;
+            const rawCode = String(ret.department || matchedGrn?.department || '').trim().toLowerCase();
+            const rawName = String(ret.department_name || matchedGrn?.department_name || '').trim().toLowerCase();
+            const target = String(selectedDepartment).trim().toLowerCase();
+            const selDeptObj = departments.find(d =>
+                String(d.department_code || d.department_id || d.id || '').toLowerCase() === target
+            );
+            const selName = String(selDeptObj?.department_name || selDeptObj?.name || '').trim().toLowerCase();
+            const matchedDeptObj = departments.find(d =>
+                String(d.department_code || d.department_id || d.id || '').toLowerCase() === rawCode
+            );
+            const resolvedName = String(matchedDeptObj?.department_name || matchedDeptObj?.name || rawName).trim().toLowerCase();
+            const grnPrefix = String(ret.grn_number || '').includes('/') ? String(ret.grn_number).split('/')[0].trim().toLowerCase() : '';
+            const targetNum = target.replace(/\D/g, '');
+            const codeNum = (rawCode || grnPrefix).replace(/\D/g, '');
+            const numMatch = targetNum && codeNum && parseInt(targetNum, 10) === parseInt(codeNum, 10);
+
+            if (
+                rawCode !== target &&
+                resolvedName !== target &&
+                (!selName || (resolvedName !== selName && rawName !== selName)) &&
+                !numMatch
+            ) {
+                return false;
+            }
         }
 
         if (!searchTerm) return true;
@@ -148,12 +169,14 @@ const StoresPurchaseReturn = () => {
         const retId = (ret.return_id || '').toLowerCase();
         const debitNo = (ret.debit_note_no || '').toLowerCase();
         const grnNo = (ret.grn_number || '').toLowerCase();
+        const retInvNo = (ret.return_invoice_no || '').toLowerCase();
         const vendorName = (ret.vendor_name || ret.vendor_id || '').toLowerCase();
         const reason = (ret.return_reason || '').toLowerCase();
-        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || vendorName.includes(q) || reason.includes(q);
+        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || retInvNo.includes(q) || vendorName.includes(q) || reason.includes(q);
     });
 
-    const totalQtyReturned = filteredReturns.reduce((acc, r) => acc + (parseFloat(r.total_return_quantity || 0) || (r.items || []).reduce((sum, it) => sum + (parseFloat(it.return_quantity || it.quantity || 0)), 0)), 0);
+    const totalQtyReturned = filteredReturns.reduce((acc, r) => acc + (parseFloat(r.total_return_quantity || 0) || (r.items || []).reduce((sum, it) => sum + (parseFloat(it.return_qty || it.return_quantity || it.quantity || 0)), 0)), 0);
+    const filteredReturnValue = filteredReturns.reduce((acc, r) => acc + (parseFloat(r.total_return_amount || 0)), 0);
 
     const pagination = usePagination(filteredReturns, 15);
 
@@ -166,6 +189,7 @@ const StoresPurchaseReturn = () => {
     // New Return Form state
     const [formData, setFormData] = useState({
         grn_number: '',
+        return_invoice_no: '',
         vendor_id: '',
         vendor_name: '',
         return_date: today,
@@ -266,6 +290,7 @@ const StoresPurchaseReturn = () => {
             setFormData(prev => ({
                 ...prev,
                 grn_number: '',
+                return_invoice_no: '',
                 vendor_id: '',
                 vendor_name: '',
                 items: []
@@ -280,6 +305,7 @@ const StoresPurchaseReturn = () => {
         setFormData(prev => ({
             ...prev,
             grn_number: grnNo,
+            return_invoice_no: summaryMatch?.invoice_no || prev.return_invoice_no || '',
             vendor_id: initialVendorId,
             vendor_name: initialVendorObj ? (initialVendorObj.name || initialVendorObj.vendor_name) : (summaryMatch?.vendor_name || initialVendorId || 'Loading...'),
             items: []
@@ -302,6 +328,7 @@ const StoresPurchaseReturn = () => {
                 setFormData(prev => ({
                     ...prev,
                     grn_number: grnNo,
+                    return_invoice_no: fullGrn.invoice_no || fullGrn.invoice_number || prev.return_invoice_no || '',
                     vendor_id: vId,
                     vendor_name: vObj ? (vObj.name || vObj.vendor_name) : (fullGrn.vendor_name || vId),
                     department: fullGrn.department || fullGrn.department_name || prev.department || '',
@@ -360,6 +387,7 @@ const StoresPurchaseReturn = () => {
                 setShowCreateModal(false);
                 setFormData({
                     grn_number: '',
+                    return_invoice_no: '',
                     vendor_id: '',
                     vendor_name: '',
                     return_date: today,
@@ -447,6 +475,7 @@ const StoresPurchaseReturn = () => {
             'Return ID': ret.return_id,
             'Debit Note No': ret.debit_note_no,
             'GRN Number': ret.grn_number,
+            'Return Invoice No': ret.return_invoice_no || '',
             'Return Date': ret.return_date,
             'Vendor ID': ret.vendor_id,
             'Vendor Name': ret.vendor_name,
@@ -788,6 +817,7 @@ const StoresPurchaseReturn = () => {
                         <div class="info-block">
                             <div class="block-title">RETURN REFERENCE & REASON</div>
                             <div class="meta-row"><span class="meta-label">Against GRN:</span><span class="meta-val">${ret.grn_number || 'N/A'}</span></div>
+                            ${ret.return_invoice_no ? `<div class="meta-row"><span class="meta-label">Return Invoice No:</span><span class="meta-val">${ret.return_invoice_no}</span></div>` : ''}
                             <div class="meta-row"><span class="meta-label">Return Reason:</span><span class="meta-val" style="color:#059669; font-weight:800;">${ret.return_reason || 'DAMAGED'}</span></div>
                             <div class="meta-row"><span class="meta-label">Return Date:</span><span class="meta-val">${ret.return_date}</span></div>
                             ${ret.remarks ? `<div class="meta-row"><span class="meta-label">Remarks:</span><span class="meta-val">${ret.remarks}</span></div>` : ''}
@@ -964,7 +994,7 @@ const StoresPurchaseReturn = () => {
                     <div style={{ background: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: `1px solid ${colors.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                             <div style={{ color: colors.textMuted, fontSize: '0.78rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Return Debit Value</div>
-                            <div style={{ fontSize: '1.6rem', fontWeight: '800', color: '#059669', marginTop: '4px' }}>₹{totalReturnValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            <div style={{ fontSize: '1.6rem', fontWeight: '800', color: '#059669', marginTop: '4px' }}>₹{filteredReturnValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
                         </div>
                         <AlertTriangle size={30} color="#059669" opacity={0.35} />
                     </div>
@@ -985,6 +1015,7 @@ const StoresPurchaseReturn = () => {
                                 <Th>Return ID</Th>
                                 <Th>Debit Note No</Th>
                                 <Th>GRN Number</Th>
+                                <Th>Return Inv No</Th>
                                 <Th>Return Date</Th>
                                 <Th>Vendor / Supplier</Th>
                                 <Th>Reason</Th>
@@ -996,14 +1027,14 @@ const StoresPurchaseReturn = () => {
                         <tbody>
                             {loading ? (
                                 <Tr>
-                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}>
+                                    <Td colSpan="10" style={{ textAlign: 'center', padding: '40px' }}>
                                         <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', color: '#059669' }} />
                                         <p style={{ marginTop: '8px', color: colors.textMuted }}>Loading Purchase Returns...</p>
                                     </Td>
                                 </Tr>
                             ) : filteredReturns.length === 0 ? (
                                 <Tr>
-                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
+                                    <Td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
                                         No purchase returns found matching the filter criteria.
                                     </Td>
                                 </Tr>
@@ -1015,6 +1046,7 @@ const StoresPurchaseReturn = () => {
                                         <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
                                         <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
                                         <Td>{ret.grn_number || 'N/A'}</Td>
+                                        <Td>{ret.return_invoice_no || '—'}</Td>
                                         <Td>{ret.return_date}</Td>
                                         <Td>
                                             <div style={{ fontWeight: '600' }}>{ret.vendor_name || ret.vendor_id}</div>
@@ -1149,6 +1181,16 @@ const StoresPurchaseReturn = () => {
                                                 isClearable
                                                 isLoading={loadingGrns}
                                                 placeholder={loadingGrns ? "Loading GRN numbers..." : "-- Choose GRN --"}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: '0.85rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '6px' }}>Return Invoice No</label>
+                                            <Input
+                                                type="text"
+                                                placeholder="Enter Return Invoice No..."
+                                                value={formData.return_invoice_no}
+                                                onChange={e => setFormData(prev => ({ ...prev, return_invoice_no: e.target.value }))}
+                                                style={{ width: '100%' }}
                                             />
                                         </div>
                                         <div>
@@ -1298,6 +1340,9 @@ const StoresPurchaseReturn = () => {
                                             <div style={{ fontSize: '0.95rem', fontWeight: '700', color: colors.textMain, marginTop: '4px' }}>NO: {previewReturn.debit_note_no || previewReturn.return_id}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Date: {previewReturn.return_date}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Against GRN: <strong>{previewReturn.grn_number || 'N/A'}</strong></div>
+                                            {previewReturn.return_invoice_no && (
+                                                <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Return Invoice No: <strong>{previewReturn.return_invoice_no}</strong></div>
+                                            )}
                                         </div>
                                     </div>
 
