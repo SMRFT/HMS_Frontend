@@ -1140,10 +1140,10 @@ export const buildPrintBillHtml = (data) => {
   const activeMedicines = !isEstimate
     ? rawActive.filter((m) => {
         if (m.deleted_is || m.is_deleted || m.is_active === false) return false;
-        const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
         const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
-        if (bQty !== null) return bQty > 0;
+        const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
         if (dQty !== null) return dQty > 0;
+        if (bQty !== null) return bQty > 0;
         if (m.save_later || m.is_save_later) return false;
         return Number(m.qty || m.quantity || 0) > 0;
       })
@@ -1151,9 +1151,9 @@ export const buildPrintBillHtml = (data) => {
 
   // Calculate Gross Total: strictly honor stored DB total_amount if available, fallback to computed
   const computedGross = activeMedicines.reduce((sum, m) => {
-    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
     const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
-    const q = bQty !== null && bQty > 0 ? bQty : (dQty !== null && dQty > 0 ? dQty : Number(m.quantity || m.qty || 0));
+    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+    const q = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : Number(m.quantity || m.qty || 0));
     const p = Number(m.mrp || m.price || 0);
     return sum + (q * p);
   }, 0);
@@ -1218,9 +1218,9 @@ export const buildPrintBillHtml = (data) => {
   const totalPages = medicinePages.length;
 
   const renderMedicineRow = (m) => {
-    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
     const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(Number(m.dispatched_qty))) ? Number(m.dispatched_qty) : null;
-    const effQty = bQty !== null && bQty > 0 ? bQty : (dQty !== null && dQty > 0 ? dQty : null);
+    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
+    const effQty = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : null);
     const pricing = calculateMedicinePricing(m, effQty);
     const rate = Number(m.mrp !== undefined && Number(m.mrp) > 0 ? m.mrp : pricing.mrp);
     const qty = Number(m.qty !== undefined ? m.qty : (m.quantity ?? pricing.qty));
@@ -1228,7 +1228,7 @@ export const buildPrintBillHtml = (data) => {
     const cgstRate = Number(m.CGST_Percentage !== undefined ? m.CGST_Percentage : pricing.cgstRate);
     const sgstRate = Number(m.SGST_Percentage !== undefined ? m.SGST_Percentage : pricing.sgstRate);
     const totalGstPct = cgstRate + sgstRate;
-    const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
+    const baseRate = totalGstPct > 0 ? (rate / (1 + totalGstPct / 100)) : rate;
     const rawC = Number(m.CGST_Amt !== undefined ? m.CGST_Amt : (m.cgst_amount ?? pricing.cgstAmt));
     const rawS = Number(m.SGST_Amt !== undefined ? m.SGST_Amt : (m.sgst_amount ?? pricing.sgstAmt));
     const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -1247,7 +1247,7 @@ export const buildPrintBillHtml = (data) => {
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${m.batch_number || m.batch || "—"}</td>
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${formatExpiryDate(m.expiry_date || m.expiry)}</td>
         <td style="text-align: center; font-weight: 700; padding: 2px 3px;">${displayQty}</td>
-        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${mrpVal.toFixed(2)}</td>
+        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${rate.toFixed(2)}</td>
         <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${baseRate.toFixed(2)}</td>
         <td style="text-align: center; padding: 2px 3px;">${cgstRate}</td>
         <td style="text-align: right; padding: 2px 3px; white-space: nowrap;">${cgstAmt.toFixed(2)}</td>
@@ -5781,51 +5781,108 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         </FormSection>
 
         {/* ── Medicine Search ── */}
-        <MedicineSearchWrapper>
-          <SearchHint>
-            <FaSearch style={{ marginRight: 5 }} />
-            Type medicine name (e.g. <strong>do</strong>, <strong>dol</strong>), then press <strong>Enter</strong> to open selection modal
-            {!isMedicineSearchEnabled && <span style={{ color: "#ef4444" }}> — Select Doctor first</span>}
-          </SearchHint>
-          <SearchInputRow>
-            <SearchInputStyled
-              ref={medicineSearchInputRef}
-              type="text"
-              placeholder={
-                isMedicineSearchEnabled
-                  ? "Type medicine name (e.g. do, dol) and press Enter..."
-                  : "Type medicine name (or select Doctor first)..."
-              }
-              value={searchTerm}
-              onChange={handleMedicineInput}
-              onKeyDown={handleKeyPress}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => { setSearchTerm(""); setShowModal(false); setFilteredModalMedicines([]); focusMedicineSearch(); }}
-                style={{
-                  background: "none", border: "1px solid #cbd5e1", borderLeft: "none", borderRight: "none",
-                  color: "#94a3b8", cursor: "pointer", padding: "0 10px", fontSize: "1rem",
-                  display: "flex", alignItems: "center"
-                }}
-                title="Clear search"
-              >×</button>
-            )}
-            <SearchIconBtn
-              type="button"
-              onClick={() => {
-                if (!isMedicineSearchEnabled) {
-                  toast.warning("Please select a Doctor first before searching medicines.", { autoClose: 2000 });
-                  return;
+        <MedicineSearchWrapper style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+          <div style={{ flex: "1 1 360px", minWidth: 280 }}>
+            <SearchHint>
+              <FaSearch style={{ marginRight: 5 }} />
+              Type medicine name (e.g. <strong>do</strong>, <strong>dol</strong>), then press <strong>Enter</strong> to open selection modal
+              {!isMedicineSearchEnabled && <span style={{ color: "#ef4444" }}> — Select Doctor first</span>}
+            </SearchHint>
+            <SearchInputRow>
+              <SearchInputStyled
+                ref={medicineSearchInputRef}
+                type="text"
+                placeholder={
+                  isMedicineSearchEnabled
+                    ? "Type medicine name (e.g. do, dol) and press Enter..."
+                    : "Type medicine name (or select Doctor first)..."
                 }
-                openMedicineModal(searchTerm);
-              }}
-              title="Search medicines"
-            >
-              <FaSearch />
-            </SearchIconBtn>
-          </SearchInputRow>
+                value={searchTerm}
+                onChange={handleMedicineInput}
+                onKeyDown={handleKeyPress}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchTerm(""); setShowModal(false); setFilteredModalMedicines([]); focusMedicineSearch(); }}
+                  style={{
+                    background: "none", border: "1px solid #cbd5e1", borderLeft: "none", borderRight: "none",
+                    color: "#94a3b8", cursor: "pointer", padding: "0 10px", fontSize: "1rem",
+                    display: "flex", alignItems: "center"
+                  }}
+                  title="Clear search"
+                >×</button>
+              )}
+              <SearchIconBtn
+                type="button"
+                onClick={() => {
+                  if (!isMedicineSearchEnabled) {
+                    toast.warning("Please select a Doctor first before searching medicines.", { autoClose: 2000 });
+                    return;
+                  }
+                  openMedicineModal(searchTerm);
+                }}
+                title="Search medicines"
+              >
+                <FaSearch />
+              </SearchIconBtn>
+            </SearchInputRow>
+          </div>
+          {(() => {
+            const activeMeds = (Array.isArray(addedMedicines) ? addedMedicines : []).filter(
+              (m) => m && !m.deleted_is && !m.is_deleted && !m.save_later && !m.is_save_later && !m.is_nil_stock
+            );
+            let prescriptionTotal = 0;
+            let consumableTotal = 0;
+            activeMeds.forEach((m) => {
+              const pricing = calculateMedicinePricing(m);
+              const amt = Number(
+                m.total !== undefined && Number(m.total) > 0
+                  ? m.total
+                  : (m.calculated_price !== undefined && Number(m.calculated_price) > 0
+                      ? m.calculated_price
+                      : pricing.lineTotal)
+              );
+              if (!isNaN(amt)) {
+                prescriptionTotal += amt;
+                if (m.is_consumable_items || m.is_consumable) {
+                  consumableTotal += amt;
+                }
+              }
+            });
+            return (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                  padding: "8px 18px",
+                  gap: 24,
+                  boxShadow: "0 1px 4px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 2 }}>
+                    Consumable total
+                  </div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 700, color: consumableTotal > 0 ? "#ea580c" : "#0f172a" }}>
+                    ₹{consumableTotal.toFixed(2)}
+                  </div>
+                </div>
+                <div style={{ width: 1, height: 32, background: "#e2e8f0" }} />
+                <div>
+                  <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 2 }}>
+                    Prescription total
+                  </div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "#0f172a" }}>
+                    ₹{prescriptionTotal.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </MedicineSearchWrapper>
 
         {/* ── Added Medicines Table ── */}
