@@ -450,7 +450,7 @@ const OPPharmacyTabs = () => {
         "";
       const now = new Date();
       const todayStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-      const res = await apiRequest(`${Hmsbaseurl}pharmacy_medicinechart/`, "POST", {
+      const res = await apiRequest(`${Hmsbaseurl}get_medicine_chart/`, "POST", {
         outlet_code: activeOutlet,
         from_date: todayStr,
         to_date: todayStr,

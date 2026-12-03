@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import styled, { keyframes, createGlobalStyle, css } from "styled-components";
+import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
 import {
   Search,
@@ -2007,6 +2008,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [viewMode, setViewMode]               = useState("table"); // "table" or "cards"
   const [printPatient, setPrintPatient]       = useState(null);
   const [selectedPatientModal, setSelectedPatientModal] = useState(null);
+  const [stockNoticeModal, setStockNoticeModal] = useState(null);
   const [currentPage, setCurrentPage]         = useState(1);
   const itemsPerPage                          = 10;
 
@@ -2127,7 +2129,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
       const disp = Number(it.dispatched_qty ?? 0);
       const pend = it.pending_qty != null ? Number(it.pending_qty) : (orig - disp);
-      return pend > 0 || it.save_later || it.is_save_later;
+      return pend > 0 || (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && disp <= 0);
     });
 
     // If ANY item is still pending or saved later, it is NEVER fully dispatched/billed!
@@ -2315,7 +2317,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     return `${years}Y ${months}M ${days}D`;
   };
 
-  // --------- Fetch main chart data ------------------------------------------------------------------------------------------------------------------------------------------------
+  // --------- Fetch main chart data (new separate API — no batch numbers) -----
   // --------- Fetch main chart data (instantly loaded from pre-enriched backend API) ---
   const fetchMedicineChart = useCallback(async (silent = false) => {
     try {
@@ -2333,9 +2335,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       if (fromDate) payload.from_date = fromDate;
       if (toDate) payload.to_date = toDate;
 
-      console.log("fetchMedicineChart calling:", `${Hmsbaseurl}pharmacy_medicinechart/`, payload);
+      // ── Use new separate medicine chart API (no batch numbers returned) ──
+      console.log("fetchMedicineChart calling:", `${Hmsbaseurl}get_medicine_chart/`, payload);
       const response = await apiRequest(
-        `${Hmsbaseurl}pharmacy_medicinechart/`,
+        `${Hmsbaseurl}get_medicine_chart/`,
         "POST",
         payload
       );
@@ -2383,7 +2386,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [Hmsbaseurl, fromDate, toDate, onCountChange, selectedOutlet]);
+  }, [Hmsbaseurl, fromDate, toDate, selectedOutlet]);
 
   // Initial load
   useEffect(() => {
@@ -2639,9 +2642,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       // 1. Active Tab Filter: "All" displays Pending and Processing prescriptions; "Billed" displays billed alone
       if (activeFilter === "All") {
         if (isBilled) return false;
-        return bStatus === "pending" || bStatus === "processing" || !bStatus;
+        return bStatus === "pending" || bStatus === "processing" || bStatus === "estimate" || !bStatus;
       } else if (activeFilter === "Pending") {
-        if (isBilled || bStatus !== "pending") return false;
+        if (isBilled || (bStatus !== "pending" && bStatus !== "estimate")) return false;
       } else if (activeFilter === "Processing") {
         if (isBilled || bStatus !== "processing") return false;
       } else if (activeFilter === "Billed") {
@@ -2710,7 +2713,29 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     setExpandedKey(prev => (prev === key ? null : key));
   };
 
-  // --------- Convert to Bill action ------------------------------------------------------------------------------------------------------------------------------------------------
+  const openPrintModalSafe = useCallback((patient) => {
+    if (!patient) return;
+    const isEstChart = String(patient?.billing_status || "").toLowerCase() === "estimate" || Boolean(patient?.estimate_no);
+    const rawItems = Array.isArray(patient?.medicine_items) ? patient.medicine_items : [];
+    const printableItems = rawItems.filter((it) => {
+      if (!it || it.deleted_is || it.is_deleted) return false;
+      if (!isEstChart) {
+        const bq = (it.billed_qty !== undefined && it.billed_qty !== null) ? Number(it.billed_qty) : null;
+        const dq = (it.dispatched_qty !== undefined && it.dispatched_qty !== null) ? Number(it.dispatched_qty) : null;
+        if (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && (bq === null || bq <= 0) && (dq === null || dq <= 0)) return false;
+        const effQ = bq !== null ? bq : dq;
+        if (effQ !== null && effQ <= 0) return false;
+      }
+      return Number(it.qty ?? it.quantity ?? 0) > 0 || Number(it.billed_qty ?? 0) > 0 || Number(it.dispatched_qty ?? 0) > 0;
+    });
+    if (printableItems.length === 0) {
+      alert("No items to print.");
+      return;
+    }
+    setPrintPatient(patient);
+  }, []);
+
+  // --------- Convert to Bill action — allocates FEFO batches then opens Billing page ----
   const handleConvertToBillSafe = useCallback(async (patient, e) => {
     if (e) e.stopPropagation();
     if (typeof onConvertToBill !== "function") return;
@@ -2721,75 +2746,113 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return;
     }
 
-    const billId = patient.Bill_id ?? patient.bill_id ?? null;
+    const billId = patient.Bill_id ?? patient.bill_id ?? patient.ward_request_id ?? null;
 
     try {
-      const res = await apiRequest(`${HmsBaseUrl}convert_to_bill/`, "POST", { Bill_id: billId });
-      if (!res.success) {
-        console.error("convert_to_bill API error:", res.error);
-      } else {
+      // ── Call convert_ward_to_bill API — allocates FEFO batches without generating bill ──
+      const res = await apiRequest(`${HmsBaseUrl}convert_ward_to_bill/`, "POST", {
+        Bill_id: billId,
+      });
+
+      const body = res?.data ?? {};
+      if (!res.success || body.success === false) {
+        // pending = true means stock unavailable — keep record pending, do NOT open billing screen
+        if (body.pending || res?.pending) {
+          const issuesList = body.issues || res?.issues || [];
+          setStockNoticeModal({
+            isAllOutOfStock: true,
+            issues: issuesList,
+            onConfirm: () => setStockNoticeModal(null),
+          });
+          return;
+        }
+        console.error("convert_ward_to_bill API error:", res.error || body.error);
+        toast.error(res.error || body.error || "Failed to convert to bill", { autoClose: 4500 });
+        return;
+      }
+
+      // Build normalized available items BEFORE deciding whether to show notice modal
+      const serverMeds = Array.isArray(body.medicine_particulars)
+        ? body.medicine_particulars
+        : items;
+
+      const normalizedItems = serverMeds
+        .filter(it => !it?.is_deleted && !it?.deleted_is)
+        .map(it => {
+          const up = getUnitPrice(it);
+          const resName =
+            (it.item_name && !String(it.item_name).startsWith("Item #") ? it.item_name : null) ||
+            (it.medicine_name && !String(it.medicine_name).startsWith("Item #") ? it.medicine_name : null) ||
+            (it.name && !String(it.name).startsWith("Item #") ? it.name : null) ||
+            it.item_name || it.medicine_name || it.name || "";
+          const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+          const dispQ = Number(it.dispatched_qty ?? 0);
+          const lineQty = Number(it.pending_qty ?? it.qty ?? it.quantity ?? 0);
+          const unitC = Number(it.unit_cgst_amt ?? it.unit_cgst ?? it.CGST_Amt ?? it.cgst_amount ?? 0);
+          const unitS = Number(it.unit_sgst_amt ?? it.unit_sgst ?? it.SGST_Amt ?? it.sgst_amount ?? 0);
+          return {
+            ...it,
+            item_name:     resName,
+            medicine_name: resName,
+            mrp:           up > 0 ? up : (Number(it.mrp) || 0),
+            qty:           lineQty,
+            requested_qty: origQ > 0 ? origQ : lineQty,
+            dispatched_qty: dispQ,
+            pending_qty:   lineQty,
+            unit_cgst_amt: unitC,
+            unit_sgst_amt: unitS,
+            CGST_Amt:      parseFloat((unitC * lineQty).toFixed(2)),
+            SGST_Amt:      parseFloat((unitS * lineQty).toFixed(2)),
+          };
+        })
+        .filter(it => Number(it.qty || 0) > 0);
+
+      if (normalizedItems.length === 0) {
+        toast.info("All items in this prescription have already been fully dispatched and billed.", { autoClose: 4000 });
+        return;
+      }
+
+      const proceedToBillingPage = () => {
         try {
           localStorage.setItem("hms_last_billing_update", Date.now().toString());
           if (typeof BroadcastChannel !== "undefined") {
             new BroadcastChannel("hms_billing_channel").postMessage({
-              type: "BILL_PROCESSING",
+              type:          "BILL_PROCESSING",
               billId,
               isWardRequest: true,
             });
           }
-        } catch (e) {}
+        } catch (err) {}
+
+        setMedicineData(prev =>
+          prev.map(p =>
+            (p.Bill_id ?? p.bill_id) === billId
+              ? { ...p, billing_status: "Processing" }
+              : p
+          )
+        );
+        onConvertToBill({ ...patient, medicine_items: normalizedItems });
+      };
+
+      // If some items are out of stock or partially stocked, show message box with OK button first
+      if (body.partial_stock && Array.isArray(body.issues) && body.issues.length > 0) {
+        setStockNoticeModal({
+          isAllOutOfStock: false,
+          issues: body.issues,
+          onConfirm: () => {
+            setStockNoticeModal(null);
+            proceedToBillingPage();
+          },
+        });
+        return;
       }
+
+      proceedToBillingPage();
+
     } catch (err) {
-      console.error("convert_to_bill API failed:", err);
+      console.error("convert_ward_to_bill API failed:", err);
+      toast.error("Network error. Please try again.", { autoClose: 4000 });
     }
-
-    setMedicineData(prev =>
-      prev.map(p =>
-        (p.Bill_id ?? p.bill_id) === billId
-          ? { ...p, billing_status: "Processing" }
-          : p
-      )
-    );
-
-    // Ensure selling price is provided in place of unit price & mrp for the billing screen,
-    // and ONLY include items with remaining pending qty > 0!
-    const normalizedItems = items
-      .map(it => {
-        const up = getUnitPrice(it);
-        const resName =
-          (it.item_name && !String(it.item_name).startsWith("Item #") ? it.item_name : null) ||
-          (it.medicine_name && !String(it.medicine_name).startsWith("Item #") ? it.medicine_name : null) ||
-          (it.name && !String(it.name).startsWith("Item #") ? it.name : null) ||
-          it.item_name || it.medicine_name || it.name || "";
-        const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
-        const dispQ = Number(it.dispatched_qty ?? 0);
-        const pendingQ = it.pending_qty != null ? Number(it.pending_qty) : Math.max(0, origQ - dispQ);
-        const lineQty = pendingQ;
-        const unitC = Number(it.unit_cgst_amt ?? it.unit_cgst ?? it.CGST_Amt ?? it.cgst_amount ?? 0);
-        const unitS = Number(it.unit_sgst_amt ?? it.unit_sgst ?? it.SGST_Amt ?? it.sgst_amount ?? 0);
-        return {
-          ...it,
-          item_name: resName,
-          medicine_name: resName,
-          mrp: up > 0 ? up : (Number(it.mrp) || 0),
-          qty: lineQty,
-          requested_qty: origQ > 0 ? origQ : pendingQ,
-          dispatched_qty: dispQ,
-          pending_qty: pendingQ,
-          unit_cgst_amt: unitC,
-          unit_sgst_amt: unitS,
-          CGST_Amt: parseFloat((unitC * lineQty).toFixed(2)),
-          SGST_Amt: parseFloat((unitS * lineQty).toFixed(2)),
-        };
-      })
-      .filter(it => Number(it.pending_qty ?? it.qty ?? 0) > 0 || it.save_later || it.is_save_later);
-
-    if (normalizedItems.length === 0) {
-      alert("All items in this prescription have already been fully dispatched and billed.");
-      return;
-    }
-
-    onConvertToBill({ ...patient, medicine_items: normalizedItems });
   }, [onConvertToBill, HmsBaseUrl]);
 
   // --------- Substitute Medicine Modal Handlers ------------------------------------------------------------------------------------------------------------
@@ -2819,7 +2882,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     const substituteItemPayload = {
       item_id:         substSelected.item_id,
       item_name:       substSelected.name,
-      batch_number:    substSelected.batch_number || originalItem.batch_number || "",
       qty:             originalItem.qty      ?? originalItem.quantity ?? 0,
       quantity:        originalItem.qty      ?? originalItem.quantity ?? 0,
       noOfDays:        originalItem.noOfDays  || "",
@@ -2829,13 +2891,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       route:           originalItem.route     || "",
       remark:          originalItem.remark    || "",
       is_substitute:   true,
-      available_stock: substSelected.available_stock ?? 9999,
-      mrp:             substSelected.mrp ?? originalItem.mrp ?? 0,
-      price:           substSelected.mrp ?? originalItem.price ?? 0,
-      CGST_Percentage: originalItem.CGST_Percentage ?? 0,
-      SGST_Percentage: originalItem.SGST_Percentage ?? 0,
-      CGST_Amt:        originalItem.CGST_Amt ?? 0,
-      SGST_Amt:        originalItem.SGST_Amt ?? 0,
     };
 
     setMedicineData(prev =>
@@ -3321,17 +3376,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                               style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <CardPrintBtn
-                                type="button"
-                                title="Print Prescription"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPrintPatient(patient);
-                                }}
-                              >
-                                <Printer size={13} />
-                              </CardPrintBtn>
-
                               <CardViewBtn
                                 type="button"
                                 title="View Items"
@@ -3553,17 +3597,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     {patient.billing_status || "Pending"}
                   </StatusPill>
 
-                  <CardPrintBtn
-                    type="button"
-                    title="Print Prescription"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPrintPatient(patient);
-                    }}
-                  >
-                    <Printer size={15} />
-                  </CardPrintBtn>
-
                   <CardViewBtn
                     type="button"
                     title="View Items"
@@ -3679,10 +3712,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 : (Array.isArray(patient.medicine_particulars) ? patient.medicine_particulars : []);
               const pendingItems = rawItems.filter((it) => {
                 if (it.deleted_is || it.is_deleted) return false;
-                const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
-                const disp = Number(it.dispatched_qty ?? 0);
-                const pend = it.pending_qty != null ? Number(it.pending_qty) : (orig - disp);
-                return pend > 0;
+                const reqQ = Number(it.qty ?? it.requested_qty ?? it.quantity ?? 0);
+                const dispQ = Number(it.dispatched_qty ?? 0);
+                const pendQ = Math.max(0, reqQ - dispQ);
+                return pendQ > 0;
               });
               const items = isBilled || pendingItems.length === 0
                 ? rawItems.filter((it) => !it.deleted_is && !it.is_deleted)
@@ -3691,7 +3724,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               let modalPrescriptionTotal = 0;
               let modalConsumableTotal = 0;
               items.forEach((it) => {
-                const q = Number(it.qty ?? it.quantity ?? 1) || 1;
+                const reqQ = Number(it.qty ?? it.requested_qty ?? it.quantity ?? 0);
+                const dispQ = Number(it.dispatched_qty ?? 0);
+                const pendQ = Math.max(0, reqQ - dispQ);
+                const q = isBilled ? reqQ : (pendQ > 0 ? pendQ : reqQ);
                 const unitPrice = getUnitPrice(it);
                 const amount = q * unitPrice;
                 modalPrescriptionTotal += amount;
@@ -3873,12 +3909,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         <tr>
                           <th>Medicine</th>
                           <th>Type</th>
-                          <th>Batch No</th>
-                          <th>Expiry</th>
                           <th style={{ textAlign: "center" }}>Qty</th>
-                          <th style={{ textAlign: "right" }}>Unit ₹</th>
-                          <th style={{ textAlign: "right" }}>Amount ₹</th>
-                          <th>Stock</th>
                           <th>Dosage</th>
                           <th>Requested</th>
                           <th style={{ textAlign: "center" }}>Action</th>
@@ -3887,13 +3918,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       <tbody>
                         {items.length === 0 ? (
                           <tr>
-                            <td colSpan="11" style={{ textAlign: "center", padding: "28px", color: "#94a3b8" }}>
+                            <td colSpan="6" style={{ textAlign: "center", padding: "28px", color: "#94a3b8" }}>
                               No medicine items in this prescription.
                             </td>
                           </tr>
                         ) : (
                           items.map((item, idx) => {
-                            const q = Number(item.qty ?? item.quantity ?? 1) || 1;
+                            const reqQty = Number(item.qty ?? item.requested_qty ?? item.quantity ?? 0);
+                            const dispQty = Number(item.dispatched_qty || 0);
+                            const pendingQty = Math.max(0, reqQty - dispQty);
+                            const q = isBilled ? reqQty : (pendingQty > 0 ? pendingQty : reqQty);
                             const unitPrice = getUnitPrice(item);
                             const amount = q * unitPrice;
                             const stock = item.available_stock;
@@ -3932,68 +3966,25 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                   </div>
                                 </td>
                                 <td style={{ color: "#475569" }}>{typeName}</td>
-                                <td style={{ color: "#334155", fontWeight: 600, fontSize: "0.74rem", whiteSpace: "nowrap" }}>
-                                  {batchNum !== "—" ? (
-                                    <span style={{
-                                      background: "#f1f5f9",
-                                      padding: "2px 6px",
-                                      borderRadius: 4,
-                                      border: "1px solid #e2e8f0",
-                                      fontFamily: "'JetBrains Mono', monospace",
-                                      color: "#1e293b",
-                                      fontWeight: 700
-                                    }}>
-                                      {batchNum}
-                                    </span>
-                                  ) : (
-                                    <span style={{ color: "#94a3b8" }}>—</span>
-                                  )}
-                                </td>
-                                <td style={{ color: "#334155", fontWeight: 600, fontSize: "0.74rem", whiteSpace: "nowrap" }}>
-                                  {expDate !== "—" ? (
-                                    <span style={{
-                                      background: "#f8fafc",
-                                      padding: "2px 6px",
-                                      borderRadius: 4,
-                                      border: "1px solid #e2e8f0",
-                                      fontFamily: "'JetBrains Mono', monospace",
-                                      color: "#475569"
-                                    }}>
-                                      {expDate}
-                                    </span>
-                                  ) : (
-                                    <span style={{ color: "#94a3b8" }}>—</span>
-                                  )}
-                                </td>
                                 <td style={{ textAlign: "center", fontWeight: 600 }}>
-                                  {Number(item.dispatched_qty || 0) > 0 ? (
+                                  {isBilled ? (
                                     <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                                      <span style={{ fontWeight: 700, color: "#0f766e", fontSize: "0.86rem" }}>{q}</span>
+                                      <span style={{ fontWeight: 700, color: "#0f766e", fontSize: "0.86rem" }}>
+                                        {dispQty > 0 ? `${dispQty} Dispatched` : `${reqQty}`}
+                                      </span>
                                       <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                        (Req: {item.requested_qty ?? q} | Disp: {item.dispatched_qty})
+                                        (Req: {reqQty})
                                       </span>
                                     </div>
                                   ) : (
-                                    <span>{q}</span>
-                                  )}
-                                </td>
-                                <td style={{ textAlign: "right", fontFamily: "'JetBrains Mono', monospace" }}>
-                                  {formatCurrency(unitPrice)}
-                                </td>
-                                <td style={{ textAlign: "right", fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>
-                                  {formatCurrency(amount)}
-                                </td>
-                                <td>
-                                  {stock !== undefined && stock !== null ? (
-                                    <span style={{
-                                      fontSize: "0.72rem",
-                                      fontWeight: 700,
-                                      color: isOutOfStock ? "#dc2626" : "#0f766e"
-                                    }}>
-                                      {isOutOfStock ? "Out of stock" : `${stock} in stock`}
-                                    </span>
-                                  ) : (
-                                    <span style={{ color: "#94a3b8" }}>—</span>
+                                    <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
+                                      <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : "#0f766e", fontSize: "0.86rem" }}>
+                                        {pendingQty > 0 ? `${pendingQty} Pending` : `${dispQty} Dispatched`}
+                                      </span>
+                                      <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
+                                        (Req: {reqQty} | Disp: {dispQty})
+                                      </span>
+                                    </div>
                                   )}
                                 </td>
                                 <td style={{ color: "#475569" }}>
@@ -4226,7 +4217,21 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       {/* ------ Print Pharmacy IP GST Invoice Modal (Matching Attachment) ------ */}
       {printPatient && (() => {
         const p = printPatient;
-        const items = Array.isArray(p?.medicine_items) ? p.medicine_items : [];
+        const isEstChart = String(p?.billing_status || "").toLowerCase() === "estimate" || Boolean(p?.estimate_no);
+        const rawItems = Array.isArray(p?.medicine_items) ? p.medicine_items : [];
+        const items = rawItems.filter((it) => {
+          if (it.deleted_is || it.is_deleted) return false;
+          if (!isEstChart) {
+            const bq = (it.billed_qty !== undefined && it.billed_qty !== null) ? Number(it.billed_qty) : null;
+            const dq = (it.dispatched_qty !== undefined && it.dispatched_qty !== null) ? Number(it.dispatched_qty) : null;
+            // Skip out-of-stock / save_later items that have never been dispatched/billed
+            if (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && (bq === null || bq <= 0) && (dq === null || dq <= 0)) return false;
+            // Skip items with no billed or dispatched quantity
+            const effQ = bq !== null ? bq : dq;
+            if (effQ !== null && effQ <= 0) return false;
+          }
+          return true;
+        });
 
         // Patient details
         const patientName = p.patient_details?.patient_name || p.patient_name || "—";
@@ -4266,10 +4271,13 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         let totalSgstAmt = 0;
         items.forEach((it) => {
           const pricing = calculateMedicinePricing(it);
+          const bQty = Number(it.billed_qty);
           const dQty = Number(it.dispatched_qty);
-          const q = (isWardOrOt && it.dispatched_qty !== undefined && it.dispatched_qty !== null && it.dispatched_qty !== "" && !isNaN(dQty))
-            ? dQty
-            : Number(it.qty !== undefined ? it.qty : (it.quantity ?? pricing.qty));
+          const q = (isWardOrOt && it.billed_qty !== undefined && it.billed_qty !== null && it.billed_qty !== "" && !isNaN(bQty) && bQty > 0)
+            ? bQty
+            : (isWardOrOt && it.dispatched_qty !== undefined && it.dispatched_qty !== null && it.dispatched_qty !== "" && !isNaN(dQty) && dQty > 0)
+              ? dQty
+              : Number(it.qty !== undefined ? it.qty : (it.quantity ?? pricing.qty));
           const lineAmt = Number(it.total !== undefined && Number(it.total) > 0 ? it.total : pricing.lineTotal);
           const rawC = Number(it.CGST_Amt !== undefined ? it.CGST_Amt : (it.cgst_amount ?? pricing.cgstAmt));
           const rawS = Number(it.SGST_Amt !== undefined ? it.SGST_Amt : (it.sgst_amount ?? pricing.sgstAmt));
@@ -4294,6 +4302,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           : Math.round(expectedNet);
 
         const handlePrintNow = () => {
+          if (items.length === 0) {
+            alert("No items to print.");
+            return;
+          }
           const printArea = document.getElementById("medicinechart-print-area");
           if (!printArea) return;
           const content = printArea.innerHTML;
@@ -4493,15 +4505,18 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         items.map((item, i) => {
                           const pricing = calculateMedicinePricing(item);
                           const q = Number(item.qty !== undefined ? item.qty : (item.quantity ?? pricing.qty));
+                          const bQty = Number(item.billed_qty);
                           const dQty = Number(item.dispatched_qty);
-                          const displayQty = (isWardOrOt && item.dispatched_qty !== undefined && item.dispatched_qty !== null && item.dispatched_qty !== "" && !isNaN(dQty))
-                            ? dQty
-                            : q;
-                          const mrpVal = Number(item.mrp !== undefined && Number(item.mrp) > 0 ? item.mrp : pricing.mrp);
+                          const displayQty = (item.billed_qty !== undefined && item.billed_qty !== null && item.billed_qty !== "" && !isNaN(bQty) && bQty > 0)
+                            ? bQty
+                            : (item.dispatched_qty !== undefined && item.dispatched_qty !== null && item.dispatched_qty !== "" && !isNaN(dQty) && dQty > 0)
+                              ? dQty
+                              : q;
+                          const rate = Number(item.mrp !== undefined && Number(item.mrp) > 0 ? item.mrp : pricing.mrp);
                           const cgstPct = Number(item.CGST_Percentage !== undefined ? item.CGST_Percentage : pricing.cgstRate);
                           const sgstPct = Number(item.SGST_Percentage !== undefined ? item.SGST_Percentage : pricing.sgstRate);
                           const totalGstPct = cgstPct + sgstPct;
-                          const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
+                          const baseRate = totalGstPct > 0 ? (rate / (1 + totalGstPct / 100)) : rate;
                           const rawC = Number(item.CGST_Amt !== undefined ? item.CGST_Amt : (item.cgst_amount ?? pricing.cgstAmt));
                           const rawS = Number(item.SGST_Amt !== undefined ? item.SGST_Amt : (item.sgst_amount ?? pricing.sgstAmt));
                           const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -4520,7 +4535,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{item.batch_number || item.batch || "—"}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", whiteSpace: "nowrap" }}>{formatExpiryForBill(item.expiry_date || item.expiry || item.expiryDate)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center", fontWeight: 700 }}>{displayQty}</td>
-                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{mrpVal.toFixed(2)}</td>
+                              <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{rate.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 4px", textAlign: "right", whiteSpace: "nowrap" }}>{baseRate.toFixed(2)}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "center" }}>{cgstPct}</td>
                               <td style={{ padding: "2.5px 3px", textAlign: "right", whiteSpace: "nowrap" }}>{cgstAmt.toFixed(2)}</td>
@@ -4606,6 +4621,70 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           document.body
         );
       })()}
+      {stockNoticeModal && createPortal(
+        <ModalOverlay onClick={() => setStockNoticeModal(null)}>
+          <ModalBox style={{ width: 620, maxWidth: "95vw" }} onClick={e => e.stopPropagation()}>
+            <ModalHeader style={{ background: stockNoticeModal.isAllOutOfStock ? "linear-gradient(135deg, #b91c1c 0%, #dc2626 100%)" : "linear-gradient(135deg, #b45309 0%, #d97706 100%)" }}>
+              <ModalTitle>
+                <AlertCircle size={18} />
+                {stockNoticeModal.isAllOutOfStock
+                  ? "Out of Stock — Kept Pending"
+                  : "Out-of-Stock / Partial Stock Notice"}
+              </ModalTitle>
+              <ModalCloseBtn onClick={() => setStockNoticeModal(null)}>✕</ModalCloseBtn>
+            </ModalHeader>
+            <ModalBody style={{ maxHeight: "65vh", overflowY: "auto" }}>
+              <div style={{ fontSize: "0.875rem", color: "#334155", marginBottom: 12 }}>
+                {stockNoticeModal.isAllOutOfStock
+                  ? "All requested items are currently out of stock in this outlet. This request will remain Pending until stock is available."
+                  : "The following items have no stock or partial stock. Out-of-stock / remaining quantities will stay Pending so a new bill can be generated when stock arrives:"}
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                    <th style={{ padding: "8px 10px", textAlign: "left" }}>Item Name</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Requested</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Available</th>
+                    <th style={{ padding: "8px 10px", textAlign: "center" }}>Pending</th>
+                    <th style={{ padding: "8px 10px", textAlign: "left" }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(stockNoticeModal.issues || []).map((it, idx) => {
+                    const req = Number(it.needed_qty ?? 0);
+                    const avail = Number(it.available_qty ?? 0);
+                    const pend = Math.max(0, req - avail);
+                    return (
+                      <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <td style={{ padding: "8px 10px", fontWeight: 600, color: "#0f172a" }}>
+                          {it.item_name || `Item #${it.item_id}`}
+                        </td>
+                        <td style={{ padding: "8px 10px", textAlign: "center" }}>{req}</td>
+                        <td style={{ padding: "8px 10px", textAlign: "center", color: avail > 0 ? "#b45309" : "#dc2626", fontWeight: 700 }}>
+                          {avail}
+                        </td>
+                        <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 600 }}>{pend}</td>
+                        <td style={{ padding: "8px 10px", color: avail > 0 ? "#b45309" : "#dc2626" }}>
+                          {avail > 0 ? "Partial (billing available qty)" : "Out of stock (Pending)"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </ModalBody>
+            <ModalFooter>
+              {!stockNoticeModal.isAllOutOfStock && (
+                <SecondaryBtn onClick={() => setStockNoticeModal(null)}>Cancel</SecondaryBtn>
+              )}
+              <PrimaryBtn onClick={stockNoticeModal.onConfirm}>
+                OK{!stockNoticeModal.isAllOutOfStock ? " — Proceed to Bill Available Items" : ""}
+              </PrimaryBtn>
+            </ModalFooter>
+          </ModalBox>
+        </ModalOverlay>,
+        document.body
+      )}
     </>
   );
 };
