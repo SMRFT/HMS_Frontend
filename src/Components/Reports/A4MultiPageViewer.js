@@ -539,6 +539,13 @@ const A4PageSheet = styled.div`
 
     .page-body-content {
         flex: 1;
+        min-width: 0;
+        width: 100%;
+        overflow-x: auto;
+
+        @media print {
+            overflow: visible !important;
+        }
 
         /* Make in-report filters compact and styled cleanly */
         .in-report-filters,
@@ -582,7 +589,9 @@ const A4PageSheet = styled.div`
             border-bottom: 1.5px solid #000 !important;
             border-top: 1.5px solid #000 !important;
             letter-spacing: 0.02em !important;
-            white-space: nowrap !important;
+            white-space: normal !important;
+            overflow-wrap: break-word !important;
+            word-break: normal !important;
         }
 
         td {
@@ -591,6 +600,8 @@ const A4PageSheet = styled.div`
             padding: ${props => props.$isWide ? "3.5px 6px" : "4px 5px"} !important;
             border: ${props => props.$isWide ? "1px solid #cbd5e1" : "none"} !important;
             border-bottom: ${props => props.$isWide ? "1px solid #cbd5e1" : "0.5px solid #e2e8f0"} !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
         }
 
         /* Number and Financial Amount Formatting - Large, Bold & Highly Legible */
@@ -767,6 +778,7 @@ const A4MultiPageViewer = ({
     availableDoctors = [],
     auditChangeType = "all",
     setAuditChangeType,
+    customFilters = null,
     isMaximized,
     setIsMaximized,
     onClose,
@@ -1302,6 +1314,8 @@ const A4MultiPageViewer = ({
                             </select>
                         </div>
                     )}
+
+                    {customFilters}
 
                     <div className="filter-item">
                         <div className="search-input-wrapper">

@@ -38,6 +38,8 @@ const DrugGRNGeneralReport = () => {
     const [summary, setSummary] = useState({
         total_line_items: 0,
         total_received_qty: 0,
+        total_taxable_amount: 0,
+        total_tax_amount: 0,
         total_grn_value: 0
     });
     const [records, setRecords] = useState([]);
@@ -94,6 +96,9 @@ const DrugGRNGeneralReport = () => {
             'Received Qty': r.quantity || 0,
             'Free Qty': r.free_qty || 0,
             'Unit Rate (₹)': r.unit_rate || 0,
+            'MRP (₹)': r.mrp || 0,
+            'Taxable Amount (₹)': r.taxable_amount || 0,
+            'Tax Amount (₹)': r.tax_amount || 0,
             'Total Cost (₹)': r.total_cost || 0,
             'Outlet Scope': r.scope || scope
         })));
@@ -115,9 +120,12 @@ const DrugGRNGeneralReport = () => {
                 { key: 'vendor_name', label: 'Drug Supplier' },
                 { key: 'item_name', label: 'Medicine Name' },
                 { key: 'batch', label: 'Batch', width: '80px' },
-                { key: 'quantity', label: 'Qty', width: '70px', align: 'right' },
-                { key: 'unit_rate', label: 'Rate (₹)', width: '80px', align: 'right' },
-                { key: 'total_cost', label: 'Total (₹)', width: '110px', align: 'right' }
+                { key: 'quantity', label: 'Qty', width: '65px', align: 'right' },
+                { key: 'unit_rate', label: 'Rate (₹)', width: '75px', align: 'right' },
+                { key: 'mrp', label: 'MRP (₹)', width: '75px', align: 'right' },
+                { key: 'taxable_amount', label: 'Taxable (₹)', width: '90px', align: 'right' },
+                { key: 'tax_amount', label: 'Tax (₹)', width: '75px', align: 'right' },
+                { key: 'total_cost', label: 'Total (₹)', width: '100px', align: 'right' }
             ],
             data: records,
             summary
@@ -239,6 +247,16 @@ const DrugGRNGeneralReport = () => {
                         </div>
                     </div>
 
+                    <div style={{ background: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: `1px solid ${colors.border}`, borderLeft: '4px solid #0d9488', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '800', letterSpacing: '0.5px' }}>TAXABLE AMOUNT</div>
+                        <div style={{ fontSize: '1.65rem', fontWeight: '800', color: '#0d9488', marginTop: '4px' }}>
+                            {formatCurrency(summary.total_taxable_amount || 0)}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: colors.textMuted, marginTop: '4px' }}>
+                            Tax: {formatCurrency(summary.total_tax_amount || 0)}
+                        </div>
+                    </div>
+
                     <div style={{ background: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: `1px solid ${colors.border}`, borderLeft: '4px solid #0284c7', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
                         <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '800', letterSpacing: '0.5px' }}>RECEIVED QUANTITY</div>
                         <div style={{ fontSize: '1.65rem', fontWeight: '800', color: '#0284c7', marginTop: '4px' }}>
@@ -289,6 +307,9 @@ const DrugGRNGeneralReport = () => {
                                     <Th style={{ minWidth: '85px', padding: '12px 10px' }}>EXPIRY</Th>
                                     <Th style={{ minWidth: '80px', textAlign: 'right', padding: '12px 10px' }}>QTY</Th>
                                     <Th style={{ minWidth: '90px', textAlign: 'right', padding: '12px 10px' }}>RATE (₹)</Th>
+                                    <Th style={{ minWidth: '90px', textAlign: 'right', padding: '12px 10px' }}>MRP (₹)</Th>
+                                    <Th style={{ minWidth: '115px', textAlign: 'right', padding: '12px 10px' }}>TAXABLE AMT (₹)</Th>
+                                    <Th style={{ minWidth: '95px', textAlign: 'right', padding: '12px 10px' }}>TAX (₹)</Th>
                                     <Th style={{ minWidth: '120px', textAlign: 'right', padding: '12px 10px' }}>TOTAL COST (₹)</Th>
                                 </Tr>
                             </thead>
@@ -305,12 +326,33 @@ const DrugGRNGeneralReport = () => {
                                         <Td style={{ color: '#64748b', fontSize: '0.85rem' }}>{r.expiry || '-'}</Td>
                                         <Td style={{ textAlign: 'right', fontWeight: '700', color: '#0f172a' }}>{(r.quantity || 0).toLocaleString()}</Td>
                                         <Td style={{ textAlign: 'right', color: '#475569' }}>{(r.unit_rate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                        <Td style={{ textAlign: 'right', color: '#475569' }}>{(r.mrp || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                        <Td style={{ textAlign: 'right', fontWeight: '600', color: '#0f172a' }}>{(r.taxable_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                        <Td style={{ textAlign: 'right', color: '#64748b' }}>{(r.tax_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
                                         <Td style={{ textAlign: 'right', fontWeight: '800', color: '#059669' }}>
                                             {formatCurrency(r.total_cost || 0)}
                                         </Td>
                                     </Tr>
                                 ))}
                             </tbody>
+                            <tfoot>
+                                <Tr style={{ background: '#f0fdfa', borderTop: `2px solid ${colors.border}`, fontWeight: '800' }}>
+                                    <Td colSpan={8} style={{ padding: '12px 10px', color: '#0f172a' }}>TOTAL ({records.length} items)</Td>
+                                    <Td style={{ textAlign: 'right', padding: '12px 10px', color: '#0f172a' }}>
+                                        {records.reduce((s, r) => s + Number(r.quantity || 0), 0).toLocaleString('en-IN')}
+                                    </Td>
+                                    <Td colSpan={2}></Td>
+                                    <Td style={{ textAlign: 'right', padding: '12px 10px', color: '#0f172a' }}>
+                                        {formatCurrency(summary.total_taxable_amount || 0)}
+                                    </Td>
+                                    <Td style={{ textAlign: 'right', padding: '12px 10px', color: '#475569' }}>
+                                        {formatCurrency(summary.total_tax_amount || 0)}
+                                    </Td>
+                                    <Td style={{ textAlign: 'right', padding: '12px 10px', color: '#059669' }}>
+                                        {formatCurrency(summary.total_grn_value || 0)}
+                                    </Td>
+                                </Tr>
+                            </tfoot>
                         </Table>
                     </TableWrapper>
                 )}
