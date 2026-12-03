@@ -7384,10 +7384,10 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 const activePreviewMeds = !isEstimateModal
                   ? rawPreviewMeds.filter((m) => {
                       if (m.deleted_is || m.is_deleted || m.is_active === false || m.is_out_of_stock) return false;
-                      const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
                       const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
-                      if (bQty !== null) return bQty > 0;
+                      const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
                       if (dQty !== null) return dQty > 0;
+                      if (bQty !== null) return bQty > 0;
                       if (m.save_later || m.is_save_later) return false;
                       return Number(m.qty || m.quantity || 0) > 0;
                     })
@@ -7562,9 +7562,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                             </thead>
                             <tbody style={{ borderBottom: isLastPage ? "1px solid #111" : "none" }}>
                               {pageMeds.map((m, i) => {
-                                const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
                                 const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(Number(m.dispatched_qty))) ? Number(m.dispatched_qty) : null;
-                                const effQty = bQty !== null && bQty > 0 ? bQty : (dQty !== null && dQty > 0 ? dQty : null);
+                                const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
+                                const effQty = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : null);
                                 const pricing = calculateMedicinePricing(m, effQty);
                                 const rate = Number(m.mrp !== undefined && Number(m.mrp) > 0 ? m.mrp : pricing.mrp);
                                 const qty = Number(m.qty !== undefined ? m.qty : (m.quantity ?? pricing.qty));
