@@ -6,6 +6,7 @@ import {
     ArrowLeft,
     Printer,
     Download,
+    FileText,
     Search,
     User
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import apiRequest from '../../Auth/apiRequest';
 import { PageWrapper } from '../GlobalStyles';
-import { printInsuranceReport } from './printInsuranceReport';
+import { printInsuranceReport, exportInsuranceWord } from './printInsuranceReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -524,25 +525,33 @@ const MedicineAbstractReport = ({ isOldReport = false }) => {
         XLSX.writeFile(wb, `${prefix}_${reportData.patient_info?.ip_number || 'Report'}.xlsx`);
     };
 
+    const getPrintWordOptions = () => ({
+        reportTitle: isOldReport ? 'Medicine Abstract Report (VIKAS)' : 'Medicine Abstract Report',
+        headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
+        patientInfo: {
+            uhid: patient?.op_number || patient?.uhid,
+            ip_number: patient?.ip_number || ipNumber,
+            patient_name: patient?.patient_name,
+            age_gender: patient?.age_gender,
+            admitted_date: patient?.admitted_date,
+            discharge_date: patient?.discharge_date,
+            doctor: patient?.doctor_name || patient?.doctor,
+            company: patient?.company || patient?.insurance_company || patient?.company_name || '-'
+        },
+        orientation: 'portrait',
+        filename: `${isOldReport ? 'Medicine_Abstract_VIKAS' : 'Medicine_Abstract'}_${(patient?.ip_number || ipNumber || 'Report')}`
+    });
+
     const handlePrint = () => {
         const el = document.getElementById('medicine-abstract-sheet');
         if (!el) return;
-        printInsuranceReport('medicine-abstract-sheet', {
-            reportTitle: 'Medicine Abstract Report',
-            headerSubline: 'Dl No : TN-01-20-21-00202, TIN No : 33692663526  GSTIN : 33ABDCS8326A1ZP',
-            reportTitle: isOldReport ? 'Medicine Abstract Report (OLD)' : 'Medicine Abstract Report',
-            patientInfo: {
-                uhid: patient?.op_number || patient?.uhid,
-                ip_number: patient?.ip_number || ipNumber,
-                patient_name: patient?.patient_name,
-                age_gender: patient?.age_gender,
-                admitted_date: patient?.admitted_date,
-                discharge_date: patient?.discharge_date,
-                doctor: patient?.doctor_name || patient?.doctor,
-                company: patient?.company || patient?.insurance_company || patient?.company_name || '-'
-            },
-            orientation: 'portrait'
-        });
+        printInsuranceReport('medicine-abstract-sheet', getPrintWordOptions());
+    };
+
+    const handleDownloadWord = () => {
+        const el = document.getElementById('medicine-abstract-sheet');
+        if (!el) return;
+        exportInsuranceWord('medicine-abstract-sheet', getPrintWordOptions());
     };
 
     const patient = reportData?.patient_info;
@@ -628,6 +637,9 @@ const MedicineAbstractReport = ({ isOldReport = false }) => {
                     </button>
                     <button className="btn-excel" onClick={handleExcelExport}>
                         <Download size={15} /> Excel
+                    </button>
+                    <button className="btn-excel" onClick={handleDownloadWord} title="Download as Word (.doc)">
+                        <FileText size={15} /> Word
                     </button>
                     <button className="btn-print" onClick={handlePrint}>
                         <Printer size={15} /> Print
