@@ -830,24 +830,40 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
       ? `${patientProp.admissionDate} ${patientProp.admissionTime}`
       : (patientProp?.admissionDateTime
         ? (() => {
-            const s = String(patientProp.admissionDateTime).trim();
-            const withZ = !s.endsWith("Z") && !s.includes("+") ? `${s}Z` : s;
-            const d = new Date(withZ);
-            return !isNaN(d.getTime())
-              ? d.toLocaleString("en-GB", {
-                  day: "2-digit", month: "2-digit", year: "numeric",
-                  hour: "2-digit", minute: "2-digit", hour12: true,
-                  timeZone: "Asia/Kolkata",
-                })
-              : "-";
-          })()
+          const s = String(patientProp.admissionDateTime).trim();
+          const withZ = !s.endsWith("Z") && !s.includes("+") ? `${s}Z` : s;
+          const d = new Date(withZ);
+          return !isNaN(d.getTime())
+            ? d.toLocaleString("en-GB", {
+              day: "2-digit", month: "2-digit", year: "numeric",
+              hour: "2-digit", minute: "2-digit", hour12: true,
+              timeZone: "Asia/Kolkata",
+            })
+            : "-";
+        })()
         : "-"),
     admittingDr: patientProp?.admittingDoctor || pd?.admittingDoctor || "-",
     roomNo: (patientProp?.roomNo || patientProp?.room_no || "").toString().trim(),
     bedNo: (patientProp?.bedNo || patientProp?.bed_no || "").toString().trim(),
     roomBed: `${patientProp?.roomNo || patientProp?.room_no || "-"} | ${patientProp?.bedNo || patientProp?.bed_no || "-"}`,
-    customerType: patientProp?.customerType || pd.customer_type || "-",
-    companyName: patientProp?.companyName || pd.company_code || "-",
+    customerType: patientProp?.customerType || patientProp?.customer_type || pd.customer_type || "-",
+    companyName:
+      patientProp?.insurance_company ||
+      patientProp?.insuranceCompany ||
+      patientProp?.insurance_name ||
+      patientProp?.insuranceName ||
+      patientProp?.company_name ||
+      patientProp?.companyName ||
+      patientProp?.insurance_provider ||
+      patientProp?.insuranceProvider ||
+      pd?.insurance_company ||
+      pd?.insuranceCompany ||
+      pd?.insurance_name ||
+      pd?.insuranceName ||
+      pd?.company_name ||
+      pd?.companyName ||
+      pd?.company_code ||
+      "-",
     isDischarged: Boolean(patientProp?.is_discharged || pd?.is_discharged || patientProp?.ward_status === "Discharged"),
     dischargeDate: patientProp?.dischargeDate || patientProp?.dischargeDateTime || pd.dischargeDate || null,
   };
@@ -934,13 +950,27 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
     }
   }, [patientProp, doctors]);
 
+  const resolvedLabCustomerType = String(
+    patientProp?.customer_type ||
+      patientProp?.customerType ||
+      pd?.customer_type ||
+      pd?.customerType ||
+      (patientProp ? "General" : "")
+  )
+    .trim()
+    .toUpperCase();
+
   useEffect(() => {
     console.log("LabWardRequest mounted for patient:", resolvedPatient.uhid);
-    fetchBillTypes();
     fetchDoctors();
     fetchLabRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Run once on mount for this patient modal instance
+
+  useEffect(() => {
+    fetchBillTypes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedLabCustomerType, patientProp?.ipNumber]);
 
   const fetchBillTypes = async () => {
     try {
@@ -951,7 +981,11 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
         OLET004: "CANCER BLOCK",
         OLET005: "VELAVAN",
       };
-      const res = await apiRequest(`${HmsBaseUrl}ward-bill-types/?module=lab`, "GET");
+      const cType = resolvedLabCustomerType;
+      const res = await apiRequest(
+        `${HmsBaseUrl}ward-bill-types/?module=lab&customer_type=${encodeURIComponent(cType)}`,
+        "GET"
+      );
       let list = res.data?.billTypes || (Array.isArray(res.data) ? res.data : []);
       if (!list || list.length === 0) {
         const fallbackRes = await apiRequest(`${HmsBaseUrl}get_LabBillType_list/`, "GET");
@@ -968,9 +1002,11 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
           };
         });
         const isLab = (b) => {
+          if (b.ward_lab === true) return true;
+          if (b.ward_radiology === true || b.ward_medicine === true) return false;
           const name = (b.bill_name || "").toUpperCase();
           const billNo = (b.billTypeNo || "").toUpperCase();
-          return billNo.startsWith("LAB") || name.includes("LAB") || b.ward_request === true;
+          return billNo.startsWith("LAB") || name.includes("LAB");
         };
 
         // Filter bill types configured for Lab Ward Request (ward_lab === true)
@@ -980,14 +1016,18 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
           return b.ward_request === true && (b.outlet_code === "OLET003" || b.outlet_name?.toUpperCase() === "MAIN BLOCK") && isLab(b);
         }).sort((a, b) => (a.bill_name || "").localeCompare(b.bill_name || ""));
 
-        const finalBillTypes = configuredLabTypes.length > 0 ? configuredLabTypes : enriched.filter(isLab);
+        let finalBillTypes = configuredLabTypes.length > 0 ? configuredLabTypes : enriched.filter(isLab);
+        if (cType === "GENERAL") {
+          finalBillTypes = finalBillTypes.filter(
+            (b) => b.IP_billType !== true && b.IP_billType !== "true" && b.IP_billType !== 1
+          );
+        }
         setBillTypeOptions(finalBillTypes);
 
         // Auto-select bill type according to patient admission details
         let defaultOpt = null;
         const admBt = patientProp?.bill_type || patientProp?.billType;
         const admBtNo = (patientProp?.billTypeNo || patientProp?.bill_type_no || "").toUpperCase();
-        const cType = String(patientProp?.customer_type || patientProp?.customerType || pd.customer_type || "").toUpperCase();
         const insComp = String(patientProp?.insurance_company || patientProp?.insuranceCompany || pd.insurance_company || "").toUpperCase();
         const pOutlet = String(patientProp?.outlet_code || pd.outlet_code || "").toUpperCase();
 
@@ -1349,7 +1389,11 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
           </FieldBox>
           <FieldBox>
             <FieldLabel>Customer Type</FieldLabel>
-            <FieldValue>{resolvedPatient.customerType}</FieldValue>
+            <FieldValue title={resolvedPatient.companyName && resolvedPatient.companyName !== "-" ? `${resolvedPatient.customerType} (${resolvedPatient.companyName})` : resolvedPatient.customerType}>
+              {resolvedPatient.companyName && resolvedPatient.companyName !== "-"
+                ? `${resolvedPatient.customerType} (${resolvedPatient.companyName})`
+                : resolvedPatient.customerType}
+            </FieldValue>
           </FieldBox>
           <FieldBox>
             <FieldLabel>Admitting Date</FieldLabel>
@@ -1388,18 +1432,18 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
             </button>
           )}
           <LegendGroup>
-          <LegendBadge bg={colors.secondary}>
-            <LegendDot color={colors.secondary} />
-            Result Pending
-          </LegendBadge>
-          <LegendBadge bg={colors.primary}>
-            <LegendDot color={colors.primary} />
-            Result Entered
-          </LegendBadge>
-          <LegendBadge bg={colors.textMuted}>
-            <LegendDot color={colors.textMuted} />
-            Cancelled Request
-          </LegendBadge>
+            <LegendBadge bg={colors.secondary}>
+              <LegendDot color={colors.secondary} />
+              Result Pending
+            </LegendBadge>
+            <LegendBadge bg={colors.primary}>
+              <LegendDot color={colors.primary} />
+              Result Entered
+            </LegendBadge>
+            <LegendBadge bg={colors.textMuted}>
+              <LegendDot color={colors.textMuted} />
+              Cancelled Request
+            </LegendBadge>
           </LegendGroup>
         </div>
         {isDischarged ? (
@@ -1769,142 +1813,142 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
               </Tr>
             ) : (
               Array.isArray(filteredRequests) && filteredRequests.map((req) => (
-              <React.Fragment key={req.id}>
-                <Tr>
-                  <Td>
-                    <StatusBadge status={req.status}>{req.status}</StatusBadge>
-                  </Td>
-                  <Td>
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                      <span style={{ fontWeight: 500 }}>{req.reqDate}</span>
-                      <small style={{ color: colors.textMuted }}>{req.reqTime}</small>
-                    </div>
-                  </Td>
-                  <Td>{req.userName}</Td>
-                  <Td>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <span style={{ fontWeight: 600 }}>{req.billNo}</span>
-                      {req.billSource && (
-                        <span
-                          style={{
-                            display: "inline-block",
-                            fontSize: "0.68rem",
-                            padding: "2px 6px",
-                            borderRadius: "4px",
-                            background: req.billSource === "Estimate" ? "#fef3c7" : "#e0e7ff",
-                            color: req.billSource === "Estimate" ? "#b45309" : "#3730a3",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {req.billSource}
-                        </span>
-                      )}
-                    </div>
-                  </Td>
-                  <Td>{req.billType}</Td>
-                  <Td>{req.wardName}</Td>
-                  <Td
-                    style={{ cursor: "pointer", color: colors.primary, fontWeight: 600 }}
-                    onClick={() => toggleRow(req.id)}
-                  >
-                    {doctors.find((d) => String(d.employeeId) === String(req.doctorName || req.doctor))?.employeeName || req.doctorName || req.doctor || "-"}
-                  </Td>
-                  <Td style={{ textAlign: "center" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
-                      <button
-                        onClick={() => toggleRow(req.id)}
-                        style={{ background: "none", border: "none", cursor: "pointer", color: colors.primary, fontSize: "1.2rem" }}
-                      >
-                        {expandedRow === req.id ? "▴" : "▾"}
-                      </button>
-
-                    </div>
-                  </Td>
-                </Tr>
-
-                {expandedRow === req.id && (
+                <React.Fragment key={req.id}>
                   <Tr>
-                    <Td colSpan={8} style={{ padding: 0 }}>
-                      <SubTableWrapper>
-                        <SubTableControls>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
-                            Show up to
-                            <Select defaultValue="10" style={{ width: "70px", padding: "4px 8px" }}>
-                              <option>10</option>
-                              <option>25</option>
-                            </Select>
-                          </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
-                            Search:
-                            <Input placeholder="Search By Test Name" style={{ width: "200px", padding: "4px 12px" }} />
-                          </div>
-                        </SubTableControls>
-                        <SubTable>
-                          <thead>
-                            <Tr>
-                              <Th>Test Name</Th>
-                              <Th>Bill Type</Th>
-                              <Th>Price</Th>
-                              <Th>Status</Th>
-                            </Tr>
-                          </thead>
-                          <tbody>
-                            {req.tests.length === 0 ? (
-                              <Tr>
-                                <Td
-                                  colSpan={4}
-                                  style={{ textAlign: "center", color: colors.textMuted }}
-                                >
-                                  No tests found
-                                </Td>
-                              </Tr>
-                            ) : (
-                              req.tests.map((t, i) => {
-                                const itemStatus = t.status || req.status || "Result Pending";
-                                return (
-                                  <Tr key={i}>
-                                    <Td>
-                                      <span style={{ fontWeight: "700", color: colors.textDark }}>
-                                        {t.name}
-                                      </span>
-                                    </Td>
-                                    <Td>
-                                      <span style={{ fontSize: "0.78rem", fontWeight: "600", color: "#475569" }}>
-                                        {t.billTypeNo || "LAB01"}
-                                      </span>
-                                    </Td>
-                                    <Td>
-                                      <span style={{ fontWeight: "700", color: "#0f172a" }}>
-                                        Rs. {Number(t.price || 0).toLocaleString("en-IN")}
-                                      </span>
-                                    </Td>
-                                    <Td>
-                                      <StatusBadge status={itemStatus}>
-                                        {itemStatus}
-                                      </StatusBadge>
-                                    </Td>
-                                  </Tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </SubTable>
-                        <Pagination>
-                          <span>
-                            Showing 1 to {req.tests.length} of {req.tests.length} entries
+                    <Td>
+                      <StatusBadge status={req.status}>{req.status}</StatusBadge>
+                    </Td>
+                    <Td>
+                      <div style={{ display: "flex", flexDirection: "column" }}>
+                        <span style={{ fontWeight: 500 }}>{req.reqDate}</span>
+                        <small style={{ color: colors.textMuted }}>{req.reqTime}</small>
+                      </div>
+                    </Td>
+                    <Td>{req.userName}</Td>
+                    <Td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <span style={{ fontWeight: 600 }}>{req.billNo}</span>
+                        {req.billSource && (
+                          <span
+                            style={{
+                              display: "inline-block",
+                              fontSize: "0.68rem",
+                              padding: "2px 6px",
+                              borderRadius: "4px",
+                              background: req.billSource === "Estimate" ? "#fef3c7" : "#e0e7ff",
+                              color: req.billSource === "Estimate" ? "#b45309" : "#3730a3",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {req.billSource}
                           </span>
-                          <PaginationBtns>
-                            <PageBtn disabled>Previous</PageBtn>
-                            <PageBtn active>1</PageBtn>
-                            <PageBtn disabled>Next</PageBtn>
-                          </PaginationBtns>
-                        </Pagination>
-                      </SubTableWrapper>
+                        )}
+                      </div>
+                    </Td>
+                    <Td>{req.billType}</Td>
+                    <Td>{req.wardName}</Td>
+                    <Td
+                      style={{ cursor: "pointer", color: colors.primary, fontWeight: 600 }}
+                      onClick={() => toggleRow(req.id)}
+                    >
+                      {doctors.find((d) => String(d.employeeId) === String(req.doctorName || req.doctor))?.employeeName || req.doctorName || req.doctor || "-"}
+                    </Td>
+                    <Td style={{ textAlign: "center" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+                        <button
+                          onClick={() => toggleRow(req.id)}
+                          style={{ background: "none", border: "none", cursor: "pointer", color: colors.primary, fontSize: "1.2rem" }}
+                        >
+                          {expandedRow === req.id ? "▴" : "▾"}
+                        </button>
+
+                      </div>
                     </Td>
                   </Tr>
-                )}
-              </React.Fragment>
-            )))}
+
+                  {expandedRow === req.id && (
+                    <Tr>
+                      <Td colSpan={8} style={{ padding: 0 }}>
+                        <SubTableWrapper>
+                          <SubTableControls>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
+                              Show up to
+                              <Select defaultValue="10" style={{ width: "70px", padding: "4px 8px" }}>
+                                <option>10</option>
+                                <option>25</option>
+                              </Select>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
+                              Search:
+                              <Input placeholder="Search By Test Name" style={{ width: "200px", padding: "4px 12px" }} />
+                            </div>
+                          </SubTableControls>
+                          <SubTable>
+                            <thead>
+                              <Tr>
+                                <Th>Test Name</Th>
+                                <Th>Bill Type</Th>
+                                <Th>Price</Th>
+                                <Th>Status</Th>
+                              </Tr>
+                            </thead>
+                            <tbody>
+                              {req.tests.length === 0 ? (
+                                <Tr>
+                                  <Td
+                                    colSpan={4}
+                                    style={{ textAlign: "center", color: colors.textMuted }}
+                                  >
+                                    No tests found
+                                  </Td>
+                                </Tr>
+                              ) : (
+                                req.tests.map((t, i) => {
+                                  const itemStatus = t.status || req.status || "Result Pending";
+                                  return (
+                                    <Tr key={i}>
+                                      <Td>
+                                        <span style={{ fontWeight: "700", color: colors.textDark }}>
+                                          {t.name}
+                                        </span>
+                                      </Td>
+                                      <Td>
+                                        <span style={{ fontSize: "0.78rem", fontWeight: "600", color: "#475569" }}>
+                                          {t.billTypeNo || "LAB01"}
+                                        </span>
+                                      </Td>
+                                      <Td>
+                                        <span style={{ fontWeight: "700", color: "#0f172a" }}>
+                                          Rs. {Number(t.price || 0).toLocaleString("en-IN")}
+                                        </span>
+                                      </Td>
+                                      <Td>
+                                        <StatusBadge status={itemStatus}>
+                                          {itemStatus}
+                                        </StatusBadge>
+                                      </Td>
+                                    </Tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </SubTable>
+                          <Pagination>
+                            <span>
+                              Showing 1 to {req.tests.length} of {req.tests.length} entries
+                            </span>
+                            <PaginationBtns>
+                              <PageBtn disabled>Previous</PageBtn>
+                              <PageBtn active>1</PageBtn>
+                              <PageBtn disabled>Next</PageBtn>
+                            </PaginationBtns>
+                          </Pagination>
+                        </SubTableWrapper>
+                      </Td>
+                    </Tr>
+                  )}
+                </React.Fragment>
+              )))}
           </tbody>
         </Table>
       </TableWrapper>

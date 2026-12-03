@@ -951,7 +951,23 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
     admittingDr: patient?.admittingDoctor || patient?.doctor_name || patient?.doctorName || pd?.admittingDoctor || "-",
     roomBed: `${patient?.roomNo || patient?.room_no || "-"} | ${patient?.bedNo || patient?.bed_no || "-"}`,
     customerType: patient?.customerType || patient?.customer_type || pd.customer_type || "-",
-    companyName: patient?.companyName || pd.company_code || "-",
+    companyName:
+      patient?.insurance_company ||
+      patient?.insuranceCompany ||
+      patient?.insurance_name ||
+      patient?.insuranceName ||
+      patient?.company_name ||
+      patient?.companyName ||
+      patient?.insurance_provider ||
+      patient?.insuranceProvider ||
+      pd?.insurance_company ||
+      pd?.insuranceCompany ||
+      pd?.insurance_name ||
+      pd?.insuranceName ||
+      pd?.company_name ||
+      pd?.companyName ||
+      pd?.company_code ||
+      "-",
     isDischarged: Boolean(patient?.is_discharged || pd?.is_discharged || patient?.ward_status === "Discharged"),
     dischargeDate: patient?.dischargeDate || patient?.dischargeDateTime || pd.dischargeDate || null,
   };
@@ -1107,11 +1123,25 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
     };
   }, [fetchRequests]);
 
+  const resolvedMedCustomerType = String(
+    patient?.customer_type ||
+      patient?.customerType ||
+      patient?.patient_details?.customer_type ||
+      patient?.patient_details?.customerType ||
+      (patient ? "General" : "")
+  )
+    .trim()
+    .toUpperCase();
+
   useEffect(() => {
     fetchDoctors();
-    fetchBillTypes();
     fetchDosages();
   }, []);
+
+  useEffect(() => {
+    fetchBillTypes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedMedCustomerType, patient?.ipNumber]);
 
   const fetchDosages = async () => {
     try {
@@ -1184,7 +1214,11 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
         console.warn("Using fallback outlet map:", oe);
       }
 
-      const res = await apiRequest(`${HmsBaseUrl}ward-bill-types/?module=medicine`, "GET");
+      const cType = resolvedMedCustomerType;
+      const res = await apiRequest(
+        `${HmsBaseUrl}ward-bill-types/?module=medicine&customer_type=${encodeURIComponent(cType)}`,
+        "GET"
+      );
       if (res && res.success) {
         const list =
           res.data?.billTypes ||
@@ -1226,7 +1260,12 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
             return (a.bill_name || "").localeCompare(b.bill_name || "");
           });
 
-        const allBillTypes = configuredMedTypes.length > 0 ? configuredMedTypes : enriched.filter(isPharmacy);
+        let allBillTypes = configuredMedTypes.length > 0 ? configuredMedTypes : enriched.filter(isPharmacy);
+        if (cType === "GENERAL") {
+          allBillTypes = allBillTypes.filter(
+            (b) => b.IP_billType !== true && b.IP_billType !== "true" && b.IP_billType !== 1
+          );
+        }
         setBillTypeOptions(allBillTypes);
 
         if (allBillTypes.length > 0) {
@@ -2447,10 +2486,12 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                           {req.reqDate} {req.reqTime}
                         </td>
                         <td style={{ fontWeight: 600, color: "#0d8a7a" }}>
-                          {req.is_converted || req.status === "Billed" ? (
+                          {req.is_converted || req.status === "Billed" || (Array.isArray(req.pharmacy_bills) && req.pharmacy_bills.length > 0) ? (
                             <div>
                               <span style={{ color: "#0d8a7a", fontWeight: 700, fontSize: "0.85rem" }}>
-                                {String(req.bill_no || req.billed_bill_no || "-").replace(/\//g, "")}
+                                {Array.isArray(req.pharmacy_bills) && req.pharmacy_bills.length > 0
+                                  ? req.pharmacy_bills.join(", ")
+                                  : String(req.bill_no || req.billed_bill_no || "-").replace(/\//g, "")}
                               </span>
                               {req.request_no && req.request_no !== req.bill_no && (
                                 <span style={{ display: "block", fontSize: "0.72rem", color: "#64748b", fontWeight: 500 }}>
@@ -2511,6 +2552,13 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                             <LegendItem color={getStatusColor(req.status)}>
                               {req.status === "Billed" ? "✓ Billed" : (req.status || "Pending")}
                             </LegendItem>
+                            {req.dispatch_status === "partial" && (
+                              <span
+                                style={{ fontSize: "0.68rem", fontWeight: 700, background: "#fef3c7", color: "#b45309", padding: "1px 6px", borderRadius: "4px", border: "1px solid #fcd34d", whiteSpace: "nowrap" }}
+                              >
+                                Partial Dispatch
+                              </span>
+                            )}
                             {req.isDischarge && (
                               <span
                                 style={{ fontSize: "0.68rem", fontWeight: 700, background: "#ecfeff", color: "#0891b2", padding: "1px 6px", borderRadius: "4px", border: "1px solid #a5f3fc", whiteSpace: "nowrap" }}
@@ -2651,7 +2699,7 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                                         <td style={{ color: "#475569" }}>{m.dosage || "-"}</td>
                                         <td style={{ textAlign: "center", color: "#475569" }}>{m.noOfDays || "-"}</td>
                                         <td style={{ textAlign: "center", fontWeight: 700, color: "#0d8a7a" }}>
-                                          {m.quantity || m.qty || 0}
+                                          {m.requested_qty ?? m.quantity ?? m.qty ?? 0}
                                         </td>
                                         <td style={{ textAlign: "center", fontWeight: 700, color: m.dispatched_qty != null ? "#0284c7" : "#94a3b8" }}>
                                           {m.dispatched_qty != null ? m.dispatched_qty : "-"}
@@ -2659,11 +2707,28 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                                         <td style={{ color: "#475569" }}>{m.route || "-"}</td>
                                         <td style={{ color: "#64748b", fontSize: "0.8rem" }}>{m.batch_number || "-"}</td>
                                         <td style={{ textAlign: "center" }}>
-                                          <span
-                                            style={{ display: "inline-block", padding: "2px 8px", borderRadius: "10px", fontSize: "0.72rem", fontWeight: 700, background: (m.status || req.status) === "Billed" || (m.status || req.status) === "Completed" ? "#dcfce7" : (m.status || req.status) === "Processing" ? "#fef3c7" : (m.status || req.status) === "Cancelled" ? "#f1f5f9" : "#fef9c3", color: (m.status || req.status) === "Billed" || (m.status || req.status) === "Completed" ? "#15803d" : (m.status || req.status) === "Processing" ? "#b45309" : (m.status || req.status) === "Cancelled" ? "#64748b" : "#854d0e", border: `1px solid ${ (m.status || req.status) === "Billed" || (m.status || req.status) === "Completed" ? "#86efac" : (m.status || req.status) === "Processing" ? "#fcd34d" : (m.status || req.status) === "Cancelled" ? "#cbd5e1" : "#fde047" }` }}
-                                          >
-                                            {(m.status || req.status) === "Billed" ? "✓ Dispensed / Billed" : (m.status || req.status || "Pending")}
-                                          </span>
+                                          {(() => {
+                                            const ds = String(m.dispatch_status || "").toLowerCase();
+                                            const isDisp = ds === "dispatched" || (m.status || req.status) === "Billed" || (m.status || req.status) === "Completed";
+                                            const isPartial = ds === "partial";
+                                            const isCanc = (m.status || req.status) === "Cancelled";
+                                            const bg = isDisp ? "#dcfce7" : isPartial ? "#fef3c7" : isCanc ? "#f1f5f9" : "#fef9c3";
+                                            const fg = isDisp ? "#15803d" : isPartial ? "#b45309" : isCanc ? "#64748b" : "#854d0e";
+                                            const bd = isDisp ? "#86efac" : isPartial ? "#fcd34d" : isCanc ? "#cbd5e1" : "#fde047";
+                                            const label = isDisp ? "✓ Dispatched" : isPartial ? "Partial" : isCanc ? "Cancelled" : (m.status || req.status || "Pending");
+                                            return (
+                                              <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
+                                                <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: "10px", fontSize: "0.72rem", fontWeight: 700, background: bg, color: fg, border: `1px solid ${bd}` }}>
+                                                  {label}
+                                                </span>
+                                                {Array.isArray(m.pharmacy_bills) && m.pharmacy_bills.length > 0 && (
+                                                  <span style={{ fontSize: "0.68rem", color: "#0f766e", fontWeight: 600 }}>
+                                                    {m.pharmacy_bills.join(", ")}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            );
+                                          })()}
                                         </td>
                                       </tr>
                                     ))
