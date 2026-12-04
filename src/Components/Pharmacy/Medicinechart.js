@@ -30,7 +30,10 @@ import {
   AlertTriangle,
   Eye,
   Table,
-  LayoutGrid
+  LayoutGrid,
+  Trash2,
+  Lock,
+  ArrowRightLeft
 } from "lucide-react";
 import SummaryHead from "../Images/SummaryHead.png";
 import HospitalHeader from "../Images/Header.png";
@@ -2009,6 +2012,11 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [printPatient, setPrintPatient]       = useState(null);
   const [selectedPatientModal, setSelectedPatientModal] = useState(null);
   const [stockNoticeModal, setStockNoticeModal] = useState(null);
+  const [deleteItemModal, setDeleteItemModal] = useState(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [transferModal, setTransferModal] = useState(null);
+  const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [currentPage, setCurrentPage]         = useState(1);
   const itemsPerPage                          = 10;
 
@@ -2128,8 +2136,11 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     const hasPendingItems = validItems.some((it) => {
       const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
       const disp = Number(it.dispatched_qty ?? 0);
-      const pend = it.pending_qty != null ? Number(it.pending_qty) : (orig - disp);
-      return pend > 0 || (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && disp <= 0);
+      const subQ = Number(it.substituted_qty ?? 0);
+      const delQ = Number(it.deleted_qty ?? 0);
+      const transQ = Number(it.transferred_qty ?? 0);
+      const pend = it.pending_qty != null ? Number(it.pending_qty) : Math.max(0, orig - disp - subQ - delQ - transQ);
+      return pend > 0 || (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && disp <= 0 && subQ <= 0);
     });
 
     // If ANY item is still pending or saved later, it is NEVER fully dispatched/billed!
@@ -2153,7 +2164,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       if (it.deleted_is || it.is_deleted) return false;
       const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
       const disp = Number(it.dispatched_qty ?? 0);
-      const pend = it.pending_qty != null ? Number(it.pending_qty) : (orig - disp);
+      const subQ = Number(it.substituted_qty ?? 0);
+      const delQ = Number(it.deleted_qty ?? 0);
+      const transQ = Number(it.transferred_qty ?? 0);
+      const pend = it.pending_qty != null ? Number(it.pending_qty) : Math.max(0, orig - disp - subQ - delQ - transQ);
       return pend > 0;
     });
 
@@ -2569,6 +2583,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const isOtPatient = (p) => {
     const bm = String(p.billing_mode || p.billingMode || "").toUpperCase();
     const reqNo = String(p.request_no || "").toUpperCase();
+    if (bm.includes("CATH") || reqNo.startsWith("CATH")) return false;
     const rNo = String(p.room_no || "").toUpperCase();
     const wName = String(p.ward_name || "").toUpperCase();
     return bm.includes("OT") || reqNo.startsWith("OT") || rNo.includes("OT") || wName.includes("OT");
@@ -2752,6 +2767,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       // ── Call convert_ward_to_bill API — allocates FEFO batches without generating bill ──
       const res = await apiRequest(`${HmsBaseUrl}convert_ward_to_bill/`, "POST", {
         Bill_id: billId,
+        ...(patient?.transfer_id ? { transfer_id: patient.transfer_id } : {}),
       });
 
       const body = res?.data ?? {};
@@ -2831,7 +2847,13 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               : p
           )
         );
-        onConvertToBill({ ...patient, medicine_items: normalizedItems });
+        onConvertToBill({
+          ...patient,
+          medicine_items: normalizedItems,
+          ...(body.transfer_id || patient?.transfer_id
+            ? { transfer_id: body.transfer_id || patient.transfer_id }
+            : {}),
+        });
       };
 
       // If some items are out of stock or partially stocked, show message box with OK button first
@@ -2879,11 +2901,24 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return;
     }
 
+    const origReqQty = Number(originalItem.requested_qty ?? originalItem.qty ?? originalItem.quantity ?? 0);
+    const origDispQty = Number(originalItem.dispatched_qty ?? 0);
+    const origSubQty = Number(originalItem.substituted_qty ?? 0);
+    const origDelQty = Number(originalItem.deleted_qty ?? 0);
+    const origTransQty = Number(originalItem.transferred_qty ?? 0);
+    const substQty = originalItem.pending_qty != null
+      ? Number(originalItem.pending_qty)
+      : Math.max(0, origReqQty - origDispQty - origSubQty - origDelQty - origTransQty);
+
     const substituteItemPayload = {
       item_id:         substSelected.item_id,
       item_name:       substSelected.name,
-      qty:             originalItem.qty      ?? originalItem.quantity ?? 0,
-      quantity:        originalItem.qty      ?? originalItem.quantity ?? 0,
+      medicine_name:   substSelected.name,
+      substitute_for:  originalItemId,
+      qty:             substQty > 0 ? substQty : (origReqQty || 1),
+      requested_qty:   substQty > 0 ? substQty : (origReqQty || 1),
+      pending_qty:     substQty > 0 ? substQty : (origReqQty || 1),
+      dispatched_qty:  0,
       noOfDays:        originalItem.noOfDays  || "",
       dosage:          originalItem.dosage    || "",
       dose:            originalItem.dose      || "",
@@ -2893,37 +2928,179 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       is_substitute:   true,
     };
 
-    setMedicineData(prev =>
-      prev.map(patient => {
-        if ((patient.Bill_id ?? patient.bill_id) !== billId) return patient;
-        const updatedItems = (patient.medicine_items || []).map(item =>
-          item.item_id === originalItemId ? substituteItemPayload : item
-        );
-        return { ...patient, medicine_items: updatedItems };
-      })
-    );
-
-    setSelectedPatientModal(prev => {
-      if (!prev || (prev.Bill_id ?? prev.bill_id) !== billId) return prev;
-      const updatedItems = (prev.medicine_items || []).map(item =>
-        item.item_id === originalItemId ? substituteItemPayload : item
-      );
-      return { ...prev, medicine_items: updatedItems };
-    });
-
     try {
-      const res = await apiRequest(`${HmsBaseUrl}substitute_medicine/`, "POST", {
-        Bill_id:         billId,
-        item_id:         originalItemId,
-        batch_number:    originalItem.batch_number || "",
-        substitute_item: substituteItemPayload,
+      let res = await apiRequest(`${HmsBaseUrl}update_ward_request_dispatch/`, "POST", {
+        ward_request_id: billId,
+        items: [
+          {
+            item_id:        substSelected.item_id,
+            substitute_for: originalItemId,
+            requested_qty:  substituteItemPayload.requested_qty,
+            billed_qty:     0,
+          },
+        ],
       });
-      if (!res.success) console.error("Substitute API error:", res.error);
+      if (!res.success && res.status === 404) {
+        res = await apiRequest(`${HmsBaseUrl}substitute_medicine/`, "POST", {
+          Bill_id:         billId,
+          item_id:         originalItemId,
+          batch_number:    originalItem.batch_number || "",
+          substitute_item: substituteItemPayload,
+        });
+      }
+      if (!res.success) {
+        toast.error(res.error || res.data?.error || "Failed to save substitute mapping", { autoClose: 4000 });
+        return;
+      }
+
+      const applyLocalSubstitute = (itemsList) => {
+        const list = Array.isArray(itemsList) ? [...itemsList] : [];
+        const updated = list.map((item) => {
+          if (String(item.item_id) === String(originalItemId) && !item.substitute_for) {
+            return {
+              ...item,
+              substituted_qty: Number(item.substituted_qty ?? 0) + substituteItemPayload.requested_qty,
+              pending_qty: 0,
+              dispatch_status: "substituted",
+            };
+          }
+          return item;
+        });
+        const alreadyIdx = updated.findIndex(
+          (it) =>
+            String(it.item_id) === String(substSelected.item_id) &&
+            String(it.substitute_for || "") === String(originalItemId)
+        );
+        if (alreadyIdx === -1) {
+          updated.push(substituteItemPayload);
+        }
+        return updated;
+      };
+
+      setMedicineData((prev) =>
+        prev.map((patient) =>
+          (patient.Bill_id ?? patient.bill_id) === billId
+            ? { ...patient, medicine_items: applyLocalSubstitute(patient.medicine_items) }
+            : patient
+        )
+      );
+      setSelectedPatientModal((prev) =>
+        prev && (prev.Bill_id ?? prev.bill_id) === billId
+          ? { ...prev, medicine_items: applyLocalSubstitute(prev.medicine_items) }
+          : prev
+      );
+      toast.success(`Substituted with ${substSelected.name}`, { autoClose: 2500 });
     } catch (err) {
       console.error("Substitute API failed:", err);
+      toast.error("Failed to substitute medicine", { autoClose: 3500 });
     }
 
     setSubstituteModal(null);
+  };
+
+  // --------- 48-Hour Delete Lock & Delete Ward Request Item Handlers ---------
+  const getDeleteLockState = (rawDate) => {
+    if (!rawDate) return { locked: true, remainingHours: 48 };
+    const dt = new Date(rawDate);
+    if (isNaN(dt.getTime())) return { locked: true, remainingHours: 48 };
+    const elapsedHrs = (Date.now() - dt.getTime()) / (1000 * 60 * 60);
+    if (elapsedHrs < 48) {
+      return { locked: true, remainingHours: Math.max(0.1, Number((48 - elapsedHrs).toFixed(1))) };
+    }
+    return { locked: false, remainingHours: 0 };
+  };
+
+  const openDeleteItemModal = (patient, item, pendingQty, e) => {
+    if (e) e.stopPropagation();
+    const lock = getDeleteLockState(item.ward_request_date || patient.ward_request_date || patient.created_date);
+    if (lock.locked) {
+      toast.warning(`Delete is locked for 48 hours (${lock.remainingHours}h remaining). Please use Substitute instead.`, { autoClose: 3500 });
+      return;
+    }
+    setDeleteReason("");
+    setDeleteItemModal({
+      wardRequestId: patient.ward_request_id ?? patient.Bill_id ?? patient.bill_id,
+      requestNo: patient.request_no || patient.requestNo || "",
+      item,
+      itemName: item.item_name || item.medicine_name || `Item #${item.item_id}`,
+      deletedQty: pendingQty,
+    });
+  };
+
+  const handleDeleteItemConfirm = async () => {
+    if (!deleteItemModal) return;
+    const reason = deleteReason.trim();
+    if (!reason) {
+      toast.warning("Please enter a reason for deleting this item.", { autoClose: 2500 });
+      return;
+    }
+    setDeleteSubmitting(true);
+    try {
+      const payload = {
+        ward_request_id: deleteItemModal.wardRequestId,
+        deleted_remarks: reason,
+        items: [
+          {
+            item_id: deleteItemModal.item.item_id,
+            deleted_qty: deleteItemModal.deletedQty,
+          },
+        ],
+      };
+      const res = await apiRequest(`${HmsBaseUrl}delete_ward_request_item/`, "POST", payload);
+      if (!res.success || res.data?.success === false) {
+        toast.error(res.error || res.data?.error || "Failed to delete ward request item", { autoClose: 4000 });
+        setDeleteSubmitting(false);
+        return;
+      }
+
+      const applyLocalDelete = (itemsList) =>
+        (Array.isArray(itemsList) ? itemsList : []).map((it) => {
+          if (
+            String(it.item_id) === String(deleteItemModal.item.item_id) &&
+            String(it.substitute_for || "") === String(deleteItemModal.item.substitute_for || "")
+          ) {
+            return {
+              ...it,
+              deleted_qty: Number(it.deleted_qty ?? 0) + Number(deleteItemModal.deletedQty ?? 0),
+              deleted_remarks: reason,
+              pending_qty: 0,
+              dispatch_status: "deleted",
+            };
+          }
+          return it;
+        });
+
+      const newWrStatus = res.data?.data?.ward_request_status;
+      setMedicineData((prev) =>
+        prev.map((p) => {
+          const pId = p.ward_request_id ?? p.Bill_id ?? p.bill_id;
+          if (String(pId) !== String(deleteItemModal.wardRequestId)) return p;
+          return {
+            ...p,
+            ...(newWrStatus ? { billing_status: newWrStatus, ward_request_status: newWrStatus } : {}),
+            medicine_items: applyLocalDelete(p.medicine_items),
+          };
+        })
+      );
+      setSelectedPatientModal((prev) => {
+        if (!prev) return prev;
+        const pId = prev.ward_request_id ?? prev.Bill_id ?? prev.bill_id;
+        if (String(pId) !== String(deleteItemModal.wardRequestId)) return prev;
+        return {
+          ...prev,
+          ...(newWrStatus ? { billing_status: newWrStatus, ward_request_status: newWrStatus } : {}),
+          medicine_items: applyLocalDelete(prev.medicine_items),
+        };
+      });
+      toast.success(`Deleted ${deleteItemModal.itemName}`, { autoClose: 2500 });
+      setDeleteItemModal(null);
+      setDeleteReason("");
+    } catch (err) {
+      console.error("delete_ward_request_item failed:", err);
+      toast.error("Failed to delete item", { autoClose: 3500 });
+    } finally {
+      setDeleteSubmitting(false);
+    }
   };
 
   const substSuggestions = useMemo(() => {
@@ -3194,8 +3371,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       const roomNo = patient.room_no || "";
                       const wardName = patient.ward_name && patient.ward_name !== "-" && patient.ward_name !== "—" ? patient.ward_name : "";
                       const rawBillingMode = String(patient.billing_mode || patient.billingMode || "").trim();
-                      const isOtRequest = rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT");
-                      const isWardRequest = !isOtRequest;
+                      const isCathRequest = rawBillingMode.toUpperCase().includes("CATH") || String(patient.request_no || "").toUpperCase().startsWith("CATH");
+                      const isOtRequest = !isCathRequest && (rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT"));
+                      const isWardRequest = !isOtRequest && !isCathRequest;
                       const dateFormatted = formatDateTime(patient.ward_request_date || patient.created_date || patient.bill_date);
                       const reqNo = getRequestNo(patient);
                       const isInsurance = Boolean(
@@ -3265,7 +3443,21 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                               {/* Billing Mode Badge */}
                               <div>
-                                {isOtRequest ? (
+                                {isCathRequest ? (
+                                  <span style={{
+                                    background: "#fce7f3",
+                                    color: "#9d174d",
+                                    border: "1px solid #fbcfe8",
+                                    padding: "2px 8px",
+                                    borderRadius: 4,
+                                    fontWeight: 800,
+                                    fontSize: "0.72rem",
+                                    display: "inline-block",
+                                    width: "fit-content"
+                                  }}>
+                                    🏥 CATH Request
+                                  </span>
+                                ) : isOtRequest ? (
                                   <span style={{
                                     background: "#fef3c7",
                                     color: "#92400e",
@@ -3465,8 +3657,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               const roomNo = patient.room_no || "";
               const wardName = patient.ward_name && patient.ward_name !== "-" && patient.ward_name !== "—" ? patient.ward_name : "";
               const rawBillingMode = String(patient.billing_mode || patient.billingMode || "").trim();
-              const isOtRequest = rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT");
-              const isWardRequest = !isOtRequest;
+              const isCathRequest = rawBillingMode.toUpperCase().includes("CATH") || String(patient.request_no || "").toUpperCase().startsWith("CATH");
+              const isOtRequest = !isCathRequest && (rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT"));
+              const isWardRequest = !isOtRequest && !isCathRequest;
               const dateFormatted = formatDateTime(patient.ward_request_date || patient.created_date);
               const isInsurance = Boolean(
                 patient.is_insurance ||
@@ -3495,7 +3688,11 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                   </div>
 
                   <div style={{ minWidth: 0 }}>
-                    {isOtRequest ? (
+                    {isCathRequest ? (
+                      <CardRoomTitle style={{ color: "#9d174d" }}>
+                        🏥 CATH Request {getCleanOtWard(ward) ? `• ${getCleanOtWard(ward)}` : ""}
+                      </CardRoomTitle>
+                    ) : isOtRequest ? (
                       <CardRoomTitle style={{ color: "#b45309" }}>
                         🏥 OT Request {getCleanOtWard(ward) ? `• ${getCleanOtWard(ward)}` : ""}
                       </CardRoomTitle>
@@ -3698,8 +3895,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               const roomNo = patient.room_no || "";
               const wardName = patient.ward_name && patient.ward_name !== "-" && patient.ward_name !== "—" ? patient.ward_name : "";
               const rawBillingMode = String(patient.billing_mode || patient.billingMode || "").trim();
-              const isOtRequest = rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT");
-              const isWardRequest = !isOtRequest;
+              const isCathRequest = rawBillingMode.toUpperCase().includes("CATH") || String(patient.request_no || "").toUpperCase().startsWith("CATH");
+              const isOtRequest = !isCathRequest && (rawBillingMode.toUpperCase().includes("OT") || String(patient.request_no || "").toUpperCase().startsWith("OT") || String(ward || "").toUpperCase().includes("OT"));
+              const isWardRequest = !isOtRequest && !isCathRequest;
               const dateFormatted = formatDateTime(patient.ward_request_date || patient.created_date);
               const doctorName = patient.doctor_name
                 ? (patient.doctor_name.toLowerCase().startsWith("dr") ? patient.doctor_name : `Dr. ${patient.doctor_name}`)
@@ -3765,7 +3963,18 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       <div style={{ fontSize: "0.73rem", color: "#64748b", marginTop: 4, display: "flex", gap: 12, flexWrap: "wrap", letterSpacing: "0.01em", alignItems: "center" }}>
                         <span>UHID {uhid}</span>
                         <span>IP {ipNo}</span>
-                        {isOtRequest ? (
+                        {isCathRequest ? (
+                          <>
+                            <span style={{ background: "#fce7f3", color: "#9d174d", border: "1px solid #fbcfe8", padding: "1px 7px", borderRadius: 4, fontWeight: 800, fontSize: "0.7rem" }}>
+                              🏥 CATH Request
+                            </span>
+                            {getCleanOtWard(ward) && (
+                              <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                                {getCleanOtWard(ward)}
+                              </span>
+                            )}
+                          </>
+                        ) : isOtRequest ? (
                           <>
                             <span style={{ background: "#fef3c7", color: "#b45309", border: "1px solid #fde68a", padding: "1px 7px", borderRadius: 4, fontWeight: 800, fontSize: "0.7rem" }}>
                               🏥 OT Request
@@ -3853,10 +4062,12 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                   </DetailModalHeader>
 
                   <PatientSummaryStrip>
-                    {isOtRequest && (
+                    {(isOtRequest || isCathRequest) && (
                       <StripCell>
                         <StripLabel>Request Type</StripLabel>
-                        <StripVal style={{ color: "#b45309", fontWeight: 800 }}>OT Request</StripVal>
+                        <StripVal style={{ color: isCathRequest ? "#9d174d" : "#b45309", fontWeight: 800 }}>
+                          {isCathRequest ? "CATH Request" : "OT Request"}
+                        </StripVal>
                       </StripCell>
                     )}
                     <StripCell>
@@ -3866,16 +4077,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     <StripCell>
                       <StripLabel>Requested by</StripLabel>
                       <StripVal title={modalRequestedBy}>{modalRequestedBy || "—"}</StripVal>
-                    </StripCell>
-                    <StripCell>
-                      <StripLabel>Consumable total</StripLabel>
-                      <StripVal style={{ color: modalConsumableTotal > 0 ? "#ea580c" : "inherit", fontWeight: 700 }}>
-                        ₹{formatCurrency(modalConsumableTotal)}
-                      </StripVal>
-                    </StripCell>
-                    <StripCell>
-                      <StripLabel>Prescription total</StripLabel>
-                      <StripVal>₹{formatCurrency(modalPrescriptionTotal)}</StripVal>
                     </StripCell>
                     <StripCell>
                       <StripLabel>Customer Type</StripLabel>
@@ -3926,7 +4127,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           items.map((item, idx) => {
                             const reqQty = Number(item.qty ?? item.requested_qty ?? item.quantity ?? 0);
                             const dispQty = Number(item.dispatched_qty || 0);
-                            const pendingQty = Math.max(0, reqQty - dispQty);
+                            const pendingQty = item.pending_qty != null
+                              ? Number(item.pending_qty)
+                              : Math.max(0, reqQty - dispQty - Number(item.substituted_qty ?? 0) - Number(item.deleted_qty ?? 0) - Number(item.transferred_qty ?? 0));
                             const q = isBilled ? reqQty : (pendingQty > 0 ? pendingQty : reqQty);
                             const unitPrice = getUnitPrice(item);
                             const amount = q * unitPrice;
@@ -3963,6 +4166,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                         CONSUMABLE
                                       </span>
                                     )}
+                                    {item.substitute_for && (
+                                      <span style={{
+                                        background: "#f3e8ff",
+                                        color: "#7c3aed",
+                                        padding: "1px 6px",
+                                        borderRadius: 4,
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        border: "1px solid #ddd6fe",
+                                        letterSpacing: "0.02em"
+                                      }}>
+                                        SUBSTITUTE
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td style={{ color: "#475569" }}>{typeName}</td>
@@ -3976,16 +4193,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                         (Req: {reqQty})
                                       </span>
                                     </div>
-                                  ) : (
-                                    <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                                      <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : "#0f766e", fontSize: "0.86rem" }}>
-                                        {pendingQty > 0 ? `${pendingQty} Pending` : `${dispQty} Dispatched`}
-                                      </span>
-                                      <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                        (Req: {reqQty} | Disp: {dispQty})
-                                      </span>
-                                    </div>
-                                  )}
+                                  ) : (() => {
+                                    const subQty = Number(item.substituted_qty || 0);
+                                    const isSubstitutedOnly = pendingQty <= 0 && subQty > 0 && dispQty <= 0;
+                                    return (
+                                      <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
+                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e"), fontSize: "0.86rem" }}>
+                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`)}
+                                        </span>
+                                        <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
+                                          {isSubstitutedOnly ? `(Req: ${reqQty} | Sub: ${subQty})` : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""})`}
+                                        </span>
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
                                 <td style={{ color: "#475569" }}>
                                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -4001,24 +4222,54 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                 </td>
                                 <td style={{ fontSize: "0.73rem", color: "#64748b" }}>{requestedTime}</td>
                                 <td style={{ textAlign: "center" }}>
-                                  {!isBilled && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => openSubstituteModal(patient, item, e)}
-                                      style={{
-                                        background: "#ffffff",
-                                        border: "1px solid #e2e8f0",
-                                        color: "#334155",
-                                        borderRadius: 6,
-                                        padding: "4px 12px",
-                                        fontSize: "0.72rem",
-                                        fontWeight: 600,
-                                        cursor: "pointer"
-                                      }}
-                                    >
-                                      Substitute
-                                    </button>
-                                  )}
+                                  {!isBilled && pendingQty > 0 && (() => {
+                                    const lockState = getDeleteLockState(item.ward_request_date || patient.ward_request_date || patient.created_date);
+                                    return (
+                                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => openSubstituteModal(patient, item, e)}
+                                          style={{
+                                            background: "#ffffff",
+                                            border: "1px solid #e2e8f0",
+                                            color: "#334155",
+                                            borderRadius: 6,
+                                            padding: "4px 10px",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 600,
+                                            cursor: "pointer"
+                                          }}
+                                        >
+                                          Substitute
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={lockState.locked}
+                                          onClick={(e) => openDeleteItemModal(patient, item, pendingQty, e)}
+                                          title={
+                                            lockState.locked
+                                              ? `Delete locked for 48 hrs (${lockState.remainingHours}h remaining) — use Substitute instead`
+                                              : "Delete item"
+                                          }
+                                          style={{
+                                            background: lockState.locked ? "#f1f5f9" : "#fef2f2",
+                                            border: `1px solid ${lockState.locked ? "#cbd5e1" : "#fecaca"}`,
+                                            color: lockState.locked ? "#94a3b8" : "#dc2626",
+                                            borderRadius: 6,
+                                            padding: "4px 8px",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 600,
+                                            cursor: lockState.locked ? "not-allowed" : "pointer",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: 3,
+                                          }}
+                                        >
+                                          {lockState.locked ? <Lock size={12} /> : <Trash2 size={13} />}
+                                        </button>
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
                               </tr>
                             );
@@ -4056,6 +4307,64 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       >
                         Print
                       </button>
+                      {!isBilled && !patient.is_transferred && items.some((it) => {
+                        if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return false;
+                        const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+                        const dispQ = Number(it.dispatched_qty ?? 0);
+                        const subQ = Number(it.substituted_qty ?? 0);
+                        const delQ = Number(it.deleted_qty ?? 0);
+                        const transQ = Number(it.transferred_qty ?? 0);
+                        const pendQ = Number(it.pending_qty ?? Math.max(0, origQ - dispQ - subQ - delQ - transQ));
+                        return pendQ > 0;
+                      }) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const consumableItems = items
+                              .map((it) => {
+                                if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return null;
+                                const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+                                const dispQ = Number(it.dispatched_qty ?? 0);
+                                const subQ = Number(it.substituted_qty ?? 0);
+                                const delQ = Number(it.deleted_qty ?? 0);
+                                const transQ = Number(it.transferred_qty ?? 0);
+                                const maxPending = Number(it.pending_qty ?? Math.max(0, origQ - dispQ - subQ - delQ - transQ));
+                                if (maxPending <= 0) return null;
+                                return {
+                                  ...it,
+                                  selected: true,
+                                  maxPending,
+                                  transferQty: maxPending,
+                                };
+                              })
+                              .filter(Boolean);
+                            const srcOutlet = String(patient.outlet_code || "OLET001").toUpperCase();
+                            const defaultTarget = srcOutlet === "OLET002" ? "OLET001" : "OLET002";
+                            setSelectedPatientModal(null);
+                            setTransferModal({
+                              patient,
+                              items: consumableItems,
+                              targetOutlet: defaultTarget,
+                            });
+                          }}
+                          style={{
+                            background: "#f59e0b",
+                            color: "#ffffff",
+                            border: "none",
+                            borderRadius: 8,
+                            padding: "8px 16px",
+                            fontSize: "0.8rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6
+                          }}
+                        >
+                          <ArrowRightLeft size={14} />
+                          Transfer
+                        </button>
+                      )}
                       {isBilled ? (
                         <span
                           style={{
@@ -4100,6 +4409,188 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               );
             })()}
           </DetailModalBox>
+        </ModalOverlay>,
+        document.body
+      )}
+
+      {/* ------ Transfer Consumable Items Modal ------ */}
+      {transferModal && createPortal(
+        <ModalOverlay onClick={() => !transferSubmitting && setTransferModal(null)}>
+          <ModalBox onClick={e => e.stopPropagation()} style={{ maxWidth: 620 }}>
+            <ModalHeader>
+              <ModalTitle>
+                <ArrowRightLeft size={18} />
+                Transfer Consumable Items
+              </ModalTitle>
+              <ModalCloseBtn onClick={() => !transferSubmitting && setTransferModal(null)}>X</ModalCloseBtn>
+            </ModalHeader>
+            <ModalBody>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: T.slateMid, marginBottom: 6 }}>
+                  Destination Outlet
+                </label>
+                <select
+                  value={transferModal.targetOutlet}
+                  onChange={e => setTransferModal(prev => ({ ...prev, targetOutlet: e.target.value }))}
+                  disabled={transferSubmitting}
+                  style={{
+                    width: "100%",
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    border: `1.5px solid ${T.border}`,
+                    fontSize: "0.85rem",
+                    background: "#fff",
+                  }}
+                >
+                  {String(transferModal.patient?.outlet_code || "OLET001").toUpperCase() !== "OLET001" && (
+                    <option value="OLET001">OLET001</option>
+                  )}
+                  {String(transferModal.patient?.outlet_code || "OLET001").toUpperCase() !== "OLET002" && (
+                    <option value="OLET002">OLET002</option>
+                  )}
+                </select>
+              </div>
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, color: T.slateMid, marginBottom: 8 }}>
+                Select Consumable Items to Transfer
+              </div>
+              <div style={{ maxHeight: 260, overflowY: "auto", border: `1px solid ${T.border}`, borderRadius: 8 }}>
+                {transferModal.items.map((it, idx) => (
+                  <div
+                    key={`${it.item_id}-${idx}`}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "10px 12px",
+                      borderBottom: idx < transferModal.items.length - 1 ? `1px solid ${T.border}` : "none",
+                      background: it.selected ? "#fffbeb" : "#fff",
+                    }}
+                  >
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(it.selected)}
+                        disabled={transferSubmitting}
+                        onChange={e => {
+                          const checked = e.target.checked;
+                          setTransferModal(prev => ({
+                            ...prev,
+                            items: prev.items.map((row, rIdx) => rIdx === idx ? { ...row, selected: checked } : row),
+                          }));
+                        }}
+                      />
+                      <span>{it.item_name || it.medicine_name || `Item #${it.item_id}`}</span>
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: "0.74rem", color: T.slateMuted }}>Max: {it.maxPending}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={it.maxPending}
+                        step="any"
+                        disabled={!it.selected || transferSubmitting}
+                        value={it.transferQty}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setTransferModal(prev => ({
+                            ...prev,
+                            items: prev.items.map((row, rIdx) => rIdx === idx ? { ...row, transferQty: val } : row),
+                          }));
+                        }}
+                        style={{
+                          width: 72,
+                          padding: "5px 8px",
+                          borderRadius: 6,
+                          border: `1.5px solid ${T.border}`,
+                          fontSize: "0.82rem",
+                          textAlign: "right",
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
+                <button
+                  type="button"
+                  disabled={transferSubmitting}
+                  onClick={() => setTransferModal(null)}
+                  style={{
+                    background: "#fff",
+                    color: T.slateMid,
+                    border: `1.5px solid ${T.border}`,
+                    borderRadius: 8,
+                    padding: "8px 16px",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={transferSubmitting}
+                  onClick={async () => {
+                    const selected = (transferModal.items || []).filter(it => it.selected);
+                    if (selected.length === 0) {
+                      toast.error("Please select at least one consumable item to transfer.");
+                      return;
+                    }
+                    for (const it of selected) {
+                      const q = Number(it.transferQty);
+                      if (!Number.isFinite(q) || q <= 0 || q > it.maxPending) {
+                        toast.error(`Invalid transfer quantity for ${it.item_name || it.item_id} (max ${it.maxPending}).`);
+                        return;
+                      }
+                    }
+                    if (!transferModal.targetOutlet) {
+                      toast.error("Please select a destination outlet.");
+                      return;
+                    }
+                    setTransferSubmitting(true);
+                    try {
+                      const wrId = transferModal.patient?.ward_request_id ?? transferModal.patient?.Bill_id;
+                      const res = await apiRequest(`${HmsBaseUrl}transfer_ward_request_items/`, "POST", {
+                        ward_request_id: wrId,
+                        items: selected.map(it => ({
+                          item_id: it.item_id,
+                          transferred_qty: Number(it.transferQty),
+                        })),
+                      });
+                      const body = res?.data ?? {};
+                      if (!res.success || body.success === false) {
+                        toast.error(res.error || body.error || "Failed to transfer items.");
+                        return;
+                      }
+                      toast.success(body.message || "Consumable items transferred successfully.");
+                      setTransferModal(null);
+                      fetchMedicineChart(true);
+                    } catch (err) {
+                      console.error("transfer_ward_request_items failed:", err);
+                      toast.error("Failed to transfer consumable items.");
+                    } finally {
+                      setTransferSubmitting(false);
+                    }
+                  }}
+                  style={{
+                    background: "#f59e0b",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 8,
+                    padding: "8px 18px",
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    cursor: transferSubmitting ? "not-allowed" : "pointer",
+                    opacity: transferSubmitting ? 0.7 : 1,
+                  }}
+                >
+                  {transferSubmitting ? "Transferring..." : "Confirm Transfer"}
+                </button>
+              </div>
+            </ModalBody>
+          </ModalBox>
         </ModalOverlay>,
         document.body
       )}
@@ -4679,6 +5170,55 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               )}
               <PrimaryBtn onClick={stockNoticeModal.onConfirm}>
                 OK{!stockNoticeModal.isAllOutOfStock ? " — Proceed to Bill Available Items" : ""}
+              </PrimaryBtn>
+            </ModalFooter>
+          </ModalBox>
+        </ModalOverlay>,
+        document.body
+      )}
+      {deleteItemModal && createPortal(
+        <ModalOverlay onClick={() => !deleteSubmitting && setDeleteItemModal(null)}>
+          <ModalBox style={{ width: 460, maxWidth: "95vw" }} onClick={e => e.stopPropagation()}>
+            <ModalHeader style={{ background: "linear-gradient(135deg, #b91c1c 0%, #dc2626 100%)" }}>
+              <ModalTitle>
+                <Trash2 size={18} />
+                Delete Medicine Chart Item
+              </ModalTitle>
+              <ModalCloseBtn onClick={() => !deleteSubmitting && setDeleteItemModal(null)}>✕</ModalCloseBtn>
+            </ModalHeader>
+            <ModalBody>
+              <div style={{ fontSize: "0.86rem", color: "#334155", marginBottom: 10 }}>
+                Item: <strong>{deleteItemModal.itemName}</strong> (Qty: <strong>{deleteItemModal.deletedQty}</strong>)
+              </div>
+              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#475569", marginBottom: 6 }}>
+                Reason for Delete <span style={{ color: "#dc2626" }}>*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Enter reason (e.g. Doctor stopped remaining)..."
+                style={{
+                  width: "100%",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  padding: "8px 10px",
+                  fontSize: "0.85rem",
+                  outline: "none",
+                  resize: "vertical",
+                }}
+              />
+            </ModalBody>
+            <ModalFooter>
+              <SecondaryBtn disabled={deleteSubmitting} onClick={() => setDeleteItemModal(null)}>
+                Cancel
+              </SecondaryBtn>
+              <PrimaryBtn
+                disabled={deleteSubmitting}
+                onClick={handleDeleteItemConfirm}
+                style={{ background: "#dc2626" }}
+              >
+                {deleteSubmitting ? "Deleting..." : "Confirm Delete"}
               </PrimaryBtn>
             </ModalFooter>
           </ModalBox>
