@@ -337,7 +337,7 @@ const DoctorFeeCuts = () => {
                 });
 
                 setAdmittedPatients(prev =>
-                    prev.map(p => p.ipNumber === record.ipNumber ? { ...p, status: "Approved" } : p)
+                    prev.filter(p => p.ipNumber !== record.ipNumber)
                 );
             } else {
                 Swal.fire("Error", res.error || "Failed to approve fee cut", "error");
@@ -753,6 +753,7 @@ const DoctorFeeCuts = () => {
             title: "Action",
             key: "action",
             align: 'center',
+            fixed: 'right',
             width: 160,
             render: (text, record) => (
                 <Space>
@@ -866,7 +867,6 @@ const DoctorFeeCuts = () => {
                                 <Option value="ALL">ALL STATUSES</Option>
                                 <Option value="Pending">Pending</Option>
                                 <Option value="Requested">Requested</Option>
-                                <Option value="Approved">Approved</Option>
                             </Select>
                         </Col>
                         <Col xs={24} sm={16} md={filterCustomerType === "Insurance" ? 5 : 6}>
