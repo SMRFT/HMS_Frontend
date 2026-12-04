@@ -49,6 +49,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
     const [departments, setDepartments] = useState([]);
     const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment());
     const [selectedDepartmentName, setSelectedDepartmentName] = useState(propDepartmentName || getSelectedStoreDepartmentName());
+    const [selectedCategory, setSelectedCategory] = useState('ALL');
 
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
@@ -78,7 +79,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
 
     useEffect(() => {
         fetchReport();
-    }, [selectedDepartment]);
+    }, [selectedDepartment, selectedCategory]);
 
     const fetchReport = async () => {
         try {
@@ -88,6 +89,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
             if (toDate) query.push(`to_date=${toDate}`);
             if (selectedVendor && selectedVendor !== 'all') query.push(`vendor_id=${selectedVendor}`);
             if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
+            if (selectedCategory && selectedCategory !== 'ALL') query.push(`purchase_category=${encodeURIComponent(selectedCategory)}`);
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
 
             const queryString = query.length > 0 ? `?${query.join('&')}` : '';
@@ -138,6 +140,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
         setFromDate(oneMonthAgo);
         setToDate(today);
         setExpandedDate(null);
+        setSelectedCategory('ALL');
         setTimeout(() => fetchReport(), 50);
     };
 
@@ -343,6 +346,28 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                             />
                         </div>
 
+                        <select
+                            value={selectedCategory}
+                            onChange={(e) => setSelectedCategory(e.target.value)}
+                            style={{
+                                height: '42px',
+                                padding: '0 14px',
+                                borderRadius: '10px',
+                                border: `1.5px solid ${selectedCategory === 'ALL' ? colors.border : colors.primary}`,
+                                fontSize: '0.85rem',
+                                fontWeight: '700',
+                                color: selectedCategory === 'ALL' ? colors.textMuted : colors.primary,
+                                background: '#ffffff',
+                                cursor: 'pointer',
+                                outline: 'none'
+                            }}
+                            title="Filter by Purchase Category (Cash / Credit)"
+                        >
+                            <option value="ALL">All Categories</option>
+                            <option value="CASH">CASH</option>
+                            <option value="CREDIT">CREDIT</option>
+                        </select>
+
                         <Button type="submit" style={{ height: '42px', padding: '0 20px', borderRadius: '8px' }}>
                             Apply Filter
                         </Button>
@@ -450,9 +475,9 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px' }}>GRN Number</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px' }}>Invoice No & Date</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px' }}>Supplier / Vendor</Th>
-                                                                                <Th style={{ fontSize: '0.8rem', padding: '8px 12px' }}>Department</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'center' }}>Items</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right' }}>Tax Amount</Th>
+                                                                                <Th style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right' }}>Round Off</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right' }}>Total Amount</Th>
                                                                                 <Th style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'center' }}>Status</Th>
                                                                             </Tr>
@@ -472,9 +497,11 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                                                                                             )}
                                                                                         </Td>
                                                                                         <Td style={{ fontSize: '0.8rem', padding: '8px 12px', fontWeight: '600' }}>{g.vendor_name || g.vendor_id || '-'}</Td>
-                                                                                        <Td style={{ fontSize: '0.8rem', padding: '8px 12px', color: '#64748b' }}>{g.department || '-'}</Td>
                                                                                         <Td style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'center' }}>{g.items_count || (g.items ? g.items.length : 0)}</Td>
                                                                                         <Td style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right' }}>₹{Number(g.tax_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                                                                        <Td style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right', color: Number(g.round_amount || 0) !== 0 ? '#0f766e' : colors.textMuted }}>
+                                                                                            ₹{Number(g.round_amount || 0) > 0 ? `+${Number(g.round_amount).toFixed(2)}` : Number(g.round_amount || 0).toFixed(2)}
+                                                                                        </Td>
                                                                                         <Td style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'right', fontWeight: '700' }}>₹{Number(g.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
                                                                                         <Td style={{ fontSize: '0.8rem', padding: '8px 12px', textAlign: 'center' }}>
                                                                                             <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', background: g.is_approved ? '#dcfce7' : '#fef3c7', color: g.is_approved ? '#166534' : '#92400e', fontWeight: '600' }}>

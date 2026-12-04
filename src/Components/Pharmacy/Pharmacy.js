@@ -14,7 +14,8 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaAngleDoubleLeft,
-  FaAngleDoubleRight
+  FaAngleDoubleRight,
+  FaLock
 } from "react-icons/fa";
 import SummaryHead from "../Images/Header.png";
 import styled, { keyframes } from "styled-components";
@@ -1889,6 +1890,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const [recordMongoId, setRecordMongoId] = useState(null);
   const [editReason, setEditReason] = useState("");
   const [isWardRequest, setIsWardRequest] = useState(false);
+  const [wardDeleteModal, setWardDeleteModal] = useState(null);
+  const [wardDeleteReason, setWardDeleteReason] = useState("");
+  const [wardDeleteSubmitting, setWardDeleteSubmitting] = useState(false);
 
   const branch_code = localStorage.getItem("selected_branch");
   const outlet_code = localStorage.getItem("outlet_code");
@@ -3632,6 +3636,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             billed_qty: currentBilled,
             is_out_of_stock: false,
             ...(m.is_consumable_items ? { is_consumable_items: true } : {}),
+            ...(m.substitute_for != null && m.substitute_for !== "" ? { substitute_for: m.substitute_for, is_substitute: true } : {}),
             dispatched_qty: updatedDisp,
             is_deleted: false,
             edit_history: m.edit_history || [],
@@ -3760,17 +3765,20 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
         const finalizeReqNo = String(formData.request_no || wardRequestToLoad?.request_no || wardRequestToLoad?.requestNo || "").toUpperCase();
         const finalizeOrigMode = String(formData.billing_mode || wardRequestToLoad?.billing_mode || wardRequestToLoad?.billingMode || "").toUpperCase();
-        const finalizeBillingMode = (finalizeOrigMode.includes("OT") || finalizeReqNo.startsWith("OT"))
-          ? "OT REQUEST"
-          : (finalizeOrigMode.includes("DISCHARGE"))
-            ? "DISCHARGE MEDICINE"
-            : "WARD REQUEST";
+        const finalizeBillingMode = (finalizeOrigMode.includes("CATH") || finalizeReqNo.startsWith("CATH"))
+          ? "CATH REQUEST"
+          : (finalizeOrigMode.includes("OT") || finalizeReqNo.startsWith("OT"))
+            ? "OT REQUEST"
+            : (finalizeOrigMode.includes("DISCHARGE"))
+              ? "DISCHARGE MEDICINE"
+              : "WARD REQUEST";
 
         const finalizeRes = await apiRequest(`${HmsBaseUrl}finalize_bill/`, "POST", {
           Bill_id: parseInt(recordId),
           uhid: formData.uhid,
           is_ward_request: true,
           billing_mode: finalizeBillingMode,
+          ...(wardRequestToLoad?.transfer_id ? { transfer_id: wardRequestToLoad.transfer_id } : {}),
 
           // ── Send updated medicine list & amounts so backend uses them ──
           medicine_particulars: finalMedicines,
@@ -4858,6 +4866,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         discount_type: item.discount_type || "percent",
         discount_value: item.discount_value || 0,
         is_consumable_items: Boolean(item.is_consumable_items),
+        ...(item.substitute_for != null && item.substitute_for !== "" ? { substitute_for: item.substitute_for, is_substitute: true } : {}),
         high_risk: Boolean(item.high_risk || stockMatch?.high_risk),
         look_alike: Boolean(item.look_alike || stockMatch?.look_alike),
         sound_alike: Boolean(item.sound_alike || stockMatch?.sound_alike),
@@ -5378,6 +5387,64 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     });
 
     executeBillPrint(printableContent);
+  };
+
+  const getWardDeleteLockState = () => {
+    const isWardChartItem = Boolean(
+      !loadedEstimateNo &&
+      (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.ward_request_id)
+    );
+    if (!isWardChartItem) return { isWardChartItem: false, locked: false, remainingHours: 0 };
+    const rawDate = wardRequestToLoad?.ward_request_date || wardRequestToLoad?.created_date || formData?.billDate;
+    if (!rawDate) return { isWardChartItem: true, locked: true, remainingHours: 48 };
+    const dt = new Date(rawDate);
+    if (isNaN(dt.getTime())) return { isWardChartItem: true, locked: true, remainingHours: 48 };
+    const elapsedHrs = (Date.now() - dt.getTime()) / (1000 * 60 * 60);
+    if (elapsedHrs < 48) {
+      return {
+        isWardChartItem: true,
+        locked: true,
+        remainingHours: Math.max(0.1, Number((48 - elapsedHrs).toFixed(1))),
+      };
+    }
+    return { isWardChartItem: true, locked: false, remainingHours: 0 };
+  };
+
+  const handleConfirmWardItemDelete = async () => {
+    if (!wardDeleteModal) return;
+    const reason = wardDeleteReason.trim();
+    if (!reason) {
+      toast.warning("Please enter a reason for deleting this item.", { autoClose: 2500 });
+      return;
+    }
+    setWardDeleteSubmitting(true);
+    try {
+      const wrId = wardRequestToLoad?.ward_request_id ?? wardRequestToLoad?.Bill_id ?? recordId;
+      const res = await apiRequest(`${HmsBaseUrl}delete_ward_request_item/`, "POST", {
+        ward_request_id: wrId,
+        deleted_remarks: reason,
+        items: [
+          {
+            item_id: wardDeleteModal.medicine.item_id,
+            deleted_qty: Number(wardDeleteModal.medicine.pending_qty ?? wardDeleteModal.medicine.quantity ?? wardDeleteModal.medicine.qty ?? 0),
+          },
+        ],
+      });
+      if (!res.success || res.data?.success === false) {
+        toast.error(res.error || res.data?.error || "Failed to delete Medicine Chart item", { autoClose: 4000 });
+        setWardDeleteSubmitting(false);
+        return;
+      }
+      setAddedMedicines((prev) => prev.filter((m) => getMedicineKey(m) !== wardDeleteModal.key));
+      toast.success(`Deleted ${wardDeleteModal.medicine.item_name || wardDeleteModal.medicine.name || "item"}`, { autoClose: 2500 });
+      setWardDeleteModal(null);
+      setWardDeleteReason("");
+    } catch (err) {
+      console.error("delete_ward_request_item failed:", err);
+      toast.error("Failed to delete Medicine Chart item", { autoClose: 3500 });
+    } finally {
+      setWardDeleteSubmitting(false);
+    }
   };
 
   const handleDelete = (key) => {
@@ -6175,9 +6242,38 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                       <Td style={{ fontWeight: 600 }}>₹{(parseFloat(medicine.total) || 0).toFixed(2)}</Td>
                       <Td style={{ whiteSpace: "nowrap" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-                          <DeleteBtn onClick={() => handleDelete(getMedicineKey(medicine))} title="Delete medicine">
-                            <FaTrashAlt />
-                          </DeleteBtn>
+                          {(() => {
+                            const lockState = getWardDeleteLockState();
+                            if (lockState.isWardChartItem && lockState.locked) {
+                              return (
+                                <DeleteBtn
+                                  disabled
+                                  style={{ color: "#94a3b8", cursor: "not-allowed", opacity: 0.7 }}
+                                  title={`Delete locked for 48 hrs (${lockState.remainingHours}h remaining) — use Substitute instead`}
+                                >
+                                  <FaLock />
+                                </DeleteBtn>
+                              );
+                            }
+                            if (lockState.isWardChartItem) {
+                              return (
+                                <DeleteBtn
+                                  onClick={() => {
+                                    setWardDeleteReason("");
+                                    setWardDeleteModal({ key: getMedicineKey(medicine), medicine });
+                                  }}
+                                  title="Delete Medicine Chart item (with reason)"
+                                >
+                                  <FaTrashAlt />
+                                </DeleteBtn>
+                              );
+                            }
+                            return (
+                              <DeleteBtn onClick={() => handleDelete(getMedicineKey(medicine))} title="Delete medicine">
+                                <FaTrashAlt />
+                              </DeleteBtn>
+                            );
+                          })()}
                         </div>
                       </Td>
                     </Tr>
@@ -7833,6 +7929,61 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 style={{ background: "linear-gradient(135deg, #0f766e, #0d9488)", color: "#fff", border: "none" }}
               >
                 <FaPrint /> Print Bill
+              </Button>
+            </ModalFooterBar>
+          </ModalContainer>
+        </ModalOverlay>
+      )}
+
+      {wardDeleteModal && (
+        <ModalOverlay onClick={() => !wardDeleteSubmitting && setWardDeleteModal(null)}>
+          <ModalContainer style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <ModalHeader style={{ background: "linear-gradient(135deg, #b91c1c, #dc2626)", color: "#fff" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
+                <FaTrashAlt /> Delete Medicine Chart Item
+              </span>
+              <button
+                type="button"
+                onClick={() => !wardDeleteSubmitting && setWardDeleteModal(null)}
+                style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", fontSize: "1.1rem" }}
+              >
+                <FaTimes />
+              </button>
+            </ModalHeader>
+            <div style={{ padding: "16px 20px" }}>
+              <div style={{ fontSize: "0.88rem", color: "#334155", marginBottom: 10 }}>
+                Item: <strong>{wardDeleteModal.medicine.item_name || wardDeleteModal.medicine.name}</strong> (Qty:{" "}
+                <strong>{wardDeleteModal.medicine.pending_qty ?? wardDeleteModal.medicine.quantity ?? wardDeleteModal.medicine.qty}</strong>)
+              </div>
+              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: 6 }}>
+                Reason for Delete <span style={{ color: "#dc2626" }}>*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={wardDeleteReason}
+                onChange={(e) => setWardDeleteReason(e.target.value)}
+                placeholder="Enter reason (e.g. Doctor stopped remaining)..."
+                style={{
+                  width: "100%",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  padding: "8px 10px",
+                  fontSize: "0.86rem",
+                  outline: "none",
+                  resize: "vertical",
+                }}
+              />
+            </div>
+            <ModalFooterBar style={{ justifyContent: "flex-end", gap: 10 }}>
+              <Button secondary disabled={wardDeleteSubmitting} onClick={() => setWardDeleteModal(null)}>
+                <FaTimes /> Cancel
+              </Button>
+              <Button
+                disabled={wardDeleteSubmitting}
+                onClick={handleConfirmWardItemDelete}
+                style={{ background: "#dc2626", color: "#fff", border: "none" }}
+              >
+                {wardDeleteSubmitting ? "Deleting..." : "Confirm Delete"}
               </Button>
             </ModalFooterBar>
           </ModalContainer>

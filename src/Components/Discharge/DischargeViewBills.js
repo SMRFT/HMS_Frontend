@@ -622,7 +622,6 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
         const pName = pd.patient_name || pd.name || b.patient_name || "";
         const fName = pd.firstName || "";
         const lName = pd.lastName || "";
-        const docName = b.doctor || pd.doctor || pd.admittingDoctorName || "";
         const fullSearchString = [
           b.uhid,
           b.ip_number,
@@ -632,25 +631,6 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
           pName,
           fName,
           lName,
-          docName,
-          b.customer_type,
-          pd.customer_type,
-          b.company_name,
-          pd.company,
-          pd.company_name,
-          pd.claim_number,
-          pd.id_card_number,
-          pd.card_no,
-          pd.referral_number,
-          pd.mobilePhone,
-          pd.mobile,
-          pd.phone,
-          pd.address,
-          pd.room_no,
-          b.status,
-          b.bill_date,
-          b.created_by,
-          b.created_by_name,
         ].filter(Boolean).join(" ").toLowerCase();
 
         return fullSearchString.includes(q);
@@ -1018,7 +998,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
                   {/* Status */}
                   <LTD>
                     <Badge $v={isCanc ? "cancelled" : "billed"}>
-                      {isCanc ? "Cancelled" : "Billed"}
+                      {isCanc ? "Cancelled" : (b.status || "Billed")}
                     </Badge>
                   </LTD>
                   {/* Action */}

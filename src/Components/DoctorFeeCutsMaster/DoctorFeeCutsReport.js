@@ -59,11 +59,11 @@ const DoctorCard = styled(Card)`
 const DoctorFeeCutsReport = () => {
     const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
-    // Dates default: current date (today) for both fromDate and toDate, default status ALL
+    // Dates default: current date (today) for both fromDate and toDate, default status Approved
     const [fromDate, setFromDate] = useState(dayjs().format('YYYY-MM-DD'));
     const [toDate, setToDate] = useState(dayjs().format('YYYY-MM-DD'));
     const [selectedDoctor, setSelectedDoctor] = useState("ALL");
-    const [selectedStatus, setSelectedStatus] = useState("ALL");
+    const [selectedStatus, setSelectedStatus] = useState("Approved");
     const [loading, setLoading] = useState(false);
 
     // Report Data
@@ -445,10 +445,7 @@ const DoctorFeeCutsReport = () => {
                                 value={selectedStatus}
                                 onChange={setSelectedStatus}
                             >
-                                <Option value="ALL">ALL STATUSES</Option>
                                 <Option value="Approved">Approved Only</Option>
-                                <Option value="Requested">Requested Only</Option>
-                                <Option value="Pending">Pending Only</Option>
                             </Select>
                         </Col>
                         <Col xs={24} sm={24} md={8} style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>

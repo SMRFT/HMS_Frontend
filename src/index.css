@@ -18,12 +18,14 @@ input::-webkit-inner-spin-button {
   -webkit-appearance: none !important;
   margin: 0 !important;
 }
+
 input[type=number] {
   -moz-appearance: textfield !important;
 }
 
 /* Global Print Styles - Hide App Shell (Header, Sidebar, Navigation, Modals, Buttons) */
 @media print {
+
   header,
   nav,
   aside,
@@ -53,7 +55,8 @@ input[type=number] {
     opacity: 0 !important;
   }
 
-  body, html {
+  body,
+  html {
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
@@ -71,4 +74,3 @@ input[type=number] {
     max-width: 100% !important;
   }
 }
-

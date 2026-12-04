@@ -49,6 +49,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
     const [departments, setDepartments] = useState([]);
     const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment());
     const [selectedDepartmentName, setSelectedDepartmentName] = useState(propDepartmentName || getSelectedStoreDepartmentName());
+    const [selectedCategory, setSelectedCategory] = useState('ALL');
 
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
@@ -78,7 +79,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
 
     useEffect(() => {
         fetchReport();
-    }, [selectedDepartment]);
+    }, [selectedDepartment, selectedCategory]);
 
     const fetchReport = async () => {
         try {
@@ -88,6 +89,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
             if (toDate) query.push(`to_date=${toDate}`);
             if (selectedVendor) query.push(`vendor_id=${selectedVendor}`);
             if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
+            if (selectedCategory && selectedCategory !== 'ALL') query.push(`purchase_category=${encodeURIComponent(selectedCategory)}`);
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
 
             const queryString = query.length > 0 ? `?${query.join('&')}` : '';
@@ -137,6 +139,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
         setToDate('');
         setSelectedVendor('');
         setSearchTerm('');
+        setSelectedCategory('ALL');
         setTimeout(() => fetchReport(), 100);
     };
 
@@ -329,6 +332,28 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                             />
                         </div>
 
+                        <select
+                            value={selectedCategory}
+                            onChange={(e) => setSelectedCategory(e.target.value)}
+                            style={{
+                                height: '42px',
+                                padding: '0 14px',
+                                borderRadius: '10px',
+                                border: `1.5px solid ${selectedCategory === 'ALL' ? colors.border : colors.primary}`,
+                                fontSize: '0.85rem',
+                                fontWeight: '700',
+                                color: selectedCategory === 'ALL' ? colors.textMuted : colors.primary,
+                                background: '#ffffff',
+                                cursor: 'pointer',
+                                outline: 'none'
+                            }}
+                            title="Filter by Purchase Category (Cash / Credit)"
+                        >
+                            <option value="ALL">All Categories</option>
+                            <option value="CASH">CASH</option>
+                            <option value="CREDIT">CREDIT</option>
+                        </select>
+
                         <Button type="submit" style={{ height: '42px', padding: '0 20px', borderRadius: '8px' }}>
                             Apply Filter
                         </Button>
@@ -427,8 +452,8 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                             <Th style={{ fontSize: '0.8rem' }}>GRN Number</Th>
                                                                             <Th style={{ fontSize: '0.8rem' }}>GRN Date</Th>
                                                                             <Th style={{ fontSize: '0.8rem' }}>Invoice No & Date</Th>
+                                                                            <Th style={{ fontSize: '0.8rem', textAlign: 'right' }}>Round Off</Th>
                                                                             <Th style={{ fontSize: '0.8rem', textAlign: 'right' }}>Total Amount</Th>
-                                                                            <Th style={{ fontSize: '0.8rem' }}>Items Summary</Th>
                                                                         </Tr>
                                                                     </thead>
                                                                     <tbody>
@@ -442,27 +467,11 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                                     <div>{g.invoice_no || '-'}</div>
                                                                                     <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>{g.invoice_date || '-'}</span>
                                                                                 </Td>
+                                                                                <Td style={{ textAlign: 'right', fontSize: '0.85rem', color: Number(g.round_amount || 0) !== 0 ? '#0f766e' : colors.textMuted }}>
+                                                                                    ₹{Number(g.round_amount || 0) > 0 ? `+${Number(g.round_amount).toFixed(2)}` : Number(g.round_amount || 0).toFixed(2)}
+                                                                                </Td>
                                                                                 <Td style={{ textAlign: 'right', fontWeight: '600', fontSize: '0.85rem' }}>
                                                                                     ₹{Number(g.total_amount || 0).toFixed(2)}
-                                                                                </Td>
-                                                                                <Td style={{ fontSize: '0.8rem' }}>
-                                                                                    {Array.isArray(g.items) && g.items.length > 0 ? (
-                                                                                        <div>
-                                                                                            {g.items.slice(0, 3).map((it, itIdx) => (
-                                                                                                <span key={itIdx} style={{ display: 'block', background: '#ffffff', border: '1px solid #cbd5e1', padding: '4px 8px', borderRadius: '6px', margin: '4px 0', fontSize: '0.75rem' }}>
-                                                                                                    <div style={{ fontWeight: '700', color: colors.textMain }}>{it.itemName || it.name}</div>
-                                                                                                    <div style={{ color: '#475569', fontSize: '0.72rem', marginTop: '2px' }}>
-                                                                                                        Pre-Approval: <span style={{ fontWeight: 600 }}>{it.quantity_before_approval ?? (it.previous_stock ?? '-')}</span> | 
-                                                                                                        Added: <span style={{ fontWeight: 600, color: '#16a34a' }}>+{it.added_quantity ?? (it.quantity || 0)}</span> | 
-                                                                                                        Post-Approval: <span style={{ fontWeight: 600, color: '#0284c7' }}>{it.quantity_after_approval ?? (it.new_stock ?? '-')}</span>
-                                                                                                    </div>
-                                                                                                </span>
-                                                                                            ))}
-                                                                                            {g.items.length > 3 && (
-                                                                                                <span style={{ fontSize: '0.75rem', color: colors.textMuted }}> +{g.items.length - 3} more</span>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    ) : '-'}
                                                                                 </Td>
                                                                             </Tr>
                                                                         ))}
@@ -496,11 +505,11 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                                                 <span style={{ fontSize: '0.72rem', color: '#64748b' }}>({ret.return_id})</span>
                                                                                             )}
                                                                                         </Td>
-                                                                                        <Td style={{ fontSize: '0.85rem' }}>{ret.return_date || '-'}</Td>
+                                                                                        <Td style={{ fontSize: '0.85rem' }}>{ret.return_date || ret.date || '-'}</Td>
                                                                                         <Td style={{ fontSize: '0.85rem', fontWeight: '600', color: '#2563eb' }}>{ret.grn_number || '-'}</Td>
                                                                                         <Td style={{ fontSize: '0.8rem' }}>
-                                                                                            <div>{ret.reason_for_return || ret.return_type || '-'}</div>
-                                                                                            {ret.department && <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Dept: {ret.department}</span>}
+                                                                                            <div>{ret.reason_for_return || ret.reason || ret.return_type || '-'}</div>
+                                                                                            {(ret.department_name || ret.department) && <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Dept: {ret.department_name || ret.department}</span>}
                                                                                         </Td>
                                                                                         <Td style={{ textAlign: 'center', fontSize: '0.85rem', fontWeight: '600' }}>
                                                                                             {ret.items_count || 0}
@@ -509,7 +518,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                                             -₹{Number(ret.total_amount || 0).toFixed(2)}
                                                                                         </Td>
                                                                                         <Td style={{ textAlign: 'center', fontSize: '0.8rem' }}>
-                                                                                            <span style={{ padding: '2px 8px', borderRadius: '4px', background: ret.status === 'Completed' || ret.status === 'Approved' ? '#dcfce7' : '#fef3c7', color: ret.status === 'Completed' || ret.status === 'Approved' ? '#166534' : '#92400e', fontWeight: '600' }}>
+                                                                                            <span style={{ padding: '2px 8px', borderRadius: '4px', background: ['completed', 'approved', 'processed'].includes(String(ret.status || '').toLowerCase()) ? '#dcfce7' : '#fef3c7', color: ['completed', 'approved', 'processed'].includes(String(ret.status || '').toLowerCase()) ? '#166534' : '#92400e', fontWeight: '600' }}>
                                                                                                 {ret.status || 'Processed'}
                                                                                             </span>
                                                                                         </Td>
