@@ -776,6 +776,14 @@ const BILL_TYPE_OPTIONS = [
   { value: "CAT01", label: "Cath Lab" },
 ];
 
+const getSurgeryTypeLabel = (s) => {
+  if (s?.surgery_category) return s.surgery_category;
+  const bt = String(s?.billTypeNo || "").trim().toUpperCase();
+  if (bt === "CAT01" || bt.includes("CATH")) return "Cath Lab";
+  if (bt === "SUR01" || bt.includes("SUR")) return "Surgery";
+  return "";
+};
+
 const emptyForm = {
   uhid_no: "",
   ip_number: "",
@@ -892,7 +900,12 @@ const ActionPopover = ({
         },
         canApprove && {
           icon: <CheckCheck size={18} />,
-          label: "Confirm",
+          label:
+            s.status === "Rescheduled"
+              ? "Confirm Reschedule"
+              : s.status === "Postponed"
+                ? "Confirm Postpone"
+                : "Confirm",
           subtext: "Approve Slot",
           color: "#ea580c",
           disabled: lockConfirm,
@@ -2366,12 +2379,11 @@ const SurgerySchedule = () => {
     try {
       const payload = {
         reference_no: postponeTarget.reference_no,
-        status: isRescheduling ? "Confirmed" : "Postponed",
+        status: isRescheduling ? "Rescheduled" : "Postponed",
         remarks: postponeRemarks,
       };
 
       if (isRescheduling) {
-        payload.is_rescheduled = true;
         payload.rescheduled_date = postponeDate;
         payload.rescheduled_startTime = postponeStartTime;
         payload.rescheduled_endTime = postponeEndTime;
@@ -2392,7 +2404,7 @@ const SurgerySchedule = () => {
       if (result.success) {
         toast.success(
           isRescheduling
-            ? "Schedule rescheduled successfully & notification sent!"
+            ? "Schedule rescheduled successfully!"
             : "Schedule postponed successfully!"
         );
         setPostponeTarget(null);
@@ -4264,7 +4276,32 @@ const SurgerySchedule = () => {
                               {getAdmissionStatus(s)}
                             </AdmissionBadge>
                           </Td>
-                          <Td>{s.surgery_name}</Td>
+                          <Td>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <span>{s.surgery_name}</span>
+                              {(() => {
+                                const typeLabel = getSurgeryTypeLabel(s);
+                                if (!typeLabel) return null;
+                                const isCath = typeLabel.toLowerCase().includes("cath");
+                                return (
+                                  <span
+                                    style={{
+                                      fontSize: "0.68rem",
+                                      fontWeight: 700,
+                                      padding: "2px 7px",
+                                      borderRadius: 10,
+                                      background: isCath ? "#fef3c7" : "#e0f2fe",
+                                      color: isCath ? "#b45309" : "#0369a1",
+                                      border: `1px solid ${isCath ? "#fcd34d" : "#bae6fd"}`,
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {typeLabel}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          </Td>
                           <Td>{s.anesthesia_name || s.anesthesia_id || "—"}</Td>
                           <Td>{s.ot_name || s.ot_id}</Td>
 
@@ -5078,7 +5115,11 @@ const SurgerySchedule = () => {
           >
             <PostponeTitle>
               <CheckCircle size={18} color="#ea580c" />
-              Assign Staff &amp; Confirm Schedule
+              {confirmTarget.status === "Rescheduled"
+                ? "Assign Staff & Confirm Reschedule"
+                : confirmTarget.status === "Postponed"
+                  ? "Assign Staff & Confirm Postpone"
+                  : "Assign Staff & Confirm Schedule"}
             </PostponeTitle>
 
             <div
@@ -5306,7 +5347,14 @@ const SurgerySchedule = () => {
                   cursor: isConfirming ? "not-allowed" : "pointer",
                 }}
               >
-                <CheckCircle size={13} /> {isConfirming ? "Confirming..." : "Confirm Schedule"}
+                <CheckCircle size={13} />{" "}
+                {isConfirming
+                  ? "Confirming..."
+                  : confirmTarget.status === "Rescheduled"
+                    ? "Confirm Reschedule"
+                    : confirmTarget.status === "Postponed"
+                      ? "Confirm Postpone"
+                      : "Confirm Schedule"}
               </OrangeBtn>
 
             </PostponeBtns>
