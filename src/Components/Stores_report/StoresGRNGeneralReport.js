@@ -39,10 +39,11 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
     const [searchTerm, setSearchTerm] = useState('');
     const [fromDate, setFromDate] = useState(oneMonthAgo);
     const [toDate, setToDate] = useState(today);
-    const [filterStatus, setFilterStatus] = useState('ALL');
+    const [filterStatus, setFilterStatus] = useState('VERIFIED');
     const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment() || 'ALL');
     const [departments, setDepartments] = useState([]);
     const [selectedGrnForDetails, setSelectedGrnForDetails] = useState(null);
+    const [selectedCategory, setSelectedCategory] = useState('ALL');
 
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
@@ -74,20 +75,13 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
     const fetchGRNs = async () => {
         setLoading(true);
         try {
-            let url = `${getBaseUrl.replace(/\/$/, '')}/stores-grn/`;
-            let method = 'GET';
-            let data = null;
-
-            if (fromDate || toDate || (selectedDepartment && selectedDepartment !== 'ALL')) {
-                method = 'POST';
-                data = {
-                    from_date: fromDate,
-                    to_date: toDate,
-                    ...(selectedDepartment && selectedDepartment !== 'ALL' ? { department: selectedDepartment } : {})
-                };
-            }
-
-            const response = await apiRequest(url, method, data);
+            const params = [];
+            if (fromDate) params.push(`from_date=${encodeURIComponent(fromDate)}`);
+            if (toDate) params.push(`to_date=${encodeURIComponent(toDate)}`);
+            if (selectedDepartment && selectedDepartment !== 'ALL') params.push(`department=${encodeURIComponent(selectedDepartment)}`);
+            if (selectedCategory && selectedCategory !== 'ALL') params.push(`category=${encodeURIComponent(selectedCategory)}`);
+            const qs = params.length ? `?${params.join('&')}` : '';
+            const response = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-grn/${qs}`, 'GET');
             if (response && response.success && Array.isArray(response.data)) {
                 setGrns(response.data);
             } else if (Array.isArray(response)) {
@@ -105,7 +99,7 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
 
     useEffect(() => {
         fetchGRNs();
-    }, [selectedDepartment]);
+    }, [selectedDepartment, selectedCategory]);
 
     // Filter GRNs based on search and status
     const filteredGrns = useMemo(() => {
@@ -116,7 +110,12 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
             const invNo = (g.invoice_no || '').toLowerCase();
             const dept = (g.department || '').toLowerCase();
 
-            const matchesSearch = !term || grnNo.includes(term) || vendor.includes(term) || invNo.includes(term) || dept.includes(term);
+            const itemsArr = Array.isArray(g.items) ? g.items : [];
+            const matchesItem = itemsArr.some(it =>
+                String(it?.itemName || it?.name || '').toLowerCase().includes(term) ||
+                String(it?.batch || it?.batch_number || '').toLowerCase().includes(term)
+            );
+            const matchesSearch = !term || grnNo.includes(term) || vendor.includes(term) || invNo.includes(term) || dept.includes(term) || matchesItem;
 
             const isCancelled = Boolean(g.is_cancelled);
             const isApproved = Boolean(g.is_approved);
@@ -130,86 +129,149 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
         }).sort((a, b) => String(a.vendor_name || a.grn_number || '').localeCompare(String(b.vendor_name || b.grn_number || ''), undefined, { sensitivity: 'base' }));
     }, [grns, searchTerm, filterStatus]);
 
+    // Flatten GRNs into itemized line-by-line rows (matching Drug Purchase GRN General Report)
+    const lineItems = useMemo(() => {
+        const rows = [];
+        let sno = 1;
+        const term = searchTerm.toLowerCase().trim();
+        filteredGrns.forEach((g) => {
+            if (g.is_cancelled) return;
+            const grnNo = g.grn_number || '-';
+            const invNo = g.invoice_no || '-';
+            const invDt = g.invoice_date ? dayjs(g.invoice_date).format('DD/MM/YYYY') : (g.date ? dayjs(g.date).format('DD/MM/YYYY') : '-');
+            const vName = g.vendor_name || '-';
+            const itemsArr = Array.isArray(g.items) ? g.items : [];
+            itemsArr.forEach((it) => {
+                if (!it || typeof it !== 'object') return;
+                const iname = it.itemName || it.name || it.item_name || '-';
+                const bno = it.batch || it.batch_number || '-';
+                const exp = it.expiry || it.expiry_date || it.exp_date || '-';
+                const qty = Number(it.quantity || it.qty || 0);
+                const free = Number(it.free || it.free_qty || 0);
+                const rate = Number(it.unitPrice || it.unit_price || it.packingPrice || it.packing_price || it.rate || 0);
+                const mrp = Number(it.mrp || it.max_packing_mrp || 0);
+                const gross = qty * rate;
+                const disc = Number(it.purchase_discount_amt || it.discountedAmt || it.discount || 0);
+                const explicitTaxable = Number(it.item_value || it.itemValue || it.taxableAmt || it.taxable_amount || 0);
+                const taxable = explicitTaxable > 0 ? explicitTaxable : Math.max(0, gross - disc);
+                const cgstAmt = Number(it.cgst_amt || it.cgstAmt || 0);
+                const sgstAmt = Number(it.sgst_amt || it.sgstAmt || 0);
+                const igstAmt = Number(it.igst_amt || it.igstAmt || it.igst || 0);
+                let taxAmt = cgstAmt + sgstAmt + igstAmt;
+                const taxRate = Number(it.tax || it.purchase_tax_rate || (Number(it.cgst_percent || 0) + Number(it.sgst_percent || 0) + Number(it.igst_percent || 0)) || 0);
+                if (taxAmt === 0 && taxRate > 0) {
+                    taxAmt = (taxable * taxRate) / 100.0;
+                }
+                const lineTotal = Number(it.net_total || it.total_amount || 0) || (taxable + taxAmt);
+
+                if (term && !`${grnNo} ${invNo} ${vName} ${iname} ${bno}`.toLowerCase().includes(term)) {
+                    return;
+                }
+
+                rows.push({
+                    sno: sno++,
+                    grn_number: grnNo,
+                    invoice_no: invNo,
+                    date: invDt,
+                    vendor_name: vName,
+                    item_name: iname,
+                    batch: bno,
+                    expiry: exp,
+                    quantity: qty,
+                    free_qty: free,
+                    unit_rate: Number(rate.toFixed(2)),
+                    mrp: Number(mrp.toFixed(2)),
+                    taxable_amount: Number(taxable.toFixed(2)),
+                    tax_amount: Number(taxAmt.toFixed(2)),
+                    total_cost: Number(lineTotal.toFixed(2)),
+                    grn_ref: g
+                });
+            });
+        });
+        return rows;
+    }, [filteredGrns, searchTerm]);
+
     // Calculate Summary Metrics
     const summary = useMemo(() => {
-        let totalSpend = 0;
+        let totalTaxable = 0;
         let totalTax = 0;
-        let approvedCount = 0;
+        let totalGrnValue = 0;
+        let totalQty = 0;
 
-        filteredGrns.forEach((g) => {
-            if (!g.is_cancelled) {
-                totalSpend += Number(g.net_amount || 0);
-                totalTax += Number(g.tax_amount || 0);
-                if (g.is_approved) approvedCount += 1;
-            }
+        lineItems.forEach((r) => {
+            totalTaxable += r.taxable_amount;
+            totalTax += r.tax_amount;
+            totalGrnValue += r.total_cost;
+            totalQty += r.quantity + r.free_qty;
         });
 
-        const count = filteredGrns.length;
-        const avgValue = count > 0 ? (totalSpend / count) : 0;
-
         return {
-            total_grns: count,
-            total_spend: totalSpend,
-            total_tax: totalTax,
-            average_grn_value: avgValue,
-            approved_count: approvedCount
+            total_line_items: lineItems.length,
+            total_received_qty: totalQty,
+            total_taxable_amount: totalTaxable,
+            total_tax_amount: totalTax,
+            total_grn_value: totalGrnValue
         };
-    }, [filteredGrns]);
+    }, [lineItems]);
 
     // Pagination
-    const pagination = usePagination(filteredGrns, 15);
-    const paginatedGrns = useMemo(() => {
-        return (filteredGrns || []).slice(pagination.startIndex, pagination.endIndex);
-    }, [filteredGrns, pagination.startIndex, pagination.endIndex]);
+    const pagination = usePagination(lineItems, 25);
+    const paginatedRows = useMemo(() => {
+        return (lineItems || []).slice(pagination.startIndex, pagination.endIndex);
+    }, [lineItems, pagination.startIndex, pagination.endIndex]);
 
     const handleClearFilters = () => {
         setFromDate(oneMonthAgo);
         setToDate(today);
         setSearchTerm('');
-        setFilterStatus('ALL');
+        setFilterStatus('VERIFIED');
         setSelectedDepartment('ALL');
+        setSelectedCategory('ALL');
         setSelectedStoreDepartment('');
         setTimeout(fetchGRNs, 50);
     };
 
     const handlePrint = () => {
         printStoresReport("stores-grn-general-report-table", {
-            reportTitle: "Stores Goods Received Note (GRN) Report",
+            reportTitle: "Stores GRN General Report",
             department: selectedDepartment !== 'ALL' ? selectedDepartment : 'ALL DEPARTMENTS',
             fromDate,
             toDate,
             summary: {
-                "TOTAL PURCHASE SPEND": `₹${summary.total_spend.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                "TOTAL TAX PAID (GST)": `₹${summary.total_tax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                "TOTAL GRN INVOICES": summary.total_grns,
-                "AVERAGE GRN VALUE": `₹${summary.average_grn_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                "APPROVED GRNS": summary.approved_count
+                "TOTAL LINE ITEMS": summary.total_line_items,
+                "TOTAL RECEIVED QTY": summary.total_received_qty,
+                "TOTAL TAXABLE AMOUNT": `₹${summary.total_taxable_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                "TOTAL TAX AMOUNT": `₹${summary.total_tax_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                "TOTAL GRN VALUE": `₹${summary.total_grn_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
             }
         });
     };
 
     const handleExportExcel = () => {
-        if (!filteredGrns.length) return;
+        if (!lineItems.length) return;
 
-        const excelData = filteredGrns.map((g, idx) => ({
-            "Sl No": idx + 1,
-            "GRN Number": g.grn_number || '-',
-            "GRN Date": g.date ? dayjs(g.date).format('DD/MM/YYYY') : '-',
-            "Vendor / Supplier": g.vendor_name || '-',
-            "Department": g.department || '-',
-            "Invoice No": g.invoice_no || '-',
-            "Invoice Date": g.invoice_date ? dayjs(g.invoice_date).format('DD/MM/YYYY') : '-',
-            "Payment Mode": g.payment_mode || '-',
-            "Tax Amount": Number(g.tax_amount || 0),
-            "Net Amount": Number(g.net_amount || 0),
-            "Status": g.is_cancelled ? 'Cancelled' : (g.is_approved ? 'Verified' : 'Pending'),
-            "Entered By": g.created_by || '-'
+        const excelData = lineItems.map((r) => ({
+            "S/No": r.sno,
+            "GRN No": r.grn_number,
+            "Invoice No": r.invoice_no,
+            "Date": r.date,
+            "Supplier (Vendor)": r.vendor_name,
+            "Item Name": r.item_name,
+            "Batch": r.batch,
+            "Expiry": r.expiry,
+            "Billed Qty": r.quantity,
+            "Free": r.free_qty,
+            "Unit Rate (₹)": r.unit_rate,
+            "MRP (₹)": r.mrp,
+            "Taxable Amt (₹)": r.taxable_amount,
+            "Tax Amt (₹)": r.tax_amount,
+            "Line Total (₹)": r.total_cost
         }));
 
         const ws = XLSX.utils.json_to_sheet(excelData);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Stores GRN Report");
-        XLSX.writeFile(wb, `Stores_GRN_Report_${dayjs().format('YYYY-MM-DD')}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, "Stores GRN General Report");
+        XLSX.writeFile(wb, `Stores_GRN_General_Report_${dayjs().format('YYYY-MM-DD')}.xlsx`);
     };
 
     return (
@@ -278,6 +340,30 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <label style={{ fontSize: '0.75rem', fontWeight: '700', color: colors.textMuted }}>PURCHASE CATEGORY</label>
+                            <select
+                                value={selectedCategory}
+                                onChange={(e) => setSelectedCategory(e.target.value)}
+                                style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '6px',
+                                    border: `1.5px solid ${selectedCategory === 'ALL' ? colors.border : colors.primary}`,
+                                    fontSize: '0.85rem',
+                                    fontWeight: '700',
+                                    color: selectedCategory === 'ALL' ? colors.textMuted : colors.primary,
+                                    background: '#ffffff',
+                                    minWidth: '140px',
+                                    cursor: 'pointer'
+                                }}
+                                title="Filter by Purchase Category (Cash / Credit)"
+                            >
+                                <option value="ALL">All Categories</option>
+                                <option value="CASH">CASH</option>
+                                <option value="CREDIT">CREDIT</option>
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             <label style={{ fontSize: '0.75rem', fontWeight: '700', color: colors.textMuted }}>GRN STATUS</label>
                             <select
                                 value={filterStatus}
@@ -320,125 +406,88 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
                     </div>
                 </ControlsContainer>
 
-                {/* Key Metrics Cards (relocated to end of printed report automatically by printStoresReport) */}
+                {/* Key Metrics Cards */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '20px' }}>
                     <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL PURCHASE SPEND</div>
-                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: colors.primary, marginTop: '2px' }}>
-                            ₹{summary.total_spend.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
-                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL TAX PAID (GST)</div>
-                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#059669', marginTop: '2px' }}>
-                            ₹{summary.total_tax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
-                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL GRN INVOICES</div>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL LINE ITEMS</div>
                         <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#7c3aed', marginTop: '2px' }}>
-                            {summary.total_grns}
+                            {summary.total_line_items}
                         </div>
                     </div>
                     <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>AVERAGE GRN VALUE</div>
-                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#d97706', marginTop: '2px' }}>
-                            ₹{summary.average_grn_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
-                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>APPROVED GRNS</div>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL RECEIVED QTY</div>
                         <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#0284c7', marginTop: '2px' }}>
-                            {summary.approved_count}
+                            {summary.total_received_qty}
+                        </div>
+                    </div>
+                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL TAXABLE AMOUNT</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#d97706', marginTop: '2px' }}>
+                            ₹{summary.total_taxable_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </div>
+                    </div>
+                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL TAX AMOUNT (GST)</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#059669', marginTop: '2px' }}>
+                            ₹{summary.total_tax_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </div>
+                    </div>
+                    <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
+                        <div style={{ color: colors.textMuted, fontSize: '0.75rem', fontWeight: '700' }}>TOTAL GRN VALUE</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: '800', color: colors.primary, marginTop: '2px' }}>
+                            ₹{summary.total_grn_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
                     </div>
                 </div>
 
-                {/* Main Table */}
+                {/* Main Table (Dynamic Horizontal Scroll matching Drug Purchase GRN General Report) */}
                 <div id="stores-grn-general-report-table">
-                    <TableWrapper style={{ background: '#ffffff', borderRadius: '12px', border: `1px solid ${colors.border}`, overflow: 'hidden' }}>
-                        <Table>
+                    <TableWrapper style={{ background: '#ffffff', borderRadius: '12px', border: `1px solid ${colors.border}`, overflowX: 'auto' }}>
+                        <Table style={{ minWidth: 'max-content' }}>
                             <thead>
                                 <Tr style={{ background: '#f8fafc' }}>
-                                    <Th style={{ width: '45px' }}>#</Th>
-                                    <Th>GRN NO</Th>
-                                    <Th>DATE</Th>
-                                    <Th>VENDOR / SUPPLIER</Th>
-                                    <Th>DEPARTMENT</Th>
-                                    <Th>INVOICE NO</Th>
-                                    <Th>INVOICE DATE</Th>
-                                    <Th>PAYMENT MODE</Th>
-                                    <Th style={{ textAlign: 'right' }}>TAX AMOUNT (₹)</Th>
-                                    <Th style={{ textAlign: 'right' }}>NET AMOUNT (₹)</Th>
-                                    <Th style={{ textAlign: 'center' }}>STATUS</Th>
-                                    <Th>ENTERED BY</Th>
-                                    <Th style={{ textAlign: 'center', width: '70px' }}>VIEW</Th>
+                                    <Th style={{ width: '55px', whiteSpace: 'nowrap' }}>S/No</Th>
+                                    <Th style={{ minWidth: '125px', whiteSpace: 'nowrap' }}>GRN No</Th>
+                                    <Th style={{ minWidth: '110px', whiteSpace: 'nowrap' }}>Invoice No</Th>
+                                    <Th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Date</Th>
+                                    <Th style={{ minWidth: '200px', whiteSpace: 'nowrap' }}>Supplier (Vendor)</Th>
+                                    <Th style={{ minWidth: '220px', whiteSpace: 'nowrap' }}>Item Name</Th>
+                                    <Th style={{ minWidth: '100px', whiteSpace: 'nowrap' }}>Batch</Th>
+                                    <Th style={{ minWidth: '95px', whiteSpace: 'nowrap' }}>Expiry</Th>
+                                    <Th style={{ minWidth: '85px', textAlign: 'right', whiteSpace: 'nowrap' }}>Billed Qty</Th>
+                                    <Th style={{ minWidth: '65px', textAlign: 'right', whiteSpace: 'nowrap' }}>Free</Th>
+                                    <Th style={{ minWidth: '95px', textAlign: 'right', whiteSpace: 'nowrap' }}>Unit Rate</Th>
+                                    <Th style={{ minWidth: '90px', textAlign: 'right', whiteSpace: 'nowrap' }}>MRP</Th>
+                                    <Th style={{ minWidth: '115px', textAlign: 'right', whiteSpace: 'nowrap' }}>Taxable Amt</Th>
+                                    <Th style={{ minWidth: '95px', textAlign: 'right', whiteSpace: 'nowrap' }}>Tax Amt</Th>
+                                    <Th style={{ minWidth: '115px', textAlign: 'right', whiteSpace: 'nowrap' }}>Line Total</Th>
                                 </Tr>
                             </thead>
                             <tbody>
                                 {loading ? (
-                                    <Tr><Td colSpan="13" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>Loading GRN records...</Td></Tr>
-                                ) : paginatedGrns.length === 0 ? (
-                                    <Tr><Td colSpan="13" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>No Goods Received Notes found for this period.</Td></Tr>
+                                    <Tr><Td colSpan="15" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>Loading GRN line items...</Td></Tr>
+                                ) : paginatedRows.length === 0 ? (
+                                    <Tr><Td colSpan="15" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>No Goods Received Notes found for this period.</Td></Tr>
                                 ) : (
-                                    paginatedGrns.map((g, idx) => {
-                                        const isCancelled = Boolean(g.is_cancelled);
-                                        const isApproved = Boolean(g.is_approved);
-
-                                        return (
-                                            <Tr key={g._id || g.grn_number || idx}>
-                                                <Td style={{ width: '45px' }}>{pagination.startIndex + idx + 1}</Td>
-                                                <Td style={{ fontWeight: '700', color: colors.primary }}>
-                                                    {g.grn_number || '-'}
-                                                </Td>
-                                                <Td>{g.date ? dayjs(g.date).format('DD/MM/YYYY') : '-'}</Td>
-                                                <Td style={{ fontWeight: '600', color: colors.textMain }}>
-                                                    {g.vendor_name || '-'}
-                                                </Td>
-                                                <Td>{g.department || '-'}</Td>
-                                                <Td>{g.invoice_no || '-'}</Td>
-                                                <Td>{g.invoice_date ? dayjs(g.invoice_date).format('DD/MM/YYYY') : '-'}</Td>
-                                                <Td>
-                                                    <span style={{ fontSize: '0.8rem', padding: '2px 8px', borderRadius: '4px', background: '#f1f5f9', fontWeight: '600' }}>
-                                                        {g.payment_mode || 'CREDIT'}
-                                                    </span>
-                                                </Td>
-                                                <Td style={{ textAlign: 'right' }}>
-                                                    {Number(g.tax_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                                </Td>
-                                                <Td style={{ textAlign: 'right', fontWeight: '700', color: colors.textMain }}>
-                                                    ₹{Number(g.net_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                                </Td>
-                                                <Td style={{ textAlign: 'center' }}>
-                                                    {isCancelled ? (
-                                                        <span style={{ background: '#fee2e2', color: '#b91c1c', padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700' }}>
-                                                            Cancelled
-                                                        </span>
-                                                    ) : isApproved ? (
-                                                        <span style={{ background: '#dcfce7', color: '#15803d', padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700' }}>
-                                                            Verified
-                                                        </span>
-                                                    ) : (
-                                                        <span style={{ background: '#fef3c7', color: '#b45309', padding: '3px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700' }}>
-                                                            Pending
-                                                        </span>
-                                                    )}
-                                                </Td>
-                                                <Td style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                                                    {g.created_by || '-'}
-                                                </Td>
-                                                <Td style={{ textAlign: 'center' }}>
-                                                    <Button
-                                                        onClick={() => setSelectedGrnForDetails(g)}
-                                                        style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                                                        title="View GRN Line Items"
-                                                    >
-                                                        <Eye size={15} />
-                                                    </Button>
-                                                </Td>
-                                            </Tr>
-                                        );
-                                    })
+                                    paginatedRows.map((r, idx) => (
+                                        <Tr key={`${r.grn_number}-${r.sno}-${idx}`}>
+                                            <Td>{r.sno}</Td>
+                                            <Td style={{ fontWeight: '700', color: colors.primary, whiteSpace: 'nowrap' }}>{r.grn_number}</Td>
+                                            <Td style={{ whiteSpace: 'nowrap' }}>{r.invoice_no}</Td>
+                                            <Td style={{ whiteSpace: 'nowrap' }}>{r.date}</Td>
+                                            <Td style={{ fontWeight: '600', color: colors.textMain }}>{r.vendor_name}</Td>
+                                            <Td style={{ fontWeight: '600', color: colors.textMain }}>{r.item_name}</Td>
+                                            <Td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.batch}</Td>
+                                            <Td style={{ whiteSpace: 'nowrap' }}>{r.expiry}</Td>
+                                            <Td style={{ textAlign: 'right' }}>{r.quantity}</Td>
+                                            <Td style={{ textAlign: 'right' }}>{r.free_qty}</Td>
+                                            <Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>₹{r.unit_rate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                            <Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>₹{r.mrp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                            <Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>₹{r.taxable_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                            <Td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>₹{r.tax_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                            <Td style={{ textAlign: 'right', fontWeight: '700', color: colors.textMain, whiteSpace: 'nowrap' }}>₹{r.total_cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td>
+                                        </Tr>
+                                    ))
                                 )}
                             </tbody>
                         </Table>
@@ -543,6 +592,10 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
                                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '4px' }}>
                                             <span style={{ color: colors.textMuted }}>Tax Amount:</span>
                                             <span style={{ fontWeight: '600' }}>₹{Number(selectedGrnForDetails.tax_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                                        </div>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '6px' }}>
+                                            <span style={{ color: colors.textMuted }}>Round Off:</span>
+                                            <span style={{ fontWeight: '600' }}>₹{Number(selectedGrnForDetails.round_amount || 0) > 0 ? `+${Number(selectedGrnForDetails.round_amount).toFixed(2)}` : Number(selectedGrnForDetails.round_amount || 0).toFixed(2)}</span>
                                         </div>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', fontWeight: '800', borderTop: `1px solid ${colors.border}`, paddingTop: '6px', color: colors.primary }}>
                                             <span>Net Total Amount:</span>
