@@ -471,9 +471,9 @@ const DoctorFeeCuts = () => {
                             {record.customer_type}
                         </div>
                     ) : null}
-                    {(record.bill_date || record.admission_date) && (
+                    {(record.bill_date || record.scheduled_date || record.admission_date) && (
                         <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 2 }}>
-                            Date: {dayjs(record.bill_date || record.admission_date).format('DD/MM/YYYY')}
+                            Date: {dayjs(record.bill_date || record.scheduled_date || record.admission_date).format('DD/MM/YYYY')}
                         </div>
                     )}
                     {record.surgery_name ? (
@@ -551,7 +551,11 @@ const DoctorFeeCuts = () => {
                                 <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bae6fd' }}>
                                     <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                                         <span>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
-                                        <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Bill: ₹{parseFloat(doc.doctor_fee || 0).toFixed(0)}</span>
+                                        {parseFloat(doc.doctor_fee || 0) > 0 ? (
+                                            <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Bill: ₹{parseFloat(doc.doctor_fee).toFixed(0)}</span>
+                                        ) : (
+                                            <span style={{ color: '#64748b', fontSize: '0.68rem', fontWeight: 600 }}>Surgery Schedule</span>
+                                        )}
                                     </div>
                                     <Input
                                         type="number"
