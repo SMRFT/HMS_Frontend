@@ -582,57 +582,71 @@ const RequestActionButton = styled.button`
   }
 `;
 
-// Request Action Modal Styles (Image 2)
+// Request Action Modal Styles
 const ActionModalCard = styled.div`
-  background: white;
-  border-radius: 20px;
-  width: 100%;
-  max-width: 860px;
+  background: #ffffff;
+  border-radius: 18px;
+  width: min(96vw, 900px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  animation: ${modalUp} 0.25s ease-out;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+  animation: ${modalUp} 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 
-  @media (max-width: 900px) {
-    max-width: 94%;
+  @media (max-width: 640px) {
+    width: 100%;
+    max-height: 95vh;
+    border-radius: 14px;
   }
 
   .modal-banner {
-    background: #0d8a7a;
+    background: linear-gradient(135deg, #0d8a7a 0%, #0f766e 100%);
     color: white;
-    padding: 18px 24px;
+    padding: 16px 22px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+
+    @media (max-width: 640px) {
+      padding: 14px 16px;
+    }
 
     .patient-header {
       display: flex;
       align-items: center;
       gap: 14px;
+      min-width: 0;
 
       .circle-avatar {
-        width: 48px;
-        height: 48px;
+        width: 44px;
+        height: 44px;
         background: rgba(255, 255, 255, 0.18);
-        border: 2px solid rgba(255, 255, 255, 0.35);
+        border: 2px solid rgba(255, 255, 255, 0.38);
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 17px;
+        font-size: 16px;
         font-weight: 800;
         color: white;
         flex-shrink: 0;
       }
 
       .info {
+        min-width: 0;
         .name {
-          font-size: 20px;
+          font-size: clamp(16px, 2vw, 20px);
           font-weight: 800;
           line-height: 1.2;
           letter-spacing: -0.3px;
+          word-break: break-word;
         }
         .bed-details {
-          font-size: 13px;
+          font-size: 12.5px;
           color: rgba(255, 255, 255, 0.9);
           font-weight: 500;
           margin-top: 2px;
@@ -731,10 +745,13 @@ const ActionModalCard = styled.div`
     .request-types-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
+      gap: 12px;
 
       @media (max-width: 768px) {
         grid-template-columns: repeat(2, 1fr);
+      }
+      @media (max-width: 480px) {
+        grid-template-columns: 1fr;
       }
     }
 
@@ -804,43 +821,62 @@ const DrawerOverlay = styled.div`
 
 const ModalOverlayContainer = styled.div`
   position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(2px);
+  inset: 0;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(5px);
   z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow-y: auto;
+
+  @media (max-width: 640px) {
+    padding: 8px;
+    align-items: flex-end;
+  }
 `;
 
 const RequestSubModalCard = styled.div`
-  background: white;
-  border-radius: 20px;
-  width: 95%;
-  max-width: 1100px;
+  background: #ffffff;
+  border-radius: 18px;
+  width: min(96vw, 1240px);
   max-height: 92vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  animation: ${modalUp} 0.2s ease-out;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+  animation: ${modalUp} 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @media (max-width: 640px) {
+    width: 100%;
+    max-height: 95vh;
+    border-radius: 14px;
+  }
 
   .submodal-header {
-    background: #0d8a7a;
+    background: linear-gradient(135deg, #0d8a7a 0%, #0f766e 100%);
     color: white;
-    padding: 14px 20px;
+    padding: 14px 22px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+
+    @media (max-width: 768px) {
+      padding: 12px 14px;
+      flex-wrap: wrap;
+    }
 
     .back-btn {
-      background: rgba(255, 255, 255, 0.18);
-      border: 1px solid rgba(255, 255, 255, 0.4);
-      padding: 6px 14px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      padding: 6px 13px;
       border-radius: 8px;
       color: white;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       display: flex;
       align-items: center;
@@ -849,7 +885,7 @@ const RequestSubModalCard = styled.div`
       transition: all 0.2s;
       white-space: nowrap;
       &:hover {
-        background: rgba(255, 255, 255, 0.32);
+        background: rgba(255, 255, 255, 0.28);
         border-color: rgba(255, 255, 255, 0.6);
       }
     }
@@ -857,37 +893,42 @@ const RequestSubModalCard = styled.div`
     .title-group {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
+      min-width: 0;
 
       h3 {
         color: white;
         margin: 0;
-        font-size: 18px;
+        font-size: clamp(15px, 1.8vw, 18px);
         font-weight: 700;
         letter-spacing: -0.2px;
       }
 
       .patient-sub {
-        color: rgba(255, 255, 255, 0.88);
-        font-size: 13px;
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 12.5px;
         font-weight: 400;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
     }
 
     .close-btn {
-      background: rgba(255, 255, 255, 0.2);
-      border: none;
-      width: 36px;
-      height: 36px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       color: white;
-      font-size: 16px;
+      font-size: 15px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      flex-shrink: 0;
       transition: background 0.2s;
-      &:hover { background: rgba(255, 255, 255, 0.35); }
+      &:hover { background: rgba(255, 255, 255, 0.32); }
     }
   }
 
@@ -895,7 +936,11 @@ const RequestSubModalCard = styled.div`
     flex: 1;
     overflow-y: auto;
     background: #f8fafc;
-    padding: 18px 24px;
+    padding: 18px 22px;
+
+    @media (max-width: 640px) {
+      padding: 12px 14px;
+    }
   }
 `;
 
@@ -2859,7 +2904,7 @@ const WardRequest = () => {
 
       {showMedicineModal && selectedPatient && (
         <ModalOverlayContainer onClick={() => setShowMedicineModal(false)}>
-          <RequestSubModalCard onClick={e => e.stopPropagation()} style={{ maxWidth: "1280px" }}>
+          <RequestSubModalCard onClick={e => e.stopPropagation()}>
             <div className="submodal-header">
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <button
@@ -3051,40 +3096,52 @@ const WardRequest = () => {
 
       {showRoomShiftModal && selectedPatient && (
         <ModalOverlayContainer onClick={() => setShowRoomShiftModal(false)}>
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              background: "#ffffff",
-              borderRadius: "16px",
-              width: "95vw",
-              maxWidth: "1280px",
-              maxHeight: "92vh",
-              overflowY: "auto",
-              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-              position: "relative"
-            }}
-          >
-            <RoomShifting
-              patient={selectedPatient}
-              onClose={() => setShowRoomShiftModal(false)}
-              onSaved={() => {
-                fetchAdmissions();
-                setShowRoomShiftModal(false);
-                setShowActionModal(true);
-              }}
-              onBack={() => {
-                setShowRoomShiftModal(false);
-                setShowActionModal(true);
-              }}
-            />
-          </div>
+          <RequestSubModalCard onClick={e => e.stopPropagation()}>
+            <div className="submodal-header">
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <button
+                  type="button"
+                  className="back-btn"
+                  onClick={() => {
+                    setShowRoomShiftModal(false);
+                    setShowActionModal(true);
+                  }}
+                  title="Return to Actions Menu"
+                >
+                  <i className="bi bi-arrow-left"></i> Back to Actions
+                </button>
+                <div className="title-group">
+                  <h3>Room Shifting</h3>
+                  <span className="patient-sub">
+                    {getPatientFullName(selectedPatient)} · Room {getField(selectedPatient, "room_no") || "-"} · Bed {getField(selectedPatient, "bed_no") || "-"}
+                  </span>
+                </div>
+              </div>
+              <button className="close-btn" onClick={() => setShowRoomShiftModal(false)} title="Close">✕</button>
+            </div>
+            <div className="submodal-body">
+              <RoomShifting
+                patient={selectedPatient}
+                onClose={() => setShowRoomShiftModal(false)}
+                onSaved={() => {
+                  fetchAdmissions();
+                  setShowRoomShiftModal(false);
+                  setShowActionModal(true);
+                }}
+                onBack={() => {
+                  setShowRoomShiftModal(false);
+                  setShowActionModal(true);
+                }}
+              />
+            </div>
+          </RequestSubModalCard>
         </ModalOverlayContainer>
       )}
 
       {showStatusModal && selectedPatient && (
         <ModalOverlayContainer onClick={() => { setShowStatusModal(false); setClearanceData(null); }}>
-          <ActionModalCard onClick={e => e.stopPropagation()} style={{ maxWidth: "760px", width: "95%", maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
-            <div className="modal-banner" style={{ background: "#0d9488", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <ActionModalCard onClick={e => e.stopPropagation()} style={{ maxWidth: "820px", width: "min(96vw, 820px)" }}>
+            <div className="modal-banner">
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 <button
                   type="button"

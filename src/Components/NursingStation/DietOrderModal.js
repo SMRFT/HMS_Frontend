@@ -36,69 +36,78 @@ const GlobalModalStyle = createGlobalStyle`
 
 const Overlay = styled.div`
   position: fixed; inset: 0;
-  background: rgba(15, 23, 42, 0.3);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(5px);
   z-index: 5000;
   display: flex; align-items: center; justify-content: center;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
+
+  @media (max-width: 640px) {
+    padding: 8px;
+    align-items: flex-end;
+  }
 `;
 
 const ModalContainer = styled.div`
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 20px;
-  width: 780px; max-width: 95vw;
-  max-height: 90vh;
+  border-radius: 18px;
+  width: min(96vw, 860px);
+  max-height: 92vh;
   display: flex; flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
-  animation: ${slideUp} 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+  animation: ${slideUp} 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
   position: relative;
 
-  @media (max-width: 768px) {
-    width: 100% !important;
-    max-width: 100vw !important;
-    height: 100vh !important;
-    max-height: 100vh !important;
-    border-radius: 0 !important;
-    margin: 0 !important;
+  @media (max-width: 640px) {
+    width: 100%;
+    max-height: 95vh;
+    border-radius: 14px;
   }
 `;
 
 const Header = styled.div`
-  padding: 16px 24px;
-  background: #ffffff;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 14px 22px;
+  background: linear-gradient(135deg, #0d8a7a 0%, #0f766e 100%);
+  color: #ffffff;
   display: flex; justify-content: space-between; align-items: center;
+  gap: 12px;
   flex-shrink: 0;
   z-index: 10;
+
+  @media (max-width: 640px) {
+    padding: 12px 14px;
+  }
 `;
 
 const Title = styled.h2`
-  margin: 0; font-size: 1.2rem; font-weight: 800;
-  color: ${C.primaryDark};
+  margin: 0; font-size: clamp(15px, 1.8vw, 18px); font-weight: 700;
+  color: #ffffff;
   display: flex; align-items: center; gap: 10px;
+  letter-spacing: -0.2px;
 
   .title-icon {
-    font-size: 1.35rem;
+    font-size: 1.25rem;
     display: inline-flex;
     align-items: center;
-    -webkit-text-fill-color: initial;
   }
 
   .title-text {
-    background: linear-gradient(135deg, ${C.primaryDark}, #14b8a6);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #ffffff;
   }
 `;
 
 const CloseBtn = styled.button`
-  background: #f1f5f9; border: none; width: 36px; height: 36px;
-  border-radius: 50%; color: ${C.textMuted}; cursor: pointer;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  width: 34px; height: 34px;
+  border-radius: 50%; color: #ffffff; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: all 0.2s;
-  &:hover { background: #fee2e2; color: ${C.danger}; transform: rotate(90deg); }
+  flex-shrink: 0;
+  &:hover { background: rgba(255, 255, 255, 0.32); }
 `;
 
 const Body = styled.div`
@@ -628,17 +637,18 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                 type="button"
                 onClick={onBack}
                 style={{
-                  background: "rgba(16, 185, 129, 0.15)",
-                  border: "1px solid rgba(16, 185, 129, 0.35)",
+                  background: "rgba(255, 255, 255, 0.16)",
+                  border: "1px solid rgba(255, 255, 255, 0.38)",
                   borderRadius: "8px",
-                  padding: "6px 12px",
+                  padding: "6px 13px",
                   cursor: "pointer",
                   fontSize: "12.5px",
                   fontWeight: "700",
-                  color: "#059669",
+                  color: "#ffffff",
                   display: "flex",
                   alignItems: "center",
-                  gap: "6px"
+                  gap: "6px",
+                  whiteSpace: "nowrap"
                 }}
               >
                 ← Back to Actions
