@@ -411,7 +411,7 @@ const DoctorFeeCuts = () => {
                     <div class="row"><div class="label">Discount Amount:</div><div class="value">₹${parseFloat(record.discount_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Medicines Expense:</div><div class="value" style="color:#6d28d9;">₹${parseFloat(record.medicines_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Implant Expense:</div><div class="value" style="color:#b45309;">₹${parseFloat(record.implant_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${parseFloat(record.net_amount || 0).toFixed(2)}</div></div>
+                    <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${(parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0)).toFixed(2)}</div></div>
                     
                     <div class="section-title">DOCTORS FEE BREAKDOWN</div>
                     ${doctorsHtml || '<div class="row"><div class="value">No individual doctor fee breakdown recorded</div></div>'}
@@ -495,6 +495,7 @@ const DoctorFeeCuts = () => {
             width: 270,
             render: (text, record) => {
                 const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
+                const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
                 return (
                     <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
@@ -515,7 +516,7 @@ const DoctorFeeCuts = () => {
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: '1px dashed #cbd5e1' }}>
                             <span style={{ fontWeight: 700, color: colors.textMain }}>Net Bill:</span>
-                            <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{parseFloat(record.net_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{netBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
 
                         {record.discharge_doctor_fees && record.discharge_doctor_fees.length > 0 && (
