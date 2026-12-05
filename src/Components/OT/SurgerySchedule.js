@@ -776,6 +776,14 @@ const BILL_TYPE_OPTIONS = [
   { value: "CAT01", label: "Cath Lab" },
 ];
 
+const getSurgeryTypeLabel = (s) => {
+  if (s?.surgery_category) return s.surgery_category;
+  const bt = String(s?.billTypeNo || "").trim().toUpperCase();
+  if (bt === "CAT01" || bt.includes("CATH")) return "Cath Lab";
+  if (bt === "SUR01" || bt.includes("SUR")) return "Surgery";
+  return "";
+};
+
 const emptyForm = {
   uhid_no: "",
   ip_number: "",
@@ -801,7 +809,7 @@ const emptyForm = {
   anesthesia_id: "",
   diagnosis: "",
   remarks: "",
-  billTypeNo: "SUR01",
+  billTypeNo: "",
   is_pack_request_CSSD: false,
   is_pack_return_CSSD: false,
 };
@@ -892,7 +900,12 @@ const ActionPopover = ({
         },
         canApprove && {
           icon: <CheckCheck size={18} />,
-          label: "Confirm",
+          label:
+            s.status === "Rescheduled"
+              ? "Confirm Reschedule"
+              : s.status === "Postponed"
+                ? "Confirm Postpone"
+                : "Confirm",
           subtext: "Approve Slot",
           color: "#ea580c",
           disabled: lockConfirm,
@@ -1422,6 +1435,13 @@ const SurgerySchedule = () => {
           roomNo: s.ot_name || s.ot_id || "",
           bedNo: s.bedNo || "",
           surgeryRef: s.reference_no || s.surgeryRef || "",
+          billTypeNo: s.billTypeNo || "",
+          surgeryCategory:
+            s.billTypeNo === "CAT01"
+              ? "Cath Lab"
+              : s.billTypeNo === "SUR01"
+                ? "Surgery"
+                : s.surgery_category || "",
         },
       },
     });
@@ -1503,6 +1523,7 @@ const SurgerySchedule = () => {
   };
   const [tableSearch, setTableSearch] = useState("");
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState("");
+  const [selectedSurgeryTypeFilter, setSelectedSurgeryTypeFilter] = useState("");
 
 
   // Dropdown options
@@ -1532,6 +1553,7 @@ const SurgerySchedule = () => {
   const [postponeEndTime, setPostponeEndTime] = useState("");
   const [postponeRemarks, setPostponeRemarks] = useState("");
   const [isSubmittingPostpone, setIsSubmittingPostpone] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // ── Print Pending Medicine Tab State ────────────────────────────────────
   const [activeTab, setActiveTab] = useState("schedule"); // "schedule" | "pendingMedicine"
@@ -1545,6 +1567,7 @@ const SurgerySchedule = () => {
     const missing = [];
     if (!String(formData.ip_number || "").trim()) missing.push("IP No");
     if (!String(formData.ot_id || "").trim()) missing.push("Operation Theater");
+    if (!String(formData.billTypeNo || "").trim()) missing.push("Surgery Type");
     if (!String(formData.surgery_name || "").trim()) missing.push("Surgery Name");
     if (!String(formData.surgeon_id || "").trim()) missing.push("Scheduled Surgeon");
     if (!formData.scheduled_date) missing.push("Scheduled Date");
@@ -1552,6 +1575,7 @@ const SurgerySchedule = () => {
   }, [
     formData.ip_number,
     formData.ot_id,
+    formData.billTypeNo,
     formData.surgery_name,
     formData.surgeon_id,
     formData.scheduled_date,
@@ -1925,10 +1949,14 @@ const SurgerySchedule = () => {
     fetchMasters();
   }, [HMSURL]);
 
-  // ── Fetch Surgery / Cath Lab items based on selected Bill Type ───────────
+  // ── Fetch Surgery / Cath Lab items based on selected Surgery Type ─────────
   useEffect(() => {
     if (!showForm) return;
-    const billTypeNo = formData.billTypeNo || "SUR01"; // SUR01 = Surgery, CAT01 = Cath Lab
+    const billTypeNo = formData.billTypeNo; // SUR01 = Surgery, CAT01 = Cath Lab
+    if (!billTypeNo) {
+      setSurgicalItems([]);
+      return;
+    }
     let cancelled = false;
 
     const fetchSurgicalItems = async () => {
@@ -2142,7 +2170,13 @@ const SurgerySchedule = () => {
       anesthesia_id: item.anesthesia_id || "",
       diagnosis: item.diagnosis || "",
       remarks: item.remarks || "",
-      billTypeNo: item.billTypeNo || "SUR01",
+      billTypeNo:
+        item.billTypeNo ||
+        (item.surgery_category === "Cath Lab"
+          ? "CAT01"
+          : item.surgery_category === "Surgery"
+            ? "SUR01"
+            : ""),
       is_pack_request_CSSD: !!item.is_pack_request_CSSD,
       is_pack_return_CSSD: !!item.is_pack_return_CSSD,
     });
@@ -2231,9 +2265,11 @@ const SurgerySchedule = () => {
 
   // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     const missing = [];
     if (!formData.ip_number.trim()) missing.push("IP No");
     if (!formData.ot_id.trim()) missing.push("Operation Theater");
+    if (!String(formData.billTypeNo || "").trim()) missing.push("Surgery Type");
     if (!formData.surgery_name.trim()) missing.push("Surgery Name");
     if (!formData.surgeon_id.trim()) missing.push("Scheduled Surgeon");
     if (!formData.scheduled_date) missing.push("Scheduled Date");
@@ -2248,6 +2284,7 @@ const SurgerySchedule = () => {
       additional_doctors: serializeStaff(addDoctors),
     };
 
+    setIsSubmitting(true);
     try {
       let result;
       if (editItem) {
@@ -2273,6 +2310,8 @@ const SurgerySchedule = () => {
       }
     } catch {
       toast.error("An unexpected error occurred.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -2365,7 +2404,7 @@ const SurgerySchedule = () => {
       if (result.success) {
         toast.success(
           isRescheduling
-            ? "Schedule rescheduled successfully & notification sent!"
+            ? "Schedule rescheduled successfully!"
             : "Schedule postponed successfully!"
         );
         setPostponeTarget(null);
@@ -2429,6 +2468,16 @@ const SurgerySchedule = () => {
 
   // ── Table filter ──────────────────────────────────────────────────────────
   const filtered = scheduleList.filter((s) => {
+    // Surgery Type Filter (Surgery / Cath Lab)
+    if (selectedSurgeryTypeFilter) {
+      const sBillType = String(s.billTypeNo || "").trim().toUpperCase();
+      const sCategory = String(s.surgery_category || "").trim().toLowerCase();
+      if (selectedSurgeryTypeFilter === "SUR01") {
+        if (sBillType !== "SUR01" && sCategory !== "surgery") return false;
+      } else if (selectedSurgeryTypeFilter === "CAT01") {
+        if (sBillType !== "CAT01" && sCategory !== "cath lab") return false;
+      }
+    }
     // Doctor Filter
     if (selectedDoctorFilter && !isDoctorInSchedule(s, selectedDoctorFilter)) {
       return false;
@@ -3457,14 +3506,17 @@ const SurgerySchedule = () => {
                     </Select>
                   </FormGroup>
 
-                  {/* Bill Type — Surgery / Cath Lab */}
+                  {/* Surgery Type — Surgery / Cath Lab */}
                   <FormGroup span={2}>
-                    <Label>Bill Type</Label>
+                    <Label>
+                      Surgery Type <Required>*</Required>
+                    </Label>
                     <Select
                       name="billTypeNo"
                       value={formData.billTypeNo}
                       onChange={handleBillTypeChange}
                     >
+                      <option value="">-- Select --</option>
                       {BILL_TYPE_OPTIONS.map((b) => (
                         <option key={b.value} value={b.value}>
                           {b.label}
@@ -3750,13 +3802,20 @@ const SurgerySchedule = () => {
                     span={3}
                     style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}
                   >
-                    <DarkBtn onClick={cancelForm}>
+                    <DarkBtn onClick={cancelForm} disabled={isSubmitting}>
                       <X size={13} /> Cancel
                     </DarkBtn>
-                    <GreenBtn onClick={handleSubmit}>
-                      <Save size={13} /> Save
+                    <GreenBtn
+                      onClick={handleSubmit}
+                      disabled={isSubmitting}
+                      style={{
+                        opacity: isSubmitting ? 0.6 : 1,
+                        cursor: isSubmitting ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      <Save size={13} /> {isSubmitting ? "Saving..." : "Save"}
                     </GreenBtn>
-                    <TealBtn onClick={resetForm}>
+                    <TealBtn onClick={resetForm} disabled={isSubmitting}>
                       <RotateCcw size={13} /> Reset
                     </TealBtn>
                   </FormGroup>
@@ -3935,7 +3994,21 @@ const SurgerySchedule = () => {
                   )}
                 </div>
 
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  {/* Filter by Surgery Type (Surgery / Cath Lab) */}
+                  <Select
+                    value={selectedSurgeryTypeFilter}
+                    onChange={(e) => setSelectedSurgeryTypeFilter(e.target.value)}
+                    style={{ width: 170, fontSize: "0.78rem" }}
+                  >
+                    <option value="">-- All Surgery Types --</option>
+                    {BILL_TYPE_OPTIONS.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </Select>
+
                   {/* Filter by Doctor — type to search */}
                   <SearchableSelect
                     value={selectedDoctorFilter}
@@ -4203,7 +4276,32 @@ const SurgerySchedule = () => {
                               {getAdmissionStatus(s)}
                             </AdmissionBadge>
                           </Td>
-                          <Td>{s.surgery_name}</Td>
+                          <Td>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <span>{s.surgery_name}</span>
+                              {(() => {
+                                const typeLabel = getSurgeryTypeLabel(s);
+                                if (!typeLabel) return null;
+                                const isCath = typeLabel.toLowerCase().includes("cath");
+                                return (
+                                  <span
+                                    style={{
+                                      fontSize: "0.68rem",
+                                      fontWeight: 700,
+                                      padding: "2px 7px",
+                                      borderRadius: 10,
+                                      background: isCath ? "#fef3c7" : "#e0f2fe",
+                                      color: isCath ? "#b45309" : "#0369a1",
+                                      border: `1px solid ${isCath ? "#fcd34d" : "#bae6fd"}`,
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {typeLabel}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          </Td>
                           <Td>{s.anesthesia_name || s.anesthesia_id || "—"}</Td>
                           <Td>{s.ot_name || s.ot_id}</Td>
 
@@ -5017,7 +5115,11 @@ const SurgerySchedule = () => {
           >
             <PostponeTitle>
               <CheckCircle size={18} color="#ea580c" />
-              Assign Staff &amp; Confirm Schedule
+              {confirmTarget.status === "Rescheduled"
+                ? "Assign Staff & Confirm Reschedule"
+                : confirmTarget.status === "Postponed"
+                  ? "Assign Staff & Confirm Postpone"
+                  : "Assign Staff & Confirm Schedule"}
             </PostponeTitle>
 
             <div
@@ -5245,7 +5347,14 @@ const SurgerySchedule = () => {
                   cursor: isConfirming ? "not-allowed" : "pointer",
                 }}
               >
-                <CheckCircle size={13} /> {isConfirming ? "Confirming..." : "Confirm Schedule"}
+                <CheckCircle size={13} />{" "}
+                {isConfirming
+                  ? "Confirming..."
+                  : confirmTarget.status === "Rescheduled"
+                    ? "Confirm Reschedule"
+                    : confirmTarget.status === "Postponed"
+                      ? "Confirm Postpone"
+                      : "Confirm Schedule"}
               </OrangeBtn>
 
             </PostponeBtns>

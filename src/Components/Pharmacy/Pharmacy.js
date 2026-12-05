@@ -14,7 +14,8 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaAngleDoubleLeft,
-  FaAngleDoubleRight
+  FaAngleDoubleRight,
+  FaLock
 } from "react-icons/fa";
 import SummaryHead from "../Images/Header.png";
 import styled, { keyframes } from "styled-components";
@@ -1136,19 +1137,24 @@ export const buildPrintBillHtml = (data) => {
 
   // ✅ Filter out deleted medicines (single source of truth)
   const rawActive = filterActiveMedicines(medicines);
-  const activeMedicines = isRequestBilling
+  const isEstimate = String(data?.billing_status || "").toLowerCase() === "estimate" || Boolean(data?.estimate_no);
+  const activeMedicines = !isEstimate
     ? rawActive.filter((m) => {
+        if (m.deleted_is || m.is_deleted || m.is_active === false) return false;
+        const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+        const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+        if (dQty !== null) return dQty > 0;
+        if (bQty !== null) return bQty > 0;
         if (m.save_later || m.is_save_later) return false;
-        if (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") {
-          return Number(m.dispatched_qty || 0) > 0;
-        }
         return Number(m.qty || m.quantity || 0) > 0;
       })
     : rawActive;
 
   // Calculate Gross Total: strictly honor stored DB total_amount if available, fallback to computed
   const computedGross = activeMedicines.reduce((sum, m) => {
-    const q = Number(m.quantity || m.qty || 0);
+    const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+    const q = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : Number(m.quantity || m.qty || 0));
     const p = Number(m.mrp || m.price || 0);
     return sum + (q * p);
   }, 0);
@@ -1213,17 +1219,17 @@ export const buildPrintBillHtml = (data) => {
   const totalPages = medicinePages.length;
 
   const renderMedicineRow = (m) => {
-    const pricing = calculateMedicinePricing(m);
-    const mrpVal = Number(m.mrp !== undefined && Number(m.mrp) > 0 ? m.mrp : pricing.mrp);
+    const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(Number(m.dispatched_qty))) ? Number(m.dispatched_qty) : null;
+    const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
+    const effQty = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : null);
+    const pricing = calculateMedicinePricing(m, effQty);
+    const rate = Number(m.mrp !== undefined && Number(m.mrp) > 0 ? m.mrp : pricing.mrp);
     const qty = Number(m.qty !== undefined ? m.qty : (m.quantity ?? pricing.qty));
-    const dQty = Number(m.dispatched_qty);
-    const displayQty = (isRequestBilling && m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(dQty))
-      ? dQty
-      : qty;
+    const displayQty = effQty !== null ? effQty : qty;
     const cgstRate = Number(m.CGST_Percentage !== undefined ? m.CGST_Percentage : pricing.cgstRate);
     const sgstRate = Number(m.SGST_Percentage !== undefined ? m.SGST_Percentage : pricing.sgstRate);
     const totalGstPct = cgstRate + sgstRate;
-    const baseRate = totalGstPct > 0 ? (mrpVal / (1 + totalGstPct / 100)) : mrpVal;
+    const baseRate = totalGstPct > 0 ? (rate / (1 + totalGstPct / 100)) : rate;
     const rawC = Number(m.CGST_Amt !== undefined ? m.CGST_Amt : (m.cgst_amount ?? pricing.cgstAmt));
     const rawS = Number(m.SGST_Amt !== undefined ? m.SGST_Amt : (m.sgst_amount ?? pricing.sgstAmt));
     const cgstAmt = (displayQty > 1 && rawC > 0 && Math.abs(rawC * displayQty - pricing.cgstAmt) < Math.abs(rawC - pricing.cgstAmt) - 0.05)
@@ -1242,7 +1248,7 @@ export const buildPrintBillHtml = (data) => {
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${m.batch_number || m.batch || "—"}</td>
         <td style="text-align: center; padding: 2px 3px; white-space: nowrap;">${formatExpiryDate(m.expiry_date || m.expiry)}</td>
         <td style="text-align: center; font-weight: 700; padding: 2px 3px;">${displayQty}</td>
-        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${mrpVal.toFixed(2)}</td>
+        <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${rate.toFixed(2)}</td>
         <td style="text-align: right; padding: 2px 4px; white-space: nowrap;">${baseRate.toFixed(2)}</td>
         <td style="text-align: center; padding: 2px 3px;">${cgstRate}</td>
         <td style="text-align: right; padding: 2px 3px; white-space: nowrap;">${cgstAmt.toFixed(2)}</td>
@@ -1562,7 +1568,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const [pendingBillIntent, setPendingBillIntent] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printBillData, setPrintBillData] = useState(null);
-  const [saveLaterModal, setSaveLaterModal] = useState(null);
   const [showNilStock, setShowNilStock] = useState(false);
   const [modalPage, setModalPage] = useState(1);
   const MODAL_PAGE_SIZE = 9;
@@ -1612,7 +1617,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     for (const m of medicines) {
       const groupKey = String(m.item_id || m.name || "").trim().toLowerCase();
       const batchKey = String(m.batch_number || "N/A").trim().toUpperCase();
-      const mStock = Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0));
+      const mStock = Math.max(0, Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0)));
 
       if (!map.has(groupKey)) {
         map.set(groupKey, {
@@ -1885,6 +1890,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const [recordMongoId, setRecordMongoId] = useState(null);
   const [editReason, setEditReason] = useState("");
   const [isWardRequest, setIsWardRequest] = useState(false);
+  const [wardDeleteModal, setWardDeleteModal] = useState(null);
+  const [wardDeleteReason, setWardDeleteReason] = useState("");
+  const [wardDeleteSubmitting, setWardDeleteSubmitting] = useState(false);
 
   const branch_code = localStorage.getItem("selected_branch");
   const outlet_code = localStorage.getItem("outlet_code");
@@ -1908,14 +1916,14 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   // Auto-focus Medicine Search Box whenever patient details are autofilled/ready
   const prevAutofillKeyRef = useRef("");
   useEffect(() => {
-    const key = `${formData.uhid || ""}_${formData.inpatientNo || ""}_${formData.name || ""}_${formData.doctor_id || ""}`;
+    const key = `${formData.uhid || ""}_${formData.inpatientNo || ""}_${formData.name || ""}_${formData.doctor_id || formData.doctor_name || ""}`;
     if (key && key !== prevAutofillKeyRef.current) {
       prevAutofillKeyRef.current = key;
-      if (formData.doctor_id && (formData.uhid || formData.name || formData.inpatientNo)) {
+      if ((formData.doctor_id || formData.doctor_name) && (formData.uhid || formData.name || formData.inpatientNo)) {
         focusMedicineSearch();
       }
     }
-  }, [formData.uhid, formData.inpatientNo, formData.name, formData.doctor_id, focusMedicineSearch]);
+  }, [formData.uhid, formData.inpatientNo, formData.name, formData.doctor_id, formData.doctor_name, focusMedicineSearch]);
 
 
   const resolveDoctorIdAndName = useCallback((docInput) => {
@@ -2647,7 +2655,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     console.log("LAST BILLED STATE =>", lastBilled);
   }, [lastBilled]);
 
-  const isMedicineSearchEnabled = Boolean(formData.doctor_id);
+  const isMedicineSearchEnabled = Boolean(formData.doctor_id || formData.doctor_name);
 
   // Focus Medicine Search Box whenever doctor is selected or search becomes enabled
   useEffect(() => {
@@ -2748,8 +2756,10 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     if (!HmsBaseUrl) return [];
     try {
       setStockLoading(true);
+      const activeOutlet = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "";
       const payload = {
         include_zero_stock: true,
+        ...(activeOutlet ? { outlet_code: activeOutlet } : {}),
         ...(query ? { search: query } : {}),
       };
       const response = await apiRequest(`${HmsBaseUrl}get_pharmacy_stock/`, "POST", payload);
@@ -2980,6 +2990,12 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   // Pick medicine: If it has multiple batches, open "Select Batch" modal. If 1 batch, add directly.
   const handlePickMedicine = useCallback((medicine) => {
     if (!medicine) return;
+    const isWardCtx = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
+    const medStock = medicine.available_stock != null ? Number(medicine.available_stock) : Number(medicine.total_stock ?? 0);
+    if (!isWardCtx && (medicine.is_nil_stock || medStock <= 0)) {
+      toast.error(`"${medicine.name}" has 0 stock (NIL). Nil stock items cannot be selected in normal billing.`, { autoClose: 3000 });
+      return;
+    }
     if (medicine.is_nil_stock && !showNilStock) {
       toast.info(`"${medicine.name}" has 0 stock (NIL).`, { autoClose: 2000 });
       return;
@@ -2991,7 +3007,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     });
 
     // If main modal is in nil-stock mode or the medicine has no available batches, show nil batches by default
-    const startWithNil = showNilStock || availBatches.length === 0;
+    const startWithNil = isWardCtx && (showNilStock || availBatches.length === 0);
     setBatchShowNilStock(startWithNil);
     setSelectedBatches([]);
 
@@ -3004,20 +3020,32 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     } else {
       handleSelectMedicineAndClose(medicine);
     }
-  }, [handleSelectMedicineAndClose, showNilStock]);
+  }, [handleSelectMedicineAndClose, showNilStock, isWardRequest, wardRequestToLoad, recordId]);
 
   // Select a specific batch from the "Select Batch" modal
   const handleSelectBatch = useCallback((batch) => {
     if (!batch) return;
+    const isWardCtx = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
+    const bStock = batch.available_stock != null ? Number(batch.available_stock) : Number(batch.total_stock ?? 0);
+    if (!isWardCtx && bStock <= 0) {
+      toast.error(`"${batch.name}" (Batch: ${batch.batch_number || "N/A"}) has 0 stock (NIL). Cannot select in normal billing.`, { autoClose: 3000 });
+      return;
+    }
     setShowBatchModal(false);
     setSelectedBatchItem(null);
     setSelectedBatches([]);
     handleSelectMedicineAndClose(batch);
-  }, [handleSelectMedicineAndClose]);
+  }, [handleSelectMedicineAndClose, isWardRequest, wardRequestToLoad, recordId]);
 
   // Toggle selection of a batch in the "Select Batch" modal
   const handleToggleBatch = useCallback((batch) => {
     if (!batch) return;
+    const isWardCtx = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
+    const bStock = batch.available_stock != null ? Number(batch.available_stock) : Number(batch.total_stock ?? 0);
+    if (!isWardCtx && bStock <= 0) {
+      toast.error(`"${batch.name}" (Batch: ${batch.batch_number || "N/A"}) has 0 stock (NIL). Cannot select in normal billing.`, { autoClose: 3000 });
+      return;
+    }
     const key = getMedicineKey(batch);
     const isAlreadyInBill = addedMedicines.some((m) => getMedicineKey(m) === key);
     if (isAlreadyInBill) {
@@ -3032,7 +3060,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         return [...prev, batch];
       }
     });
-  }, [addedMedicines]);
+  }, [addedMedicines, isWardRequest, wardRequestToLoad, recordId]);
 
   // Select all / deselect all selectable batches
   const handleToggleSelectAllBatches = useCallback(() => {
@@ -3375,95 +3403,29 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     if (typeof onEstimateLoaded === "function") onEstimateLoaded();
   }, [estimateToLoad]);
 
-  const handleToggleSaveLater = (index) => {
-    setAddedMedicines((prev) =>
-      prev.map((m, i) => {
-        if (i !== index) return m;
-        const willSaveLater = !m.save_later;
-        if (willSaveLater) {
-          return {
-            ...m,
-            save_later: true,
-            orig_quantity: m.orig_quantity || m.quantity || m.requested_qty || 1,
-            quantity: 0,
-            total: 0,
-            product_value: 0,
-            taxable_value: 0,
-            cgst_amount: 0,
-            sgst_amount: 0,
-            discount_amount: 0,
-          };
-        } else {
-          const restoredQty = m.orig_quantity || m.requested_qty || 1;
-          const pricing = calculateMedicinePricing(m, restoredQty);
-          return {
-            ...m,
-            save_later: false,
-            quantity: restoredQty,
-            total: pricing.lineTotal,
-            product_value: pricing.productValue,
-            taxable_value: pricing.taxableValue,
-            cgst_amount: pricing.cgstAmt,
-            sgst_amount: pricing.sgstAmt,
-            discount_amount: pricing.discAmtOnBase,
-          };
-        }
-      })
-    );
-    setQtyErrors((prev) => {
-      const copy = { ...prev };
-      delete copy[index];
-      return copy;
-    });
-  };
-
-  const handleConfirmSaveLaterAndProceed = (intentStatus) => {
-    const updatedMeds = addedMedicines.map((m) => {
-      const avail = Number(m.available_stock);
-      if (avail <= 0 || m.save_later) {
-        return {
-          ...m,
-          save_later: true,
-          orig_quantity: m.orig_quantity || m.quantity || m.requested_qty || 1,
-          quantity: 0,
-          total: 0,
-          product_value: 0,
-          taxable_value: 0,
-          cgst_amount: 0,
-          sgst_amount: 0,
-          discount_amount: 0,
-        };
-      }
-      return m;
-    });
-
-    setAddedMedicines(updatedMeds);
-    setSaveLaterModal(null);
-    setQtyErrors({});
-
-    const billableMeds = updatedMeds.filter((m) => !m.save_later && Number(m.quantity || 0) > 0);
-    if (billableMeds.length === 0) {
-      toast.info("Saving out-of-stock items for later in Medicine Chart...", { autoClose: 2500 });
-    } else {
-      toast.info("Out of stock items saved for later. Proceeding with in-stock items.", { autoClose: 2500 });
-    }
-    proceedWithSave(intentStatus, updatedMeds);
-  };
-
   const proceedWithSave = async (intentStatus, customMeds = null) => {
     const medsToCheck = customMeds || addedMedicines;
     const isWardReq = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
 
-    // Check if there are any billable items (with qty > 0, not save_later, not deleted)
+    // Check if there are any billable items (with qty > 0, in stock, not deleted)
     const hasBillableItems = medsToCheck.some((m) => {
-      if (m.save_later) return false;
       if (m.deleted_is || m.is_deleted) return false;
+      const avail = m.available_stock != null && m.available_stock !== 9999 ? Number(m.available_stock) : null;
+      if (avail !== null && avail <= 0) return false;
       return Number(m.quantity || m.qty || 0) > 0;
     });
 
+    const selectedOutletCheck = String(localStorage.getItem("selected_outlet") || "").trim().toUpperCase();
+    const isOlet001Check = selectedOutletCheck === "OLET001";
+
     if (isWardReq && !hasBillableItems) {
-      // All items are saved for later or out of stock: save ward request state directly without payment modal
-      await executeSave("Save Later", null, medsToCheck);
+      // All items are out of stock in OLET001: save ward request state directly without payment modal
+      await executeSave("Billed", null, medsToCheck);
+      return;
+    }
+
+    if (isOlet001Check && !hasBillableItems && intentStatus !== "Estimate") {
+      await executeSave(intentStatus, "credit", medsToCheck);
       return;
     }
 
@@ -3513,7 +3475,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     // Auto-cap quantity to available stock if quantity exceeds stock and stock > 0
     let autoAdjustedCount = 0;
     const cappedMedicines = addedMedicines.map((m) => {
-      if (m.save_later) return m;
       const avail = Number(m.available_stock);
       const req = Number(m.quantity);
       if (
@@ -3554,8 +3515,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     const invalidStockItems = [];
     currentMeds.forEach((m, idx) => {
       if (
-        intentStatus !== "Estimate" &&
-        !m.save_later &&
         m.available_stock !== 9999 &&
         m.available_stock != null &&
         Number(m.available_stock) <= 0
@@ -3565,24 +3524,26 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       }
     });
 
-    const isWardReqBill = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
+    const isWardReqBill = Boolean(!loadedEstimateNo && (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id));
+    const selectedOutletSave = String(localStorage.getItem("selected_outlet") || "").trim().toUpperCase();
+    const isOlet001Save = selectedOutletSave === "OLET001";
 
     if (invalidStockItems.length > 0) {
-      if (!isWardReqBill) {
+      if (!isWardReqBill || !isOlet001Save || intentStatus === "Estimate") {
         setQtyErrors(stockErrorMap);
         const first = invalidStockItems[0];
         const itemName = first.name || first.item_name || "Medicine";
-        toast.error(`"${itemName}" has 0 stock available. Please substitute or remove before billing.`, { autoClose: 3500 });
+        toast.error(`"${itemName}" is out of stock. Please delete the out-of-stock item to proceed with billing.`, { autoClose: 4000 });
         return;
       }
-      // For ward request / medicine chart: ALLOW TO BILL!
-      // In-stock items will be billed and printed, while out-of-stock items will store 0 in dispatched and remain pending in Medicine Chart.
+      // For OLET001 Medicine Chart / Ward Request:
+      // In-stock items will be billed and printed, while out-of-stock items will store item_id (dispatched_qty=0) and remain pending in Medicine Chart until restocked.
     }
 
-    if (!isWardReqBill) {
-      const billableCount = currentMeds.filter((m) => !m.save_later && Number(m.quantity || 0) > 0).length;
+    if (!isOlet001Save && !isWardReqBill) {
+      const billableCount = currentMeds.filter((m) => Number(m.quantity || 0) > 0).length;
       if (billableCount === 0) {
-        toast.warning("All items are marked Save Later. There are no in-stock medicines to bill right now.", { autoClose: 3500 });
+        toast.warning("There are no in-stock medicines to bill right now.", { autoClose: 3500 });
         return;
       }
     }
@@ -3603,7 +3564,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       // We skip save_oppharmacy_bill entirely and call finalize_bill directly.
       // finalize_bill handles: bill_no generation, stock update (blocked_quantity),
       // and setting billing_status → "Billed" (or "Processing" if partial/save-later).
-      const isWardReqBill = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
+      const isWardReqBill = Boolean(!loadedEstimateNo && (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id));
       if (isWardReqBill && intentStatus !== "Estimate") {
         const hasBillId =
           recordId !== undefined &&
@@ -3624,9 +3585,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         // ── Build updated medicine list from live state, FILTERING OUT save_later items ──
         // ── 1. Distinguish billable in-stock items vs out-of-stock items vs deleted items ──
         const isItemBillable = (m) => {
-          if (m.save_later) return false;
           if (m.deleted_is || m.is_deleted) return false;
-          return Number(m.quantity || m.qty || 0) > 0;
+          if (m.is_nil_stock) return false;
+          const reqQty = Number(m.quantity || m.qty || 0);
+          if (reqQty <= 0) return false;
+          const avail = m.available_stock != null ? Number(m.available_stock) : null;
+          if (avail !== null && avail !== 9999 && avail <= 0) return false;
+          return true;
         };
 
         const billableMeds = activeMeds.filter(isItemBillable);
@@ -3635,17 +3600,19 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         // Map billable medicines with actual pricing & qty
         const mappedBillable = billableMeds.map((m) => {
           const pricing = calculateMedicinePricing(m);
+          const prevDisp = Number(m.dispatched_qty || 0);
+          const currentBilled = Number(pricing.qty || 0);
+          const updatedDisp = prevDisp + currentBilled;
+          const origReq = Number(m.requested_qty || m.orig_quantity || m.qty || m.quantity || updatedDisp);
           return {
             item_id: Number(m.item_id),
             stock_id: m.stock_id || m.id || undefined,
-            outlet_code: m.outlet_code || currentOutletCode,
-            item_name: m.name || m.item_name || "",
             batch_number: String(m.batch_number || ""),
+            expiry_date: m.expiry_date || m.expiry || "",
+            hsn_code: m.hsn_code || m.hsn || "",
             qty: pricing.qty,
             mrp: pricing.mrp,
             calculated_price: pricing.gross,
-            product_value: pricing.productValue,
-            taxable_value: pricing.taxableValue,
             CGST_Percentage: pricing.cgstRate,
             SGST_Percentage: pricing.sgstRate,
             cgst_rate: pricing.cgstRate,
@@ -3666,12 +3633,11 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             doseunit: m.doseunit || m.doseUnit || "",
             instruction: m.instruction || "",
             route: m.route || "",
-            billed_qty: pricing.qty,
-            save_later: false,
-            is_save_later: false,
+            billed_qty: currentBilled,
+            is_out_of_stock: false,
             ...(m.is_consumable_items ? { is_consumable_items: true } : {}),
-            dispatched_qty: Number(m.dispatched_qty || 0),
-            deleted_is: false,
+            ...(m.substitute_for != null && m.substitute_for !== "" ? { substitute_for: m.substitute_for, is_substitute: true } : {}),
+            dispatched_qty: updatedDisp,
             is_deleted: false,
             edit_history: m.edit_history || [],
           };
@@ -3685,17 +3651,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             item_id: Number(m.item_id),
             stock_id: m.stock_id || m.id || undefined,
             outlet_code: m.outlet_code || currentOutletCode,
-            item_name: m.name || m.item_name || "",
             batch_number: String(m.batch_number || ""),
             qty: reqQty,
             last_billed_qty: 0,
             billed_qty: 0,
-            save_later: true,
-            is_save_later: true,
+            is_out_of_stock: true,
             mrp: pricing.mrp,
             calculated_price: 0,
-            product_value: 0,
-            taxable_value: 0,
             CGST_Percentage: pricing.cgstRate,
             SGST_Percentage: pricing.sgstRate,
             cgst_rate: pricing.cgstRate,
@@ -3718,58 +3680,30 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             route: m.route || "",
             ...(m.is_consumable_items ? { is_consumable_items: true } : {}),
             dispatched_qty: Number(m.dispatched_qty || 0),
-            deleted_is: false,
             is_deleted: false,
             edit_history: m.edit_history || [],
           };
         });
 
-        // Map deleted medicines: For ward requests, any deleted item with requested qty or out of stock must NOT be marked is_deleted!
-        // It must be preserved with save_later: true so it stays available in Medicine Chart when stock is replenished.
+        // Map deleted medicines: explicitly deleted by user -> mark is_deleted: true, save_later: false
         const mappedDeleted = deletedMedicines.map((m) => {
           const reqQty = Number(m.orig_quantity || m.requested_qty || m.qty || m.quantity || 1);
-          if (isWardReqBill && (Number(m.available_stock) <= 0 || m.save_later || m.is_save_later || reqQty > 0)) {
-            return {
-              item_id: Number(m.item_id),
-              stock_id: m.stock_id || m.id || undefined,
-              outlet_code: m.outlet_code || currentOutletCode,
-              item_name: m.name || m.item_name || "",
-              batch_number: String(m.batch_number || ""),
-              qty: reqQty,
-              last_billed_qty: 0,
-              billed_qty: 0,
-              save_later: true,
-              is_save_later: true,
-              mrp: m.mrp ?? m.price ?? 0,
-              calculated_price: 0,
-              product_value: 0,
-              taxable_value: 0,
-              CGST_Percentage: 0,
-              SGST_Percentage: 0,
-              CGST_Amt: 0,
-              SGST_Amt: 0,
-              total: 0,
-              deleted_is: false,
-              is_deleted: false,
-              dispatched_qty: Number(m.dispatched_qty || 0),
-              edit_history: m.edit_history || [],
-            };
-          }
           return {
             item_id: Number(m.item_id),
-            item_name: m.name || m.item_name || "",
+            stock_id: m.stock_id || m.id || undefined,
+            outlet_code: m.outlet_code || currentOutletCode,
             batch_number: String(m.batch_number || ""),
-            qty: 0,
+            qty: reqQty,
+            last_billed_qty: 0,
+            billed_qty: 0,
+            save_later: false,
             mrp: m.mrp ?? m.price ?? 0,
             calculated_price: 0,
-            product_value: 0,
-            taxable_value: 0,
             CGST_Percentage: 0,
             SGST_Percentage: 0,
             CGST_Amt: 0,
             SGST_Amt: 0,
             total: 0,
-            deleted_is: true,
             is_deleted: true,
             dispatched_qty: Number(m.dispatched_qty || 0),
             edit_history: m.edit_history || [],
@@ -3778,42 +3712,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
         const finalMedicines = [...mappedBillable, ...mappedOutOfStock, ...mappedDeleted];
 
-        // ── Case: All items were Save Later / Out of Stock (0 billable medicines) ──
         if (billableMeds.length === 0) {
-          const finalizeRes = await apiRequest(`${HmsBaseUrl}finalize_bill/`, "POST", {
-            _id: recordMongoId,
-            record_id: recordMongoId,
-            Bill_id: parseInt(recordId),
-            uhid: formData.uhid,
-            is_ward_request: true,
-            save_later_only: true,
-            medicine_particulars: finalMedicines,
-            total_amount: 0,
-            net_amount: 0,
-            inpatient_number: formData.inpatientNo || formData.inpatient_number || "",
-            room_no: formData.roomNo || admissionRoomNo || "",
-          });
-
           setSaving(false);
-          toast.success("Out-of-stock items saved for later. Prescriptions remain pending in Medicine Chart.", {
-            autoClose: 3500,
-          });
-
-          try {
-            localStorage.setItem("hms_last_billing_update", Date.now().toString());
-            localStorage.setItem("hms_last_medichart_update", Date.now().toString());
-            if (typeof BroadcastChannel !== "undefined") {
-              new BroadcastChannel("hms_billing_channel").postMessage({
-                type: "BILL_SAVED",
-                billId: recordId,
-                isWardRequest: true,
-              });
-            }
-          } catch (e) { }
-
-          if (typeof onBillSaved === "function") {
-            onBillSaved({ billId: recordId, isWardRequest: true });
-          }
+          toast.warning("No billable in-stock medicines found.", { autoClose: 3000 });
           return;
         }
 
@@ -3864,23 +3765,23 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
         const finalizeReqNo = String(formData.request_no || wardRequestToLoad?.request_no || wardRequestToLoad?.requestNo || "").toUpperCase();
         const finalizeOrigMode = String(formData.billing_mode || wardRequestToLoad?.billing_mode || wardRequestToLoad?.billingMode || "").toUpperCase();
-        const finalizeBillingMode = (finalizeOrigMode.includes("OT") || finalizeReqNo.startsWith("OT"))
-          ? "OT REQUEST"
-          : (finalizeOrigMode.includes("DISCHARGE"))
-            ? "DISCHARGE MEDICINE"
-            : "WARD REQUEST";
+        const finalizeBillingMode = (finalizeOrigMode.includes("CATH") || finalizeReqNo.startsWith("CATH"))
+          ? "CATH REQUEST"
+          : (finalizeOrigMode.includes("OT") || finalizeReqNo.startsWith("OT"))
+            ? "OT REQUEST"
+            : (finalizeOrigMode.includes("DISCHARGE"))
+              ? "DISCHARGE MEDICINE"
+              : "WARD REQUEST";
 
         const finalizeRes = await apiRequest(`${HmsBaseUrl}finalize_bill/`, "POST", {
-          _id: recordMongoId,
-          record_id: recordMongoId,
           Bill_id: parseInt(recordId),
           uhid: formData.uhid,
           is_ward_request: true,
           billing_mode: finalizeBillingMode,
+          ...(wardRequestToLoad?.transfer_id ? { transfer_id: wardRequestToLoad.transfer_id } : {}),
 
           // ── Send updated medicine list & amounts so backend uses them ──
           medicine_particulars: finalMedicines,
-          total_taxable_value: updatedTaxableValue,
           total_cgst_amount: updatedCgstAmount,
           total_sgst_amount: updatedSgstAmount,
           total_amount: updatedTotalAmount,
@@ -3936,7 +3837,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
           const savedBillDoc = finalizeRes.data?.saved_bill || finalizeRes.saved_bill || null;
           const dbMeds = (savedBillDoc?.medicine_particulars && savedBillDoc.medicine_particulars.length > 0)
             ? savedBillDoc.medicine_particulars.map((m, idx) => {
-                const orig = (mappedBillable || [])[idx] || (mappedBillable || []).find(o => String(o.item_id) === String(m.item_id)) || {};
+                const orig = (billableMeds || mappedBillable || [])[idx] || (billableMeds || mappedBillable || []).find(o => String(o.item_id) === String(m.item_id)) || {};
                 const stockMatch = (medicines || []).find(s => String(s.item_id) === String(m.item_id) && (!m.batch_number || String(s.batch_number) === String(m.batch_number))) || {};
                 const resolvedName = m.item_name || m.name || m.medicine_name || orig.item_name || orig.name || orig.medicine_name || stockMatch.item_name || stockMatch.name || "";
                 const resolvedHsn = (m.hsn_code && m.hsn_code !== "—") ? m.hsn_code : (orig.hsn_code || orig.hsn || stockMatch.hsn_code || stockMatch.hsn || "—");
@@ -3949,6 +3850,17 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 };
               })
             : mappedBillable;
+
+          const billableDbMeds = (dbMeds || mappedBillable).filter(m => {
+            if (m.deleted_is || m.is_deleted || m.is_active === false || m.is_out_of_stock) return false;
+            const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+            const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+            if (bQty !== null) return bQty > 0;
+            if (dQty !== null) return dQty > 0;
+            if (m.save_later || m.is_save_later) return false;
+            return Number(m.qty || m.quantity || 0) > 0;
+          });
+
           const dbTotal = savedBillDoc?.total_amount != null ? Number(savedBillDoc.total_amount) : updatedTotalAmount;
           const dbItemDisc = savedBillDoc?.total_item_discount != null ? Number(savedBillDoc.total_item_discount) : updatedItemDiscount;
           const dbTotDisc = savedBillDoc?.discount_amount != null ? Number(savedBillDoc.discount_amount) : updatedTotalDiscount;
@@ -3976,7 +3888,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             is_ward_request: true,
             isWardRequest: true,
             outlet_code: savedBillDoc?.outlet_code || localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "",
-            medicines: [...dbMeds],
+            medicines: [...billableDbMeds],
             totalAmount: dbTotal,
             totalItemDiscount: dbItemDisc,
             discount_amount: dbTotDisc,
@@ -4071,21 +3983,17 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       const mappedDeletedNormal = (isEditMode && formData.billNo)
         ? deletedMedicines.map((m) => ({
           item_id: Number(m.item_id),
-          item_name: m.name || m.item_name || "",
           batch_number: String(m.batch_number || ""),
           expiry_date: m.expiry_date || m.expiry || "",
           hsn_code: m.hsn_code || m.hsn || "",
           qty: 0,
           mrp: m.mrp ?? m.price ?? 0,
           calculated_price: 0,
-          product_value: 0,
-          taxable_value: 0,
           CGST_Percentage: 0,
           SGST_Percentage: 0,
           CGST_Amt: 0,
           SGST_Amt: 0,
           total: 0,
-          deleted_is: true,
           is_deleted: true,
           dispatched_qty: 0,
           edit_history: m.edit_history || [],
@@ -4095,39 +4003,43 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       const finalItems = [
         ...addedMedicines.map((m) => {
           const pricing = calculateMedicinePricing(m);
+          const availStk = m.available_stock != null && m.available_stock !== 9999 ? Number(m.available_stock) : null;
+          const isOos = Boolean(m.is_nil_stock || m.is_out_of_stock || (availStk !== null && availStk <= 0));
 
           return {
             item_id: Number(m.item_id),
+            item_name: m.item_name || m.name || m.medicine_name || "",
             batch_number: String(m.batch_number || ""),
             expiry_date: m.expiry_date || m.expiry || "",
             hsn_code: m.hsn_code || m.hsn || "",
-            qty: pricing.qty,
+            qty: isOos ? Number(m.orig_quantity || m.requested_qty || m.quantity || m.qty || 1) : pricing.qty,
+            billed_qty: isOos ? 0 : pricing.qty,
+            dispatched_qty: isOos ? 0 : pricing.qty,
+            is_out_of_stock: isOos,
+            is_nil_stock: Boolean(m.is_nil_stock),
+            available_stock: m.available_stock,
             mrp: pricing.mrp,
-            calculated_price: pricing.gross,
-            item_name: m.name || m.item_name || "",
+            calculated_price: isOos ? 0 : pricing.gross,
             dosage: m.dosage || "",
             noOfDays: m.noOfDays || m.no_of_days || "",
             dose: m.dose || "",
             doseunit: m.doseunit || m.doseUnit || "",
             instruction: m.instruction || "",
             route: m.route || "",
-            product_value: pricing.productValue,
-            taxable_value: pricing.taxableValue,
             cgst_rate: pricing.cgstRate,
             sgst_rate: pricing.sgstRate,
             CGST_Percentage: pricing.cgstRate,
             SGST_Percentage: pricing.sgstRate,
-            cgst_amount: pricing.cgstAmt,
-            sgst_amount: pricing.sgstAmt,
-            CGST_Amt: pricing.cgstAmt,
-            SGST_Amt: pricing.sgstAmt,
+            cgst_amount: isOos ? 0 : pricing.cgstAmt,
+            sgst_amount: isOos ? 0 : pricing.sgstAmt,
+            CGST_Amt: isOos ? 0 : pricing.cgstAmt,
+            SGST_Amt: isOos ? 0 : pricing.sgstAmt,
             discount_type: pricing.discType,
-            discount_value: pricing.discVal,
+            discount_value: isOos ? 0 : pricing.discVal,
             discount_percent: "%",
-            discount_amount: pricing.totalDiscountOnMrp,
-            discount: pricing.discVal,
-            total: pricing.lineTotal,
-            deleted_is: false,
+            discount_amount: isOos ? 0 : pricing.totalDiscountOnMrp,
+            discount: isOos ? 0 : pricing.discVal,
+            total: isOos ? 0 : pricing.lineTotal,
             is_deleted: false,
           };
         }),
@@ -4149,21 +4061,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       let status = "";
       let billing_mode = "";
 
+      const isSavingEstimateFromWard = Boolean(
+        intentStatus === "Estimate" && (isWardRequest || wardRequestToLoad) && !loadedEstimateNo
+      );
+
       if (intentStatus === "Estimate") {
         status = "Estimate";
-        if (isWardRequest || wardRequestToLoad) {
-          const reqNo = String(formData.request_no || wardRequestToLoad?.request_no || wardRequestToLoad?.requestNo || "").toUpperCase();
-          const origMode = String(formData.billing_mode || wardRequestToLoad?.billing_mode || wardRequestToLoad?.billingMode || "").toUpperCase();
-          if (origMode.includes("OT") || reqNo.startsWith("OT")) {
-            billing_mode = "OT REQUEST";
-          } else if (origMode.includes("DISCHARGE")) {
-            billing_mode = "DISCHARGE MEDICINE";
-          } else {
-            billing_mode = "WARD REQUEST";
-          }
-        } else {
-          billing_mode = "ESTIMATE";
-        }
+        billing_mode = "ESTIMATE";
       } else {
         status = "Billed";
         if (loadedEstimateNo) {
@@ -4200,7 +4104,10 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       const activeOutletCode = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "";
 
       const totalTaxableVal = parseFloat(
-        finalItems.reduce((sum, m) => sum + (Number(m.taxable_value) || 0), 0).toFixed(2)
+        addedMedicines.reduce((sum, m) => {
+          const p = calculateMedicinePricing(m);
+          return sum + (Number(p.taxableValue) || 0);
+        }, 0).toFixed(2)
       );
       const totalCgstVal = parseFloat(
         finalItems.reduce((sum, m) => sum + (Number(m.CGST_Amt !== undefined ? m.CGST_Amt : (m.cgst_amount || 0)) || 0), 0).toFixed(2)
@@ -4211,7 +4118,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
       const basePayload = {
         is_active: true,
-        outlet_code: activeOutletCode || undefined,
         bill_date: formData.billDate,
         bill_type: formData.billType,
         uhid: formData.uhid,
@@ -4219,13 +4125,11 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         age: ageYears,
         dob: formData.dob || "",
         doctor_id: formData.doctor_id,
-        doctor_name: formData.doctor_name || formData.doctorName || "",
         room_no: formData.roomNo || admissionRoomNo || "",
         insurance_company: insuranceName || formData.insuranceName || "",
         customer_type: patientType || formData.customer_type || "",
         is_insurance: Boolean(formData.is_insurance || String(patientType || "").toLowerCase() === "insurance"),
         medicine_particulars: finalItems,
-        total_taxable_value: totalTaxableVal,
         total_cgst_amount: totalCgstVal,
         total_sgst_amount: totalSgstVal,
         total_amount: parseFloat(totalAmount.toFixed(2)),
@@ -4257,15 +4161,18 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         "| loadedEstimateNo:", loadedEstimateNo
       );
 
-      if (hasBillId) {
+      const isEstimateFlow = status === "Estimate" || Boolean(loadedEstimateNo);
+      const targetEndpoint = isEstimateFlow ? "save_estimate_pharmacy_billing/" : "save_pharmacy_bill/";
+
+      if (hasBillId && !isSavingEstimateFromWard) {
         const patchPayload = {
           ...basePayload,
           Bill_id: parseInt(recordId),
           edit_reason: editReason.trim() || undefined,
         };
-        response = await apiRequest(`${HmsBaseUrl}save_pharmacy_bill/`, "PATCH", patchPayload);
+        response = await apiRequest(`${HmsBaseUrl}${targetEndpoint}`, "PATCH", patchPayload);
       } else {
-        response = await apiRequest(`${HmsBaseUrl}save_pharmacy_bill/`, "POST", basePayload);
+        response = await apiRequest(`${HmsBaseUrl}${targetEndpoint}`, "POST", basePayload);
       }
 
       console.log("API RESPONSE:", response);
@@ -4322,8 +4229,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
           resetForm();
           setTodayBillDate();
         } else {
-          toast.success(backendMsg || `Bill saved successfully! #${response.data?.bill_no || ""}`, { autoClose: 2000 });
           const savedBillNo = response.data?.bill_no || response.bill_no || "";
+          toast.success(backendMsg || `Bill saved successfully! #${savedBillNo}`, { autoClose: 2000 });
           try {
             localStorage.setItem("hms_last_billing_update", Date.now().toString());
             localStorage.setItem("hms_last_medichart_update", Date.now().toString());
@@ -4367,6 +4274,17 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 };
               })
             : addedMedicines;
+
+          const billableDbMeds = (dbMeds || addedMedicines).filter(m => {
+            if (m.deleted_is || m.is_deleted || m.is_active === false || m.is_out_of_stock) return false;
+            const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+            const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+            if (bQty !== null) return bQty > 0;
+            if (dQty !== null) return dQty > 0;
+            if (m.save_later || m.is_save_later) return false;
+            return Number(m.qty || m.quantity || 0) > 0;
+          });
+
           const dbTotal = savedBillDoc?.total_amount != null ? Number(savedBillDoc.total_amount) : grossTotalAmount;
           const dbItemDisc = savedBillDoc?.total_item_discount != null ? Number(savedBillDoc.total_item_discount) : totalItemDiscount;
           const dbTotDisc = savedBillDoc?.discount_amount != null ? Number(savedBillDoc.discount_amount) : totalDiscAmtFinal;
@@ -4394,7 +4312,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
             is_ward_request: Boolean(savedBillDoc?.is_ward_request || formData.is_ward_request),
             isWardRequest: Boolean(savedBillDoc?.is_ward_request || formData.is_ward_request),
             outlet_code: savedBillDoc?.outlet_code || localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "",
-            medicines: [...dbMeds],
+            medicines: [...billableDbMeds],
             totalAmount: dbTotal,
             totalItemDiscount: dbItemDisc,
             discount_amount: dbTotDisc,
@@ -4419,7 +4337,11 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
           const isOlet002Direct = currentOutletDirect === "OLET002" || currentOutletDirect === "2" || currentOutletDirect.includes("OLET002") || currentOutletDirect.includes("OP PHARMACY");
 
           if (!isOlet002Direct) {
-            setShowPrintModal(true);
+            if (billableDbMeds.length > 0) {
+              setShowPrintModal(true);
+            } else {
+              toast.info("No items to print.", { autoClose: 3000 });
+            }
           }
 
           resetForm();
@@ -4654,6 +4576,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
       return {
         item_id: item.item_id,
+        item_name: resolvedItemName,
         name: resolvedItemName,
         batch_number: item.batch_number || stockMatch?.batch_number || "",
         quantity: qty,
@@ -4820,6 +4743,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         : [];
 
     const items = allItems.filter((it) => {
+      if (it.is_deleted === true || it.deleted_is === true || it.is_active === false) return false;
       const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
       const disp = Number(it.dispatched_qty ?? 0);
       const pend = it.pending_qty != null ? Number(it.pending_qty) : (orig - disp);
@@ -4906,6 +4830,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
       return {
         item_id: item.item_id,
+        item_name: resolvedItemName,
         name: resolvedItemName,
         batch_number: item.batch_number || stockMatch?.batch_number || "",
         quantity: qty,
@@ -4941,6 +4866,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         discount_type: item.discount_type || "percent",
         discount_value: item.discount_value || 0,
         is_consumable_items: Boolean(item.is_consumable_items),
+        ...(item.substitute_for != null && item.substitute_for !== "" ? { substitute_for: item.substitute_for, is_substitute: true } : {}),
         high_risk: Boolean(item.high_risk || stockMatch?.high_risk),
         look_alike: Boolean(item.look_alike || stockMatch?.look_alike),
         sound_alike: Boolean(item.sound_alike || stockMatch?.sound_alike),
@@ -5124,8 +5050,26 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       // ── Tax rates: item enriched → stockMatch → 0 ──
       const cgstRate = parseFloat(item.CGST_Percentage ?? item.cgst_rate ?? stockMatch?.CGST_Percentage ?? stockMatch?.cgst_rate ?? 0);
       const sgstRate = parseFloat(item.SGST_Percentage ?? item.sgst_rate ?? stockMatch?.SGST_Percentage ?? stockMatch?.sgst_rate ?? 0);
-      const cgstAmtUnit = parseFloat(item.unit_cgst_amt ?? item.CGST_Amt ?? item.cgst_amount ?? stockMatch?.unit_cgst_amt ?? stockMatch?.CGST_Amt ?? stockMatch?.cgst_amount ?? 0);
-      const sgstAmtUnit = parseFloat(item.unit_sgst_amt ?? item.SGST_Amt ?? item.sgst_amount ?? stockMatch?.unit_sgst_amt ?? stockMatch?.SGST_Amt ?? stockMatch?.sgst_amount ?? 0);
+      // Saved bill/estimate items store line-total CGST_Amt/SGST_Amt; only stockMatch.CGST_Amt or unit_cgst_amt is per-unit.
+      const savedQty = parseFloat(item.qty ?? item.quantity ?? qty) || 1;
+      const cgstAmtUnit = item.unit_cgst_amt != null
+        ? parseFloat(item.unit_cgst_amt) || 0
+        : stockMatch?.unit_cgst_amt != null
+          ? parseFloat(stockMatch.unit_cgst_amt) || 0
+          : stockMatch?.CGST_Amt != null
+            ? parseFloat(stockMatch.CGST_Amt) || 0
+            : (item.CGST_Amt != null || item.cgst_amount != null)
+              ? (parseFloat(item.CGST_Amt ?? item.cgst_amount) || 0) / savedQty
+              : 0;
+      const sgstAmtUnit = item.unit_sgst_amt != null
+        ? parseFloat(item.unit_sgst_amt) || 0
+        : stockMatch?.unit_sgst_amt != null
+          ? parseFloat(stockMatch.unit_sgst_amt) || 0
+          : stockMatch?.SGST_Amt != null
+            ? parseFloat(stockMatch.SGST_Amt) || 0
+            : (item.SGST_Amt != null || item.sgst_amount != null)
+              ? (parseFloat(item.SGST_Amt ?? item.sgst_amount) || 0) / savedQty
+              : 0;
 
       return {
         item_id: item.item_id || stockMatch?.item_id,
@@ -5401,6 +5345,21 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   }, [billToEdit]);
 
   const handlePrint = () => {
+    const printableMeds = (addedMedicines || []).filter(
+      (m) =>
+        m &&
+        !m.is_deleted &&
+        !m.deleted_is &&
+        !m.is_out_of_stock &&
+        !m.save_later &&
+        !m.is_save_later &&
+        Number(m.quantity ?? m.qty ?? 0) > 0
+    );
+    if (printableMeds.length === 0) {
+      toast.warning("No items to print.", { autoClose: 3000 });
+      return;
+    }
+
     const rawDocName = formData.doctor_name;
     const docName = formatDoctorDisplay(formData.doctor_id, rawDocName);
     const empName = getSignatureEmployeeName("", formData.cashier_id);
@@ -5419,7 +5378,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       billTypeName: formData.billTypeName || "OP Pharmacy",
       paymentMode: selectedPaymentMode || "Cash",
       employeeName: empName,
-      medicines: addedMedicines,
+      medicines: printableMeds,
       totalAmount: totalAmount,
       totalItemDiscount: totalItemDiscount,
       overallDiscountType: overallDiscountType,
@@ -5430,6 +5389,64 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     executeBillPrint(printableContent);
   };
 
+  const getWardDeleteLockState = () => {
+    const isWardChartItem = Boolean(
+      !loadedEstimateNo &&
+      (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.ward_request_id)
+    );
+    if (!isWardChartItem) return { isWardChartItem: false, locked: false, remainingHours: 0 };
+    const rawDate = wardRequestToLoad?.ward_request_date || wardRequestToLoad?.created_date || formData?.billDate;
+    if (!rawDate) return { isWardChartItem: true, locked: true, remainingHours: 48 };
+    const dt = new Date(rawDate);
+    if (isNaN(dt.getTime())) return { isWardChartItem: true, locked: true, remainingHours: 48 };
+    const elapsedHrs = (Date.now() - dt.getTime()) / (1000 * 60 * 60);
+    if (elapsedHrs < 48) {
+      return {
+        isWardChartItem: true,
+        locked: true,
+        remainingHours: Math.max(0.1, Number((48 - elapsedHrs).toFixed(1))),
+      };
+    }
+    return { isWardChartItem: true, locked: false, remainingHours: 0 };
+  };
+
+  const handleConfirmWardItemDelete = async () => {
+    if (!wardDeleteModal) return;
+    const reason = wardDeleteReason.trim();
+    if (!reason) {
+      toast.warning("Please enter a reason for deleting this item.", { autoClose: 2500 });
+      return;
+    }
+    setWardDeleteSubmitting(true);
+    try {
+      const wrId = wardRequestToLoad?.ward_request_id ?? wardRequestToLoad?.Bill_id ?? recordId;
+      const res = await apiRequest(`${HmsBaseUrl}delete_ward_request_item/`, "POST", {
+        ward_request_id: wrId,
+        deleted_remarks: reason,
+        items: [
+          {
+            item_id: wardDeleteModal.medicine.item_id,
+            deleted_qty: Number(wardDeleteModal.medicine.pending_qty ?? wardDeleteModal.medicine.quantity ?? wardDeleteModal.medicine.qty ?? 0),
+          },
+        ],
+      });
+      if (!res.success || res.data?.success === false) {
+        toast.error(res.error || res.data?.error || "Failed to delete Medicine Chart item", { autoClose: 4000 });
+        setWardDeleteSubmitting(false);
+        return;
+      }
+      setAddedMedicines((prev) => prev.filter((m) => getMedicineKey(m) !== wardDeleteModal.key));
+      toast.success(`Deleted ${wardDeleteModal.medicine.item_name || wardDeleteModal.medicine.name || "item"}`, { autoClose: 2500 });
+      setWardDeleteModal(null);
+      setWardDeleteReason("");
+    } catch (err) {
+      console.error("delete_ward_request_item failed:", err);
+      toast.error("Failed to delete Medicine Chart item", { autoClose: 3500 });
+    } finally {
+      setWardDeleteSubmitting(false);
+    }
+  };
+
   const handleDelete = (key) => {
     setAddedMedicines(prev => {
       const itemToDelete = prev.find((m) => getMedicineKey(m) === key);
@@ -5438,7 +5455,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
           ...dPrev,
           {
             ...itemToDelete,
-            deleted_is: true,
             is_deleted: true,
           }
         ]);
@@ -5832,51 +5848,108 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         </FormSection>
 
         {/* ── Medicine Search ── */}
-        <MedicineSearchWrapper>
-          <SearchHint>
-            <FaSearch style={{ marginRight: 5 }} />
-            Type medicine name (e.g. <strong>do</strong>, <strong>dol</strong>), then press <strong>Enter</strong> to open selection modal
-            {!isMedicineSearchEnabled && <span style={{ color: "#ef4444" }}> — Select Doctor first</span>}
-          </SearchHint>
-          <SearchInputRow>
-            <SearchInputStyled
-              ref={medicineSearchInputRef}
-              type="text"
-              placeholder={
-                isMedicineSearchEnabled
-                  ? "Type medicine name (e.g. do, dol) and press Enter..."
-                  : "Type medicine name (or select Doctor first)..."
-              }
-              value={searchTerm}
-              onChange={handleMedicineInput}
-              onKeyDown={handleKeyPress}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => { setSearchTerm(""); setShowModal(false); setFilteredModalMedicines([]); focusMedicineSearch(); }}
-                style={{
-                  background: "none", border: "1px solid #cbd5e1", borderLeft: "none", borderRight: "none",
-                  color: "#94a3b8", cursor: "pointer", padding: "0 10px", fontSize: "1rem",
-                  display: "flex", alignItems: "center"
-                }}
-                title="Clear search"
-              >×</button>
-            )}
-            <SearchIconBtn
-              type="button"
-              onClick={() => {
-                if (!isMedicineSearchEnabled) {
-                  toast.warning("Please select a Doctor first before searching medicines.", { autoClose: 2000 });
-                  return;
+        <MedicineSearchWrapper style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+          <div style={{ flex: "1 1 360px", minWidth: 280 }}>
+            <SearchHint>
+              <FaSearch style={{ marginRight: 5 }} />
+              Type medicine name (e.g. <strong>do</strong>, <strong>dol</strong>), then press <strong>Enter</strong> to open selection modal
+              {!isMedicineSearchEnabled && <span style={{ color: "#ef4444" }}> — Select Doctor first</span>}
+            </SearchHint>
+            <SearchInputRow>
+              <SearchInputStyled
+                ref={medicineSearchInputRef}
+                type="text"
+                placeholder={
+                  isMedicineSearchEnabled
+                    ? "Type medicine name (e.g. do, dol) and press Enter..."
+                    : "Type medicine name (or select Doctor first)..."
                 }
-                openMedicineModal(searchTerm);
-              }}
-              title="Search medicines"
-            >
-              <FaSearch />
-            </SearchIconBtn>
-          </SearchInputRow>
+                value={searchTerm}
+                onChange={handleMedicineInput}
+                onKeyDown={handleKeyPress}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchTerm(""); setShowModal(false); setFilteredModalMedicines([]); focusMedicineSearch(); }}
+                  style={{
+                    background: "none", border: "1px solid #cbd5e1", borderLeft: "none", borderRight: "none",
+                    color: "#94a3b8", cursor: "pointer", padding: "0 10px", fontSize: "1rem",
+                    display: "flex", alignItems: "center"
+                  }}
+                  title="Clear search"
+                >×</button>
+              )}
+              <SearchIconBtn
+                type="button"
+                onClick={() => {
+                  if (!isMedicineSearchEnabled) {
+                    toast.warning("Please select a Doctor first before searching medicines.", { autoClose: 2000 });
+                    return;
+                  }
+                  openMedicineModal(searchTerm);
+                }}
+                title="Search medicines"
+              >
+                <FaSearch />
+              </SearchIconBtn>
+            </SearchInputRow>
+          </div>
+          {(() => {
+            const activeMeds = (Array.isArray(addedMedicines) ? addedMedicines : []).filter(
+              (m) => m && !m.deleted_is && !m.is_deleted && !m.save_later && !m.is_save_later && !m.is_nil_stock
+            );
+            let prescriptionTotal = 0;
+            let consumableTotal = 0;
+            activeMeds.forEach((m) => {
+              const pricing = calculateMedicinePricing(m);
+              const amt = Number(
+                m.total !== undefined && Number(m.total) > 0
+                  ? m.total
+                  : (m.calculated_price !== undefined && Number(m.calculated_price) > 0
+                      ? m.calculated_price
+                      : pricing.lineTotal)
+              );
+              if (!isNaN(amt)) {
+                prescriptionTotal += amt;
+                if (m.is_consumable_items || m.is_consumable) {
+                  consumableTotal += amt;
+                }
+              }
+            });
+            return (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                  padding: "8px 18px",
+                  gap: 24,
+                  boxShadow: "0 1px 4px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 2 }}>
+                    Consumable total
+                  </div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 700, color: consumableTotal > 0 ? "#ea580c" : "#0f172a" }}>
+                    ₹{consumableTotal.toFixed(2)}
+                  </div>
+                </div>
+                <div style={{ width: 1, height: 32, background: "#e2e8f0" }} />
+                <div>
+                  <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 500, marginBottom: 2 }}>
+                    Prescription total
+                  </div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "#0f172a" }}>
+                    ₹{prescriptionTotal.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </MedicineSearchWrapper>
 
         {/* ── Added Medicines Table ── */}
@@ -5924,7 +5997,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                             ? "#c2410c"
                             : undefined;
                   return (
-                    <Tr key={index} style={medicine.save_later ? { background: "#fffbeb", opacity: 0.88 } : {}}>
+                    <Tr key={index}>
                       <Td>
                         <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
@@ -5980,23 +6053,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                               Requested: {medicine.requested_qty ?? medicine.quantity} units → Allowed to bill: {medicine.available_stock}
                             </div>
                           )}
-                          {medicine.save_later && (
-                            <div style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 5,
-                              background: "#fef3c7",
-                              color: "#92400e",
-                              padding: "2px 8px",
-                              borderRadius: 4,
-                              fontSize: "0.72rem",
-                              fontWeight: 700,
-                              border: "1px solid #fde68a",
-                              marginTop: 2
-                            }}>
-                              ⏳ Saved Later (Will remain pending in medicine chart)
-                            </div>
-                          )}
                           {(medicine.dosage || medicine.dose || medicine.instruction) && (
                             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
                               {medicine.dosage && (
@@ -6038,23 +6094,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                       <Td>{medicine.batch_number}</Td>
                       <Td>
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
-                          {medicine.save_later ? (
-                            <span style={{
-                              padding: "4px 10px",
-                              borderRadius: 4,
-                              background: "#fef3c7",
-                              color: "#b45309",
-                              fontSize: "0.78rem",
-                              fontWeight: 700,
-                              border: "1px dashed #d97706",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 4
-                            }}>
-                              0 (Later)
-                            </span>
-                          ) : (
-                            <QtyInput
+                          <QtyInput
                               ref={(el) => (qtyInputRefs.current[index] = el)}
                               type="number"
                               min="0"
@@ -6129,7 +6169,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                                 }
                               }}
                             />
-                          )}
                           {Boolean(medicine.stock_capped && Number(medicine.available_stock) > 0) && (
                             <BlinkBadge style={{ fontSize: "0.68rem", padding: "1px 5px" }}>
                               <BlinkDot style={{ width: 6, height: 6, background: "#ea580c" }} /> Allow {medicine.available_stock}
@@ -6203,37 +6242,38 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                       <Td style={{ fontWeight: 600 }}>₹{(parseFloat(medicine.total) || 0).toFixed(2)}</Td>
                       <Td style={{ whiteSpace: "nowrap" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-                          {(Number(medicine.available_stock) <= 0 || medicine.save_later) && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSaveLater(index)}
-                              style={{
-                                padding: "4px 8px",
-                                fontSize: "0.72rem",
-                                fontWeight: 700,
-                                borderRadius: 4,
-                                cursor: "pointer",
-                                border: medicine.save_later ? "1px solid #16a34a" : "1px solid #d97706",
-                                background: medicine.save_later ? "#f0fdf4" : "#fef3c7",
-                                color: medicine.save_later ? "#15803d" : "#b45309",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 4,
-                                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-                                transition: "all 0.15s ease",
-                              }}
-                              title={
-                                medicine.save_later
-                                  ? "Item saved for later. Click to revert"
-                                  : "Save this out-of-stock item for later in medicine chart"
-                              }
-                            >
-                              {medicine.save_later ? "✓ Saved Later" : "⏳ Save Later"}
-                            </button>
-                          )}
-                          <DeleteBtn onClick={() => handleDelete(getMedicineKey(medicine))} title="Delete medicine">
-                            <FaTrashAlt />
-                          </DeleteBtn>
+                          {(() => {
+                            const lockState = getWardDeleteLockState();
+                            if (lockState.isWardChartItem && lockState.locked) {
+                              return (
+                                <DeleteBtn
+                                  disabled
+                                  style={{ color: "#94a3b8", cursor: "not-allowed", opacity: 0.7 }}
+                                  title={`Delete locked for 48 hrs (${lockState.remainingHours}h remaining) — use Substitute instead`}
+                                >
+                                  <FaLock />
+                                </DeleteBtn>
+                              );
+                            }
+                            if (lockState.isWardChartItem) {
+                              return (
+                                <DeleteBtn
+                                  onClick={() => {
+                                    setWardDeleteReason("");
+                                    setWardDeleteModal({ key: getMedicineKey(medicine), medicine });
+                                  }}
+                                  title="Delete Medicine Chart item (with reason)"
+                                >
+                                  <FaTrashAlt />
+                                </DeleteBtn>
+                              );
+                            }
+                            return (
+                              <DeleteBtn onClick={() => handleDelete(getMedicineKey(medicine))} title="Delete medicine">
+                                <FaTrashAlt />
+                              </DeleteBtn>
+                            );
+                          })()}
                         </div>
                       </Td>
                     </Tr>
@@ -6396,6 +6436,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     style={{ width: "100%" }}
                   />
                 </SearchRow>
+                {(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId) && (
                 <label style={{
                   display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
                   fontSize: "0.82rem", fontWeight: 600,
@@ -6424,6 +6465,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     )}
                   </span>
                 </label>
+                )}
               </div>
 
               <ModalResultCount>
@@ -6786,8 +6828,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     </span>
                   )}
 
-                  {/* List the Nil Stock toggle inside Select Batch modal */}
-                  {nilBatchesCount > 0 && (
+                  {/* List the Nil Stock toggle inside Select Batch modal (Medicine Chart / Ward Request only) */}
+                  {nilBatchesCount > 0 && (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId) && (
                     <label
                       style={{
                         display: "inline-flex",
@@ -7470,76 +7512,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         );
       })()}
 
-      {/* ── Save Later Confirmation Modal (for Out of Stock medicines in Ward Requests) ── */}
-      {saveLaterModal && (
-        <ModalOverlay onClick={() => setSaveLaterModal(null)}>
-          <ModalContainer style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
-            <ModalHeader style={{ background: "linear-gradient(135deg, #d97706, #b45309)" }}>
-              <ModalTitle style={{ color: "#ffffff", display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: "1.15rem" }}>⏳</span>
-                Out of Stock Item(s) — Save Later
-              </ModalTitle>
-              <CloseButton onClick={() => setSaveLaterModal(null)} style={{ color: "#ffffff" }}>×</CloseButton>
-            </ModalHeader>
-            <ModalBody style={{ padding: "18px 22px" }}>
-              <p style={{ margin: "0 0 12px 0", fontSize: "0.88rem", color: "#334155", lineHeight: 1.5 }}>
-                The following requested medicine(s) currently have <strong style={{ color: "#b91c1c" }}>0 stock</strong> in this outlet:
-              </p>
-              <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 6, marginBottom: 16 }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
-                  <thead>
-                    <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", textAlign: "left" }}>
-                      <th style={{ padding: "8px 10px", color: "#475569", fontWeight: 700 }}>Medicine Particulars</th>
-                      <th style={{ padding: "8px 10px", color: "#475569", fontWeight: 700, textAlign: "center", width: 90 }}>Requested</th>
-                      <th style={{ padding: "8px 10px", color: "#475569", fontWeight: 700, textAlign: "center", width: 90 }}>Stock</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(saveLaterModal.items || []).map((it, idx) => (
-                      <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9", background: idx % 2 === 0 ? "#ffffff" : "#fdfefe" }}>
-                        <td style={{ padding: "8px 10px", fontWeight: 600, color: "#1e293b" }}>
-                          {it.name || it.item_name || `Item #${it.item_id}`}
-                          {it.dosage && (
-                            <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "#16a34a", fontWeight: 600 }}>
-                              ({it.dosage})
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 700, color: "#334155" }}>
-                          {it.quantity || it.requested_qty || 1}
-                        </td>
-                        <td style={{ padding: "8px 10px", textAlign: "center", fontWeight: 700, color: "#dc2626" }}>
-                          0 (NIL)
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div style={{ background: "#fef3c7", border: "1px solid #fde68a", borderRadius: 6, padding: "10px 12px", fontSize: "0.82rem", color: "#92400e", lineHeight: 1.45 }}>
-                💡 <strong>Save Later Option:</strong> These out-of-stock items will <strong>NOT</strong> be billed or printed on this invoice. They will remain <strong>pending</strong> in the patient&apos;s Medicine Chart so you can dispense and bill them once fresh stock arrives!
-              </div>
-            </ModalBody>
-            <ModalFooterBar style={{ justifyContent: "space-between" }}>
-              <Button secondary onClick={() => setSaveLaterModal(null)}>
-                <FaTimes /> Cancel &amp; Review
-              </Button>
-              <Button
-                onClick={() => handleConfirmSaveLaterAndProceed(saveLaterModal.intentStatus)}
-                style={{
-                  background: "linear-gradient(135deg, #10b981, #059669)",
-                  color: "#ffffff",
-                  border: "none",
-                  fontWeight: 700
-                }}
-              >
-                ⏳ Save Later &amp; Proceed to Bill
-              </Button>
-            </ModalFooterBar>
-          </ModalContainer>
-        </ModalOverlay>
-      )}
-
       {/* ── Print Modal ── */}
       {showPrintModal && printBillData && (
         <ModalOverlay onClick={() => { setShowPrintModal(false); focusMedicineSearch(); }}>
@@ -7560,13 +7532,16 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                   modalBm.includes("WARD REQUEST") ||
                   modalBm.includes("OT REQUEST") ||
                   Boolean(printBillData.is_ward_request || printBillData.is_ot_request || printBillData.isWardRequest || printBillData.isOtRequest);
+                const isEstimateModal = String(printBillData.billing_status || "").toLowerCase() === "estimate" || Boolean(printBillData.estimate_no);
                 const rawPreviewMeds = filterActiveMedicines(printBillData.medicines);
-                const activePreviewMeds = isModalRequestBilling
+                const activePreviewMeds = !isEstimateModal
                   ? rawPreviewMeds.filter((m) => {
+                      if (m.deleted_is || m.is_deleted || m.is_active === false || m.is_out_of_stock) return false;
+                      const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") ? Number(m.dispatched_qty) : null;
+                      const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "") ? Number(m.billed_qty) : null;
+                      if (dQty !== null) return dQty > 0;
+                      if (bQty !== null) return bQty > 0;
                       if (m.save_later || m.is_save_later) return false;
-                      if (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "") {
-                        return Number(m.dispatched_qty || 0) > 0;
-                      }
                       return Number(m.qty || m.quantity || 0) > 0;
                     })
                   : rawPreviewMeds;
@@ -7740,13 +7715,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                             </thead>
                             <tbody style={{ borderBottom: isLastPage ? "1px solid #111" : "none" }}>
                               {pageMeds.map((m, i) => {
-                                const pricing = calculateMedicinePricing(m);
+                                const dQty = (m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(Number(m.dispatched_qty))) ? Number(m.dispatched_qty) : null;
+                                const bQty = (m.billed_qty !== undefined && m.billed_qty !== null && m.billed_qty !== "" && !isNaN(Number(m.billed_qty))) ? Number(m.billed_qty) : null;
+                                const effQty = dQty !== null && dQty > 0 ? dQty : (bQty !== null && bQty > 0 ? bQty : null);
+                                const pricing = calculateMedicinePricing(m, effQty);
                                 const rate = Number(m.mrp !== undefined && Number(m.mrp) > 0 ? m.mrp : pricing.mrp);
                                 const qty = Number(m.qty !== undefined ? m.qty : (m.quantity ?? pricing.qty));
-                                const dQty = Number(m.dispatched_qty);
-                                const displayQty = (isModalRequestBilling && m.dispatched_qty !== undefined && m.dispatched_qty !== null && m.dispatched_qty !== "" && !isNaN(dQty))
-                                  ? dQty
-                                  : qty;
+                                const displayQty = effQty !== null ? effQty : qty;
                                 const cgstRate = Number(m.CGST_Percentage !== undefined ? m.CGST_Percentage : pricing.cgstRate);
                                 const sgstRate = Number(m.SGST_Percentage !== undefined ? m.SGST_Percentage : pricing.sgstRate);
                                 const rawC = Number(m.CGST_Amt !== undefined ? m.CGST_Amt : (m.cgst_amount ?? pricing.cgstAmt));
@@ -7954,6 +7929,61 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 style={{ background: "linear-gradient(135deg, #0f766e, #0d9488)", color: "#fff", border: "none" }}
               >
                 <FaPrint /> Print Bill
+              </Button>
+            </ModalFooterBar>
+          </ModalContainer>
+        </ModalOverlay>
+      )}
+
+      {wardDeleteModal && (
+        <ModalOverlay onClick={() => !wardDeleteSubmitting && setWardDeleteModal(null)}>
+          <ModalContainer style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <ModalHeader style={{ background: "linear-gradient(135deg, #b91c1c, #dc2626)", color: "#fff" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
+                <FaTrashAlt /> Delete Medicine Chart Item
+              </span>
+              <button
+                type="button"
+                onClick={() => !wardDeleteSubmitting && setWardDeleteModal(null)}
+                style={{ background: "none", border: "none", color: "#fff", cursor: "pointer", fontSize: "1.1rem" }}
+              >
+                <FaTimes />
+              </button>
+            </ModalHeader>
+            <div style={{ padding: "16px 20px" }}>
+              <div style={{ fontSize: "0.88rem", color: "#334155", marginBottom: 10 }}>
+                Item: <strong>{wardDeleteModal.medicine.item_name || wardDeleteModal.medicine.name}</strong> (Qty:{" "}
+                <strong>{wardDeleteModal.medicine.pending_qty ?? wardDeleteModal.medicine.quantity ?? wardDeleteModal.medicine.qty}</strong>)
+              </div>
+              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "#475569", marginBottom: 6 }}>
+                Reason for Delete <span style={{ color: "#dc2626" }}>*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={wardDeleteReason}
+                onChange={(e) => setWardDeleteReason(e.target.value)}
+                placeholder="Enter reason (e.g. Doctor stopped remaining)..."
+                style={{
+                  width: "100%",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  padding: "8px 10px",
+                  fontSize: "0.86rem",
+                  outline: "none",
+                  resize: "vertical",
+                }}
+              />
+            </div>
+            <ModalFooterBar style={{ justifyContent: "flex-end", gap: 10 }}>
+              <Button secondary disabled={wardDeleteSubmitting} onClick={() => setWardDeleteModal(null)}>
+                <FaTimes /> Cancel
+              </Button>
+              <Button
+                disabled={wardDeleteSubmitting}
+                onClick={handleConfirmWardItemDelete}
+                style={{ background: "#dc2626", color: "#fff", border: "none" }}
+              >
+                {wardDeleteSubmitting ? "Deleting..." : "Confirm Delete"}
               </Button>
             </ModalFooterBar>
           </ModalContainer>

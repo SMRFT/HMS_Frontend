@@ -1655,6 +1655,285 @@ const InvoiceReport = () => {
     return "18";
   };
 
+  // ── Supplier-wise Item Purchase Report (sorted ascending by Supplier Name) ─
+  const buildSupplierWiseItemPurchaseData = () => {
+    const vendorNameById = {};
+    filteredData.forEach((row) => {
+      const vid = row.vendor_id ? String(row.vendor_id).trim() : "";
+      const vname = (
+        row.vendor_company ||
+        row.vendor_name ||
+        row.vendor ||
+        ""
+      ).trim();
+      if (vid && vname && vname !== "N/A") {
+        vendorNameById[vid] = vname;
+      }
+    });
+
+    const rows = [];
+    filteredData.forEach((row) => {
+      const vid = row.vendor_id ? String(row.vendor_id).trim() : "";
+      const rawName = (
+        row.vendor_company ||
+        row.vendor_name ||
+        row.vendor ||
+        vendorNameById[vid] ||
+        ""
+      ).trim();
+      const supplierName = rawName || (vid ? `Vendor #${vid}` : "N/A");
+      const grnNo = row.grn_number || "—";
+      const invoiceNo = row.invoice_no || "—";
+      const rawDate = (row.invoice_date || row.date || "").substring(0, 10);
+      const date = rawDate || "—";
+
+      const items = parseItems(row.items);
+      items.forEach((item) => {
+        const { qty, taxable, cgst, sgst, igst, total } = getItemTaxInfo(item);
+        const billedQty = qty || 0;
+        const freeQty =
+          parseFloat(
+            item.free ??
+              item.free_qty ??
+              item.freeQty ??
+              item.free_quantity ??
+              0,
+          ) || 0;
+        const unitRate =
+          parseFloat(item.unitPrice ?? item.unit_rate ?? item.unit_price ?? 0) ||
+          0;
+        const mrp = parseFloat(item.mrp ?? 0) || 0;
+        const explicitTaxAmt =
+          parseFloat(item.taxAmt ?? item.tax_amt ?? item.taxAmount ?? 0) || 0;
+        const taxAmt = cgst + sgst + igst || explicitTaxAmt;
+        const lineTotal = total || taxable + taxAmt;
+
+        rows.push({
+          grnNo,
+          invoiceNo,
+          date,
+          supplierName,
+          medicineName: item.name || item.medicine_name || "—",
+          batch: item.batch_no || item.batch || "—",
+          expiry: item.expiry || "—",
+          billedQty,
+          freeQty,
+          unitRate,
+          mrp,
+          taxableAmt: taxable,
+          taxAmt,
+          total: lineTotal,
+        });
+      });
+    });
+
+    rows.sort(
+      (a, b) =>
+        a.supplierName
+          .toLowerCase()
+          .localeCompare(b.supplierName.toLowerCase()) ||
+        (a.date === "—" ? "9999-99-99" : a.date).localeCompare(
+          b.date === "—" ? "9999-99-99" : b.date,
+        ) ||
+        a.grnNo.localeCompare(b.grnNo) ||
+        a.medicineName.localeCompare(b.medicineName),
+    );
+
+    const grand = rows.reduce(
+      (acc, r) => ({
+        billedQty: acc.billedQty + r.billedQty,
+        freeQty: acc.freeQty + r.freeQty,
+        taxableAmt: acc.taxableAmt + r.taxableAmt,
+        taxAmt: acc.taxAmt + r.taxAmt,
+        total: acc.total + r.total,
+      }),
+      { billedQty: 0, freeQty: 0, taxableAmt: 0, taxAmt: 0, total: 0 },
+    );
+
+    return { rows, grand };
+  };
+
+  const handleSupplierWiseItemPurchasePrint = () => {
+    const { rows, grand } = buildSupplierWiseItemPurchaseData();
+    const esc = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const fmt = (n) =>
+      parseFloat(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtQty = (n) =>
+      Number.isInteger(n) ? String(n) : parseFloat((n || 0).toFixed(2));
+
+    const tableRows = rows
+      .map(
+        (r, idx) => `
+      <tr>
+        <td class="c">${idx + 1}</td>
+        <td class="c nowrap">${esc(r.grnNo)}</td>
+        <td class="c nowrap">${esc(r.invoiceNo)}</td>
+        <td class="c nowrap">${esc(r.date)}</td>
+        <td class="l">${esc(r.supplierName)}</td>
+        <td class="l">${esc(r.medicineName)}</td>
+        <td class="c nowrap">${esc(r.batch)}</td>
+        <td class="c nowrap">${esc(r.expiry)}</td>
+        <td class="r">${fmtQty(r.billedQty)}</td>
+        <td class="r">${fmtQty(r.freeQty)}</td>
+        <td class="r">${fmt(r.unitRate)}</td>
+        <td class="r">${fmt(r.mrp)}</td>
+        <td class="r">${fmt(r.taxableAmt)}</td>
+        <td class="r">${fmt(r.taxAmt)}</td>
+        <td class="r">${fmt(r.total)}</td>
+      </tr>`,
+      )
+      .join("");
+
+    const css = `
+      @page { size: landscape; margin: 8mm; }
+      body { font-family: Arial, sans-serif; padding: 8px; font-size: 10px; margin: 0; }
+      h1 { text-align: center; font-size: 16px; margin: 4px 0; text-decoration: underline; color: #1e293b; }
+      h2 { text-align: center; font-size: 12px; color: #555; margin: 0 0 10px; }
+      table { border-collapse: collapse; width: 100%; font-size: 9.5px; }
+      th, td { border: 1px solid #555; padding: 4px 5px; }
+      th { background: #d9d9d9; font-weight: bold; text-align: center; white-space: nowrap; }
+      .r { text-align: right; white-space: nowrap; }
+      .c { text-align: center; }
+      .l { text-align: left; }
+      .nowrap { white-space: nowrap; }
+      .grand-row td { font-weight: bold; background: #d4edda; border-top: 2px solid #333; }
+    `;
+
+    const body = `
+      <h1>Velavan Supplier-wise Item Purchase Report</h1>
+      <h2>${getDateRangeLabel()}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Sl.No</th>
+            <th>GRN No</th>
+            <th>Invoice No</th>
+            <th>Date</th>
+            <th>Drug Supplier (Vendor)</th>
+            <th>Medicine Name</th>
+            <th>Batch</th>
+            <th>Expiry</th>
+            <th>Billed Qty</th>
+            <th>Free</th>
+            <th>Unit Rate</th>
+            <th>MRP</th>
+            <th>Taxable Amt</th>
+            <th>Tax Amt</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${tableRows}
+          <tr class="grand-row">
+            <td colspan="8" style="text-align:right">Grand Total</td>
+            <td class="r">${fmtQty(grand.billedQty)}</td>
+            <td class="r">${fmtQty(grand.freeQty)}</td>
+            <td></td>
+            <td></td>
+            <td class="r">${fmt(grand.taxableAmt)}</td>
+            <td class="r">${fmt(grand.taxAmt)}</td>
+            <td class="r">${fmt(grand.total)}</td>
+          </tr>
+        </tbody>
+      </table>`;
+
+    openPrintWindow("Velavan Supplier Wise Item Report", css, body);
+  };
+
+  const exportSupplierWiseItemPurchaseExcel = () => {
+    const XLSX = require("xlsx");
+    const { rows, grand } = buildSupplierWiseItemPurchaseData();
+    const f = (n) => parseFloat((n || 0).toFixed(2));
+
+    const header = [
+      "Sl.No",
+      "GRN No",
+      "Invoice No",
+      "Date",
+      "Drug Supplier (Vendor)",
+      "Medicine Name",
+      "Batch",
+      "Expiry",
+      "Billed Qty",
+      "Free",
+      "Unit Rate",
+      "MRP",
+      "Taxable Amt",
+      "Tax Amt",
+      "Total",
+    ];
+
+    const dataRows = rows.map((r, idx) => [
+      idx + 1,
+      r.grnNo,
+      r.invoiceNo,
+      r.date,
+      r.supplierName,
+      r.medicineName,
+      r.batch,
+      r.expiry,
+      f(r.billedQty),
+      f(r.freeQty),
+      f(r.unitRate),
+      f(r.mrp),
+      f(r.taxableAmt),
+      f(r.taxAmt),
+      f(r.total),
+    ]);
+
+    const grandRow = [
+      "",
+      "",
+      "",
+      "",
+      "Grand Total",
+      "",
+      "",
+      "",
+      f(grand.billedQty),
+      f(grand.freeQty),
+      "",
+      "",
+      f(grand.taxableAmt),
+      f(grand.taxAmt),
+      f(grand.total),
+    ];
+
+    const titleRow = [
+      `Velavan Supplier-wise Item Purchase Report - ${getDateRangeLabel()}`,
+    ];
+    const wsData = [titleRow, [], header, ...dataRows, grandRow];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }];
+    ws["!cols"] = [
+      { wch: 7 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 34 },
+      { wch: 30 },
+      { wch: 14 },
+      { wch: 10 },
+      { wch: 11 },
+      { wch: 8 },
+      { wch: 11 },
+      { wch: 11 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 14 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Supplier Wise Items");
+    XLSX.writeFile(
+      wb,
+      `Velavan_Supplier_Wise_Item_Report_${filters.from_date}_to_${filters.to_date}.xlsx`,
+    );
+  };
+
   // ── Purchase Tax Register — grouped by invoice_date / date ────────────────
   const buildPurchaseTaxRegisterData = () => {
     const dateGroups = {};
@@ -3410,13 +3689,22 @@ const InvoiceReport = () => {
                   <Printer size={14} color="#059669" /> GSTR1_HSN_wise
                 </button>
                 <button
-                  style={dropdownItemLast}
+                  style={dropdownItem}
                   onClick={() => {
                     handleGSTR1DocsPrint();
                     setShowReportDropdown(false);
                   }}
                 >
                   <Printer size={14} color="#4338ca" /> GSTR1_Docs
+                </button>
+                <button
+                  style={dropdownItemLast}
+                  onClick={() => {
+                    handleSupplierWiseItemPurchasePrint();
+                    setShowReportDropdown(false);
+                  }}
+                >
+                  <Printer size={14} color="#0f766e" /> Supplier Wise Item Report
                 </button>
               </div>,
               document.body,
@@ -3508,13 +3796,22 @@ const InvoiceReport = () => {
                   <Download size={14} color="#059669" /> GSTR1_HSN_wise
                 </button>
                 <button
-                  style={dropdownItemLast}
+                  style={dropdownItem}
                   onClick={() => {
                     exportGSTR1DocsExcel();
                     setShowExportDropdown(false);
                   }}
                 >
                   <Download size={14} color="#4338ca" /> GSTR1_Docs
+                </button>
+                <button
+                  style={dropdownItemLast}
+                  onClick={() => {
+                    exportSupplierWiseItemPurchaseExcel();
+                    setShowExportDropdown(false);
+                  }}
+                >
+                  <Download size={14} color="#0f766e" /> Supplier Wise Item Report
                 </button>
               </div>,
               document.body,

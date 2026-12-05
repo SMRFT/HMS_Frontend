@@ -1260,15 +1260,12 @@ export default function MRDTracking() {
   const [updatingIp, setUpdatingIp] = useState(null);
   const [uploadingIp, setUploadingIp] = useState(null);
 
-  const getTodayStr = () => {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+  const toISTDateStr = (d = new Date()) => {
+    const istMs = d.getTime() + 5.5 * 60 * 60 * 1000;
+    return new Date(istMs).toISOString().slice(0, 10);
   };
 
-  const todayStr = getTodayStr();
+  const todayStr = toISTDateStr();
 
   // Filters (Defaults to current date for fast instant load)
   const [activeTab, setActiveTab] = useState("All");
@@ -1300,25 +1297,21 @@ export default function MRDTracking() {
     file: null,
   });
 
-  // Quick Date presets
-
+  // Quick Date presets (in IST +05:30)
   const setQuickDate = (type) => {
     const today = new Date();
-    const fmt = (d) => d.toISOString().split("T")[0];
+    const tStr = toISTDateStr(today);
 
     if (type === "today") {
-      const tStr = fmt(today);
       setFromDate(tStr);
       setToDate(tStr);
     } else if (type === "last7") {
-      const past = new Date();
-      past.setDate(today.getDate() - 7);
-      setFromDate(fmt(past));
-      setToDate(fmt(today));
+      const past = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+      setFromDate(toISTDateStr(past));
+      setToDate(tStr);
     } else if (type === "thisMonth") {
-      const first = new Date(today.getFullYear(), today.getMonth(), 1);
-      setFromDate(fmt(first));
-      setToDate(fmt(today));
+      setFromDate(`${tStr.slice(0, 7)}-01`);
+      setToDate(tStr);
     } else if (type === "all") {
       setFromDate("");
       setToDate("");
@@ -1411,20 +1404,7 @@ export default function MRDTracking() {
 
       if (res && res.success) {
         toast.success(res.message || `File marked as ${targetStatus}`);
-        const refreshRes = await apiRequest(
-          `${BASE}mrd/discharged-files/?status=${encodeURIComponent(activeTab)}`,
-          "GET"
-        );
-        if (refreshRes && refreshRes.success) {
-          const raw = refreshRes.data;
-          const list = Array.isArray(raw?.data)
-            ? raw.data
-            : Array.isArray(raw)
-              ? raw
-              : [];
-          setFiles(list);
-          if (raw?.stats) setStats(raw.stats);
-        }
+        await fetchDischargedFiles();
       } else {
         setFiles(previousFiles);
         toast.error(res?.error || "Failed to update status");
@@ -1525,6 +1505,7 @@ export default function MRDTracking() {
       if (res && res.success) {
         toast.success("Error marked as Resolved! Scanning is now unlocked.");
         closeErrorModal();
+        await fetchDischargedFiles();
       } else {
         toast.error(res?.error || "Failed to resolve error");
       }
@@ -1802,11 +1783,13 @@ export default function MRDTracking() {
     }
 
     const todayStr = new Date().toLocaleString("en-GB", {
+      timeZone: "Asia/Kolkata",
       day: "2-digit",
       month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
 
     const rowsHtml = fileList
@@ -2036,20 +2019,35 @@ export default function MRDTracking() {
 
 
   // Date formatters (Calculated with +5:30 Indian Standard Time)
+  const parseISTDate = (val) => {
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      return { date: new Date(`${str}T00:00:00+05:30`), dateOnly: true };
+    }
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(str)
+      ? str.replace(" ", "T")
+      : str;
+    const hasTz = /(Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+    const d = new Date(
+      normalized.includes("T") && !hasTz ? `${normalized}Z` : normalized
+    );
+    return { date: d, dateOnly: false };
+  };
+
   const formatDateTime = (val) => {
     if (!val) return "—";
     try {
-      const str = String(val).trim();
-      let d;
-      if (str.includes("T") && !str.endsWith("Z") && !str.includes("+") && !str.includes("-", 10)) {
-        d = new Date(str + "Z");
-      } else {
-        d = new Date(str);
+      const { date: d, dateOnly } = parseISTDate(val);
+      if (isNaN(d.getTime())) return String(val);
+
+      if (dateOnly) {
+        return d.toLocaleDateString("en-GB", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
       }
-      if (isNaN(d.getTime())) {
-        d = new Date(str);
-      }
-      if (isNaN(d.getTime())) return str;
 
       return d.toLocaleString("en-GB", {
         timeZone: "Asia/Kolkata",
@@ -2068,17 +2066,8 @@ export default function MRDTracking() {
   const formatDateOnly = (val) => {
     if (!val) return "—";
     try {
-      const str = String(val).trim();
-      let d;
-      if (str.includes("T") && !str.endsWith("Z") && !str.includes("+") && !str.includes("-", 10)) {
-        d = new Date(str + "Z");
-      } else {
-        d = new Date(str);
-      }
-      if (isNaN(d.getTime())) {
-        d = new Date(str);
-      }
-      if (isNaN(d.getTime())) return str;
+      const { date: d } = parseISTDate(val);
+      if (isNaN(d.getTime())) return String(val);
 
       return d.toLocaleDateString("en-GB", {
         timeZone: "Asia/Kolkata",

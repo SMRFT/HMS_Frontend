@@ -337,7 +337,7 @@ const DoctorFeeCuts = () => {
                 });
 
                 setAdmittedPatients(prev =>
-                    prev.map(p => p.ipNumber === record.ipNumber ? { ...p, status: "Approved" } : p)
+                    prev.filter(p => p.ipNumber !== record.ipNumber)
                 );
             } else {
                 Swal.fire("Error", res.error || "Failed to approve fee cut", "error");
@@ -411,7 +411,7 @@ const DoctorFeeCuts = () => {
                     <div class="row"><div class="label">Discount Amount:</div><div class="value">₹${parseFloat(record.discount_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Medicines Expense:</div><div class="value" style="color:#6d28d9;">₹${parseFloat(record.medicines_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Implant Expense:</div><div class="value" style="color:#b45309;">₹${parseFloat(record.implant_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${parseFloat(record.net_amount || 0).toFixed(2)}</div></div>
+                    <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${(parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0)).toFixed(2)}</div></div>
                     
                     <div class="section-title">DOCTORS FEE BREAKDOWN</div>
                     ${doctorsHtml || '<div class="row"><div class="value">No individual doctor fee breakdown recorded</div></div>'}
@@ -471,9 +471,9 @@ const DoctorFeeCuts = () => {
                             {record.customer_type}
                         </div>
                     ) : null}
-                    {(record.bill_date || record.admission_date) && (
+                    {(record.bill_date || record.scheduled_date || record.admission_date) && (
                         <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 2 }}>
-                            Date: {dayjs(record.bill_date || record.admission_date).format('DD/MM/YYYY')}
+                            Date: {dayjs(record.bill_date || record.scheduled_date || record.admission_date).format('DD/MM/YYYY')}
                         </div>
                     )}
                     {record.surgery_name ? (
@@ -495,6 +495,7 @@ const DoctorFeeCuts = () => {
             width: 270,
             render: (text, record) => {
                 const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
+                const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
                 return (
                     <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
@@ -515,7 +516,7 @@ const DoctorFeeCuts = () => {
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: '1px dashed #cbd5e1' }}>
                             <span style={{ fontWeight: 700, color: colors.textMain }}>Net Bill:</span>
-                            <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{parseFloat(record.net_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{netBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
 
                         {record.discharge_doctor_fees && record.discharge_doctor_fees.length > 0 && (
@@ -551,7 +552,11 @@ const DoctorFeeCuts = () => {
                                 <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bae6fd' }}>
                                     <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                                         <span>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
-                                        <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Bill: ₹{parseFloat(doc.doctor_fee || 0).toFixed(0)}</span>
+                                        {parseFloat(doc.doctor_fee || 0) > 0 ? (
+                                            <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Bill: ₹{parseFloat(doc.doctor_fee).toFixed(0)}</span>
+                                        ) : (
+                                            <span style={{ color: '#64748b', fontSize: '0.68rem', fontWeight: 600 }}>Surgery Schedule</span>
+                                        )}
                                     </div>
                                     <Input
                                         type="number"
@@ -748,6 +753,7 @@ const DoctorFeeCuts = () => {
             title: "Action",
             key: "action",
             align: 'center',
+            fixed: 'right',
             width: 160,
             render: (text, record) => (
                 <Space>
@@ -861,7 +867,6 @@ const DoctorFeeCuts = () => {
                                 <Option value="ALL">ALL STATUSES</Option>
                                 <Option value="Pending">Pending</Option>
                                 <Option value="Requested">Requested</Option>
-                                <Option value="Approved">Approved</Option>
                             </Select>
                         </Col>
                         <Col xs={24} sm={16} md={filterCustomerType === "Insurance" ? 5 : 6}>

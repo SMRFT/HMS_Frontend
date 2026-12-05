@@ -67,7 +67,7 @@ export default function DialysisDischargeSummary() {
           year: "numeric",
         });
       }
-    } catch (e) {}
+    } catch (e) { }
     return dStr;
   };
 
@@ -116,6 +116,33 @@ export default function DialysisDischargeSummary() {
   const [patientSearchResults, setPatientSearchResults] = useState([]);
   const [patientSearchLoading, setPatientSearchLoading] = useState(false);
   const [admissionStatusMap, setAdmissionStatusMap] = useState({});
+  const [doctorList, setDoctorList] = useState([]);
+  const [showConsultantDropdown, setShowConsultantDropdown] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await apiRequest(`${Hmsbaseurl}doctor_list_diagnostics/`, "GET");
+        const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        if (!mounted) return;
+        const cleaned = raw
+          .filter((d) => d && (d.employeeName || d.doctor_name || d.name))
+          .map((d) => ({
+            employeeId: d.employeeId || d._id || "",
+            employeeName: String(d.employeeName || d.doctor_name || d.name || "").trim(),
+            department: d.department && d.department !== "N/A" ? d.department : "",
+          }))
+          .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+        setDoctorList(cleaned);
+      } catch (err) {
+        console.warn("Failed to load doctor_list_diagnostics:", err);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Helper to fetch live admission status & insurance details for a UHID
   const fetchPatientAdmissionAndInsurance = async (uhid, patientObj = null) => {
@@ -221,7 +248,7 @@ export default function DialysisDischargeSummary() {
           }
           return prev;
         });
-      } catch (err) {}
+      } catch (err) { }
     });
   }, [patientSearchResults]);
 
@@ -247,18 +274,6 @@ export default function DialysisDischargeSummary() {
       .filter(Boolean)
       .join(" ");
 
-    // Consultant from latest billing doctor or doctor field
-    let consultantName = "";
-    if (Array.isArray(patient.billing) && patient.billing.length > 0) {
-      const withDoc = patient.billing.filter(b => b.doctor_name);
-      if (withDoc.length > 0) {
-        consultantName = withDoc[0].doctor_name;
-      }
-    }
-    if (!consultantName) {
-      consultantName = patient.consulting_doctor || patient.doctor_name || patient.consultant || "";
-    }
-
     // Build address: deduplicate parts that repeat (e.g. permanent_address === city)
     const rawAddressParts = [
       patient.permanent_address,
@@ -278,8 +293,8 @@ export default function DialysisDischargeSummary() {
     const labReports = Array.isArray(patient.lab_reports)
       ? patient.lab_reports
       : Array.isArray(patient.testdetails)
-      ? patient.testdetails
-      : [];
+        ? patient.testdetails
+        : [];
     setPatientLabReports(labReports);
 
     const uhidVal = patient.uhid || patient.UHID || "";
@@ -312,7 +327,6 @@ export default function DialysisDischargeSummary() {
       })(),
       gender: patient.gender || prev.gender,
       uhid: patient.uhid || prev.uhid,
-      consultant: consultantName || prev.consultant,
       insurance: resolvedInsurance || prev.insurance,
       address: addressParts.join(", "),
       is_admitted: isPatientAdmitted,
@@ -383,8 +397,8 @@ export default function DialysisDischargeSummary() {
       const list = Array.isArray(resBody?.data)
         ? resBody.data
         : Array.isArray(resBody)
-        ? resBody
-        : [];
+          ? resBody
+          : [];
 
       if (list.length === 0) {
         showToast(`No patient found for '${uhidVal}'.`, "warning");
@@ -436,8 +450,8 @@ export default function DialysisDischargeSummary() {
       const list = Array.isArray(resBody?.data)
         ? resBody.data
         : Array.isArray(resBody)
-        ? resBody
-        : [];
+          ? resBody
+          : [];
       setPatientSearchResults(list);
       if (list.length === 0) {
         showToast("No patients found matching your search.", "info");
@@ -452,17 +466,17 @@ export default function DialysisDischargeSummary() {
 
   // Backward compatibility wrapper
   const fetchPatientByUhid = (uhidVal) => handleSearchPatient(uhidVal);
- 
-  
+
+
   const setField = (key, value) =>
     setForm((prev) => ({ ...prev, [key]: value }));
- 
+
   const updateBlood = (idx, val) => {
     const arr = [...form.blood_investigations];
     arr[idx] = { ...arr[idx], result: val };
     setField("blood_investigations", arr);
   };
- 
+
   const handleSubmit = async () => {
     if (!form.name || !form.uhid || !form.next_hd_session_on) {
       showToast("Please fill in Name, UHID, and Next HD Session Date.", "error");
@@ -483,8 +497,8 @@ export default function DialysisDischargeSummary() {
           Array.isArray(patientLabReports) && patientLabReports.length > 0
             ? patientLabReports
             : Array.isArray(form.blood_investigations)
-            ? form.blood_investigations
-            : [],
+              ? form.blood_investigations
+              : [],
         hd_sessions: form.hd_sessions || "",
         hdsessions: form.hd_sessions || "",
         complications_during_hd: form.complications_during_hd || "",
@@ -493,11 +507,11 @@ export default function DialysisDischargeSummary() {
           typeof form.advice_on_discharge === "string"
             ? form.advice_on_discharge
             : Array.isArray(form.advice_on_discharge)
-            ? form.advice_on_discharge
+              ? form.advice_on_discharge
                 .map((a) => (typeof a === "object" ? a.text : a))
                 .filter(Boolean)
                 .join("\n")
-            : "",
+              : "",
       };
 
       const res = await apiRequest(`${Hmsbaseurl}create_dialysis_discharge_summary/`, "POST", payload);
@@ -539,7 +553,7 @@ export default function DialysisDischargeSummary() {
       setLoading(false);
     }
   };
- 
+
   const sections = [
     "Patient Info",
     "Blood Investigations",
@@ -547,7 +561,7 @@ export default function DialysisDischargeSummary() {
     "Complications",
     "Discharge",
   ];
- 
+
   return (
     <div style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif", minHeight: "100vh", background: "#f0f4f8" }}>
       <style>{`
@@ -750,7 +764,7 @@ export default function DialysisDischargeSummary() {
         }
         @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
- 
+
       {/* ── Header ── */}
       <div style={{ background: "linear-gradient(135deg, #083830 0%, #0d5c56 50%, #0f766e 100%)", padding: "28px 32px 24px", color: "#fff" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto" }}>
@@ -763,9 +777,9 @@ export default function DialysisDischargeSummary() {
           </div>
         </div>
       </div>
- 
+
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "24px 20px" }}>
- 
+
         {/* ── Section Nav ── */}
         <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 24 }}>
           {sections.map((s, i) => (
@@ -774,7 +788,7 @@ export default function DialysisDischargeSummary() {
             </button>
           ))}
         </div>
- 
+
         {/* ══════════════════════════════════════════
             SECTION 0 — Patient Info
         ══════════════════════════════════════════ */}
@@ -785,7 +799,7 @@ export default function DialysisDischargeSummary() {
               <span className="tag">Basic Details</span>
             </div>
             <div className="section-body" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
- 
+
               {/* Row 1: UHID | Name | Age — all in one row */}
               <div className="grid-3">
                 <div>
@@ -861,9 +875,65 @@ export default function DialysisDischargeSummary() {
 
               {/* Row 2: Consultant | ICD | Insurance */}
               <div className="grid-3">
-                <div>
+                <div style={{ position: "relative" }}>
                   <label className="dds-label">Consultant</label>
-                  <input className="dds-input" placeholder="Doctor name" value={form.consultant} onChange={(e) => setField("consultant", e.target.value)} />
+                  <input
+                    className="dds-input"
+                    placeholder="Select or search doctor"
+                    value={form.consultant}
+                    onFocus={() => setShowConsultantDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowConsultantDropdown(false), 180)}
+                    onChange={(e) => {
+                      setField("consultant", e.target.value);
+                      setShowConsultantDropdown(true);
+                    }}
+                  />
+                  {showConsultantDropdown && doctorList.length > 0 && (() => {
+                    const q = String(form.consultant || "").trim().toLowerCase();
+                    const filteredDocs = q
+                      ? doctorList.filter((d) => d.employeeName.toLowerCase().includes(q))
+                      : doctorList;
+                    if (filteredDocs.length === 0) return null;
+                    return (
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          right: 0,
+                          zIndex: 50,
+                          maxHeight: 220,
+                          overflowY: "auto",
+                          background: "#fff",
+                          border: "1px solid #cbd5e1",
+                          borderRadius: 8,
+                          marginTop: 4,
+                          boxShadow: "0 10px 25px rgba(15, 23, 42, 0.12)",
+                        }}
+                      >
+                        {filteredDocs.map((doc, idx) => (
+                          <div
+                            key={doc.employeeId || `${doc.employeeName}-${idx}`}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setField("consultant", doc.employeeName);
+                              setShowConsultantDropdown(false);
+                            }}
+                            style={{
+                              padding: "8px 12px",
+                              cursor: "pointer",
+                              fontSize: "13px",
+                              borderBottom: "1px solid #f1f5f9",
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = "#f0fdfa"; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = "#fff"; }}
+                          >
+                            <span style={{ fontWeight: 600, color: "#0f172a" }}>{doc.employeeName}</span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="dds-label">ICD</label>
@@ -882,7 +952,7 @@ export default function DialysisDischargeSummary() {
                   <input className="dds-input" placeholder="Insurance provider / policy" value={form.insurance} onChange={(e) => setField("insurance", e.target.value)} />
                 </div>
               </div>
- 
+
               {/* Row 3: Admission Status & Address */}
               <div className="grid-2">
                 <div>
@@ -919,15 +989,15 @@ export default function DialysisDischargeSummary() {
                   />
                 </div>
               </div>
- 
+
               <hr className="divider" />
- 
+
               {/* Row 4: Diagnosis */}
               <div>
                 <label className="dds-label">Diagnosis</label>
                 <textarea className="dds-input" rows={2} placeholder="Primary diagnosis" value={form.diagnosis} onChange={(e) => setField("diagnosis", e.target.value)} style={{ resize: "vertical" }} />
               </div>
- 
+
               {/* Row 5: Date of First Dialysis | Date of Last Dialysis */}
               <div className="grid-2">
                 <div>
@@ -949,11 +1019,11 @@ export default function DialysisDischargeSummary() {
                   />
                 </div>
               </div>
- 
+
             </div>
           </div>
         )}
- 
+
         {/* ══════════════════════════════════════════
             SECTION 1 — Blood Investigations (Diagnostic Lab Reports PDF Format)
         ══════════════════════════════════════════ */}
@@ -1312,13 +1382,13 @@ export default function DialysisDischargeSummary() {
                               Array.isArray(test.parameters) && test.parameters.length > 0
                                 ? test.parameters
                                 : [
-                                    {
-                                      name: test.testname || "Result",
-                                      value: test.value || "-",
-                                      unit: test.unit || "",
-                                      reference_range: test.reference_range || "-",
-                                    },
-                                  ];
+                                  {
+                                    name: test.testname || "Result",
+                                    value: test.value || "-",
+                                    unit: test.unit || "",
+                                    reference_range: test.reference_range || "-",
+                                  },
+                                ];
                             return params.map((p, pIdx) => (
                               <tr
                                 key={`${tIdx}-${pIdx}`}
@@ -1407,7 +1477,7 @@ export default function DialysisDischargeSummary() {
             </div>
           );
         })()}
- 
+
         {/* ══════════════════════════════════════════
             SECTION 2 — HD Sessions
         ══════════════════════════════════════════ */}
@@ -1463,7 +1533,7 @@ export default function DialysisDischargeSummary() {
         ══════════════════════════════════════════ */}
         {activeSection === 4 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
- 
+
             <div className="section-card">
               <div className="section-header"><span>🏥</span> Condition on Discharge</div>
               <div className="section-body">
@@ -1477,7 +1547,7 @@ export default function DialysisDischargeSummary() {
                 />
               </div>
             </div>
- 
+
             <div className="section-card">
               <div className="section-header"><span>📋</span> Advice on Discharge</div>
               <div className="section-body">
@@ -1491,7 +1561,7 @@ export default function DialysisDischargeSummary() {
                 />
               </div>
             </div>
- 
+
             <div className="section-card">
               <div className="section-header"><span>📅</span> Next HD Session</div>
               <div className="section-body">
@@ -1506,10 +1576,10 @@ export default function DialysisDischargeSummary() {
                 </div>
               </div>
             </div>
- 
+
           </div>
         )}
- 
+
         {/* ── Navigation + Submit ── */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 28, flexWrap: "wrap", gap: 12 }}>
           <button
@@ -1519,7 +1589,7 @@ export default function DialysisDischargeSummary() {
           >
             ← Previous
           </button>
- 
+
           <div style={{ display: "flex", gap: 10 }}>
             {activeSection < sections.length - 1 && (
               <button
@@ -1544,7 +1614,7 @@ export default function DialysisDischargeSummary() {
           </div>
         </div>
       </div>
- 
+
       {/* ── Patient Selection Modal (Pharmacy billing style) ── */}
       {showPatientModal && (
         <div
