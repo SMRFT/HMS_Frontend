@@ -7,6 +7,10 @@ import { FiTrash2 } from "react-icons/fi";
 const Body = styled.div`
   padding: 14px 20px;
   display: flex; flex-direction: column; gap: 14px;
+  @media (max-width: 640px) {
+    padding: 8px 4px;
+    gap: 10px;
+  }
 `;
 
 const PatientPanel = styled.div`
@@ -320,13 +324,13 @@ const LaundryWardRequest = ({ patient, onClose, onSaved, onBack }) => {
           <GlobalSectionHeader>
             <h3 style={{ fontSize: "1rem", fontWeight: 700, color: colors.textMain }}>Add Laundry Items</h3>
           </GlobalSectionHeader>
-          <div style={{ display: "flex", gap: "12px", alignItems: "flex-end", marginBottom: "20px" }}>
-            <div style={{ flex: 2 }}>
+          <div style={{ display: "flex", gap: "12px", alignItems: "flex-end", marginBottom: "20px", flexWrap: "wrap" }}>
+            <div style={{ flex: "2 1 240px" }}>
               <Label style={{ display: "block", marginBottom: "6px" }}>Select Item</Label>
               <Select
                 value={selectedItemName}
                 onChange={e => setSelectedItemName(e.target.value)}
-                style={{ width: "100%", padding: "10px", fontSize: "0.9rem" }}
+                style={{ width: "100%", height: "42px", padding: "0 12px", fontSize: "0.9rem", lineHeight: "1.4", boxSizing: "border-box", borderRadius: "8px" }}
               >
                 <option value="">-- Choose Item --</option>
                 {laundryItems.map(item => (
@@ -336,19 +340,19 @@ const LaundryWardRequest = ({ patient, onClose, onSaved, onBack }) => {
                 ))}
               </Select>
             </div>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: "1 1 120px" }}>
               <Label style={{ display: "block", marginBottom: "6px" }}>Quantity</Label>
               <Input
                 type="number"
                 min="1"
                 value={selectedQty}
                 onChange={e => setSelectedQty(parseInt(e.target.value) || 1)}
-                style={{ width: "100%", padding: "10px", fontSize: "0.9rem" }}
+                style={{ width: "100%", height: "42px", padding: "0 12px", fontSize: "0.9rem", boxSizing: "border-box", borderRadius: "8px" }}
               />
             </div>
             <GlobalButton
               onClick={handleAddItem}
-              style={{ padding: "10px 24px", fontSize: "0.9rem", height: "42px" }}
+              style={{ padding: "0 24px", fontSize: "0.9rem", height: "42px", borderRadius: "8px", background: "#0d8a7a" }}
             >
               Add
             </GlobalButton>
@@ -486,8 +490,8 @@ const LaundryWardRequest = ({ patient, onClose, onSaved, onBack }) => {
       </Body>
 
       <Footer>
-        <GlobalButton secondary onClick={onClose} style={{ padding: "10px 20px" }}>Cancel</GlobalButton>
-        <GlobalButton success onClick={handleSubmit} disabled={saving} style={{ padding: "10px 24px" }}>
+        <GlobalButton secondary onClick={onClose} style={{ padding: "10px 20px", borderRadius: "8px" }}>Cancel</GlobalButton>
+        <GlobalButton onClick={handleSubmit} disabled={saving} style={{ padding: "10px 24px", borderRadius: "8px", background: "#0d8a7a", color: "#ffffff" }}>
           {saving ? "Saving..." : "Submit Request"}
         </GlobalButton>
       </Footer>
