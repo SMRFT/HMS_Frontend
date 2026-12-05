@@ -1625,7 +1625,7 @@ const ModalOverlay = styled.div`
   inset: 0;
   background: rgba(15, 23, 42, 0.6);
   backdrop-filter: blur(4px);
-  z-index: 99999;
+  z-index: 9000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2133,13 +2133,11 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     if (validItems.length === 0) return true;
 
     // Check if there are any remaining pending or save-later items
+    const isTrDoc = Boolean(patient?.is_transferred);
     const hasPendingItems = validItems.some((it) => {
-      const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+      const pend = getItemPendingQty(it, isTrDoc);
       const disp = Number(it.dispatched_qty ?? 0);
       const subQ = Number(it.substituted_qty ?? 0);
-      const delQ = Number(it.deleted_qty ?? 0);
-      const transQ = Number(it.transferred_qty ?? 0);
-      const pend = it.pending_qty != null ? Number(it.pending_qty) : Math.max(0, orig - disp - subQ - delQ - transQ);
       return pend > 0 || (Boolean(it.is_out_of_stock || it.save_later || it.is_save_later) && disp <= 0 && subQ <= 0);
     });
 
@@ -2151,6 +2149,19 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     return bStatus === "billed" || bStatus === "paid" || bStatus === "completed";
   };
 
+  const getItemPendingQty = (it, isTransferredDoc = false) => {
+    if (!it || it.deleted_is || it.is_deleted) return 0;
+    const reqQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+    const dispQ = Number(it.dispatched_qty ?? 0);
+    if (isTransferredDoc) {
+      return Math.max(0, Number((reqQ - dispQ).toFixed(3)));
+    }
+    const subQ = Number(it.substituted_qty ?? 0);
+    const delQ = Number(it.deleted_qty ?? 0);
+    const transQ = Number(it.transferred_qty ?? 0);
+    return Math.max(0, Number((reqQ - subQ - delQ - Math.max(dispQ, transQ)).toFixed(3)));
+  };
+
   const getPatientFinancials = (patient) => {
     const rawItems = Array.isArray(patient?.medicine_items)
       ? patient.medicine_items
@@ -2160,15 +2171,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
 
     const isBilled = isFullyDispatchedOrBilled(patient);
 
+    const isTrDocFin = Boolean(patient?.is_transferred);
     const pendingItems = rawItems.filter((it) => {
       if (it.deleted_is || it.is_deleted) return false;
-      const orig = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
-      const disp = Number(it.dispatched_qty ?? 0);
-      const subQ = Number(it.substituted_qty ?? 0);
-      const delQ = Number(it.deleted_qty ?? 0);
-      const transQ = Number(it.transferred_qty ?? 0);
-      const pend = it.pending_qty != null ? Number(it.pending_qty) : Math.max(0, orig - disp - subQ - delQ - transQ);
-      return pend > 0;
+      return getItemPendingQty(it, isTrDocFin) > 0;
     });
 
     const activeItems = isBilled || pendingItems.length === 0
@@ -2240,6 +2246,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [substituteModal, setSubstituteModal] = useState(null);
   const [substSearch, setSubstSearch]         = useState("");
   const [substSelected, setSubstSelected]     = useState(null);
+  const [substItems, setSubstItems]           = useState([]);
   const [substDropOpen, setSubstDropOpen]     = useState(false);
   const [medicines, setMedicines]             = useState([]);
   const [substLoading, setSubstLoading]       = useState(false);
@@ -2766,6 +2773,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     try {
       // ── Call convert_ward_to_bill API — allocates FEFO batches without generating bill ──
       const res = await apiRequest(`${HmsBaseUrl}convert_ward_to_bill/`, "POST", {
+        ward_request_id: patient.ward_request_id ?? billId,
         Bill_id: billId,
         ...(patient?.transfer_id ? { transfer_id: patient.transfer_id } : {}),
       });
@@ -2880,76 +2888,95 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   // --------- Substitute Medicine Modal Handlers ------------------------------------------------------------------------------------------------------------
   const openSubstituteModal = (patient, item, e) => {
     if (e) e.stopPropagation();
+    const origReqQty = Number(item.requested_qty ?? item.qty ?? item.quantity ?? 0);
+    const origDispQty = Number(item.dispatched_qty ?? 0);
+    const origSubQty = Number(item.substituted_qty ?? 0);
+    const origDelQty = Number(item.deleted_qty ?? 0);
+    const origTransQty = Number(item.transferred_qty ?? 0);
+    const maxPending = item.pending_qty != null
+      ? Number(item.pending_qty)
+      : Math.max(0, origReqQty - origDispQty - origSubQty - origDelQty - origTransQty);
     setSubstituteModal({
       billId:           patient.Bill_id ?? patient.bill_id,
       originalItemId:   item.item_id,
       originalItemName: item.item_name || item.medicine_name || "",
       originalItem:     item,
+      maxPending,
     });
     setSubstSearch("");
     setSubstSelected(null);
+    setSubstItems([]);
     setSubstDropOpen(false);
     setMedicines([]);
   };
 
   const handleSubstituteConfirm = async () => {
-    if (!substSelected || !substituteModal) return;
+    const selectedList = substItems.length > 0 ? substItems : (substSelected ? [{ ...substSelected, qty: substituteModal?.maxPending || 1 }] : []);
+    if (selectedList.length === 0 || !substituteModal) return;
 
-    const { billId, originalItemId, originalItem } = substituteModal;
+    const { billId, originalItemId, originalItem, maxPending } = substituteModal;
     if (!originalItem) {
       setSubstituteModal(null);
       return;
     }
 
     const origReqQty = Number(originalItem.requested_qty ?? originalItem.qty ?? originalItem.quantity ?? 0);
-    const origDispQty = Number(originalItem.dispatched_qty ?? 0);
-    const origSubQty = Number(originalItem.substituted_qty ?? 0);
-    const origDelQty = Number(originalItem.deleted_qty ?? 0);
-    const origTransQty = Number(originalItem.transferred_qty ?? 0);
-    const substQty = originalItem.pending_qty != null
-      ? Number(originalItem.pending_qty)
-      : Math.max(0, origReqQty - origDispQty - origSubQty - origDelQty - origTransQty);
+    const allowedMax = Number.isFinite(Number(maxPending)) && Number(maxPending) > 0 ? Number(maxPending) : (origReqQty || 1);
 
-    const substituteItemPayload = {
-      item_id:         substSelected.item_id,
-      item_name:       substSelected.name,
-      medicine_name:   substSelected.name,
-      substitute_for:  originalItemId,
-      qty:             substQty > 0 ? substQty : (origReqQty || 1),
-      requested_qty:   substQty > 0 ? substQty : (origReqQty || 1),
-      pending_qty:     substQty > 0 ? substQty : (origReqQty || 1),
-      dispatched_qty:  0,
-      noOfDays:        originalItem.noOfDays  || "",
-      dosage:          originalItem.dosage    || "",
-      dose:            originalItem.dose      || "",
-      doseUnit:        originalItem.doseUnit  || "",
-      route:           originalItem.route     || "",
-      remark:          originalItem.remark    || "",
-      is_substitute:   true,
-    };
+    let totalSubQty = 0;
+    for (const sub of selectedList) {
+      const q = Number(sub.qty);
+      if (!Number.isFinite(q) || q <= 0) {
+        toast.error(`Enter a valid substitute quantity for ${sub.name}.`, { autoClose: 3500 });
+        return;
+      }
+      totalSubQty += q;
+    }
+    if (totalSubQty > allowedMax) {
+      toast.error(`Total substitute quantity (${totalSubQty}) exceeds pending quantity (${allowedMax}).`, { autoClose: 4000 });
+      return;
+    }
+
+    const substitutePayloads = selectedList.map((sub) => {
+      const q = Number(sub.qty);
+      return {
+        item_id:         sub.item_id,
+        item_name:       sub.name,
+        medicine_name:   sub.name,
+        substitute_for:  originalItemId,
+        qty:             q,
+        requested_qty:   q,
+        pending_qty:     q,
+        dispatched_qty:  0,
+        noOfDays:        originalItem.noOfDays  || "",
+        dosage:          originalItem.dosage    || "",
+        dose:            originalItem.dose      || "",
+        doseUnit:        originalItem.doseUnit  || "",
+        route:           originalItem.route     || "",
+        remark:          originalItem.remark    || "",
+        is_substitute:   true,
+      };
+    });
 
     try {
       let res = await apiRequest(`${HmsBaseUrl}update_ward_request_dispatch/`, "POST", {
         ward_request_id: billId,
-        items: [
-          {
-            item_id:        substSelected.item_id,
-            substitute_for: originalItemId,
-            requested_qty:  substituteItemPayload.requested_qty,
-            billed_qty:     0,
-          },
-        ],
+        items: substitutePayloads.map((p) => ({
+          item_id:        p.item_id,
+          substitute_for: originalItemId,
+          requested_qty:  p.requested_qty,
+        })),
       });
       if (!res.success && res.status === 404) {
         res = await apiRequest(`${HmsBaseUrl}substitute_medicine/`, "POST", {
           Bill_id:         billId,
           item_id:         originalItemId,
           batch_number:    originalItem.batch_number || "",
-          substitute_item: substituteItemPayload,
+          substitute_item: substitutePayloads[0],
         });
       }
-      if (!res.success) {
-        toast.error(res.error || res.data?.error || "Failed to save substitute mapping", { autoClose: 4000 });
+      if (!res.success || res.data?.success === false) {
+        toast.error(res.data?.error || res.error || res.data?.message || "Failed to save substitute mapping", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
         return;
       }
 
@@ -2957,22 +2984,25 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         const list = Array.isArray(itemsList) ? [...itemsList] : [];
         const updated = list.map((item) => {
           if (String(item.item_id) === String(originalItemId) && !item.substitute_for) {
+            const nextPending = Math.max(0, allowedMax - totalSubQty);
             return {
               ...item,
-              substituted_qty: Number(item.substituted_qty ?? 0) + substituteItemPayload.requested_qty,
-              pending_qty: 0,
-              dispatch_status: "substituted",
+              substituted_qty: Number(item.substituted_qty ?? 0) + totalSubQty,
+              pending_qty: nextPending,
+              dispatch_status: nextPending <= 0 ? "substituted" : "partial",
             };
           }
           return item;
         });
-        const alreadyIdx = updated.findIndex(
-          (it) =>
-            String(it.item_id) === String(substSelected.item_id) &&
-            String(it.substitute_for || "") === String(originalItemId)
-        );
-        if (alreadyIdx === -1) {
-          updated.push(substituteItemPayload);
+        for (const subP of substitutePayloads) {
+          const alreadyIdx = updated.findIndex(
+            (it) =>
+              String(it.item_id) === String(subP.item_id) &&
+              String(it.substitute_for || "") === String(originalItemId)
+          );
+          if (alreadyIdx === -1) {
+            updated.push(subP);
+          }
         }
         return updated;
       };
@@ -2989,10 +3019,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           ? { ...prev, medicine_items: applyLocalSubstitute(prev.medicine_items) }
           : prev
       );
-      toast.success(`Substituted with ${substSelected.name}`, { autoClose: 2500 });
+      toast.success(
+        res.data?.message ||
+          (selectedList.length > 1
+            ? `Substituted with ${selectedList.length} items`
+            : `Substituted with ${selectedList[0].name}`),
+        { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false }
+      );
     } catch (err) {
       console.error("Substitute API failed:", err);
-      toast.error("Failed to substitute medicine", { autoClose: 3500 });
+      toast.error("Failed to substitute medicine", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
     }
 
     setSubstituteModal(null);
@@ -3048,7 +3084,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       };
       const res = await apiRequest(`${HmsBaseUrl}delete_ward_request_item/`, "POST", payload);
       if (!res.success || res.data?.success === false) {
-        toast.error(res.error || res.data?.error || "Failed to delete ward request item", { autoClose: 4000 });
+        toast.error(res.data?.error || res.error || res.data?.message || "Failed to delete ward request item", { autoClose: 4000 });
         setDeleteSubmitting(false);
         return;
       }
@@ -3092,7 +3128,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           medicine_items: applyLocalDelete(prev.medicine_items),
         };
       });
-      toast.success(`Deleted ${deleteItemModal.itemName}`, { autoClose: 2500 });
+      toast.success(res.data?.message || `Deleted ${deleteItemModal.itemName}`, { autoClose: 2500 });
       setDeleteItemModal(null);
       setDeleteReason("");
     } catch (err) {
@@ -4125,11 +4161,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           </tr>
                         ) : (
                           items.map((item, idx) => {
-                            const reqQty = Number(item.qty ?? item.requested_qty ?? item.quantity ?? 0);
+                            const reqQty = Number(item.requested_qty ?? item.qty ?? item.quantity ?? 0);
                             const dispQty = Number(item.dispatched_qty || 0);
-                            const pendingQty = item.pending_qty != null
-                              ? Number(item.pending_qty)
-                              : Math.max(0, reqQty - dispQty - Number(item.substituted_qty ?? 0) - Number(item.deleted_qty ?? 0) - Number(item.transferred_qty ?? 0));
+                            const pendingQty = getItemPendingQty(item, Boolean(patient?.is_transferred));
                             const q = isBilled ? reqQty : (pendingQty > 0 ? pendingQty : reqQty);
                             const unitPrice = getUnitPrice(item);
                             const amount = q * unitPrice;
@@ -4180,6 +4214,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                         SUBSTITUTE
                                       </span>
                                     )}
+                                    {!patient.is_transferred && Number(item.transferred_qty || 0) > 0 && (
+                                      <span style={{
+                                        background: "#e0f2fe",
+                                        color: "#0369a1",
+                                        padding: "1px 6px",
+                                        borderRadius: 4,
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        border: "1px solid #bae6fd",
+                                        letterSpacing: "0.02em"
+                                      }}>
+                                        TRANSFERRED{item.transferred_to ? ` → ${item.transferred_to}` : ""}
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td style={{ color: "#475569" }}>{typeName}</td>
@@ -4195,14 +4243,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                     </div>
                                   ) : (() => {
                                     const subQty = Number(item.substituted_qty || 0);
-                                    const isSubstitutedOnly = pendingQty <= 0 && subQty > 0 && dispQty <= 0;
+                                    const transQty = Number(item.transferred_qty || 0);
+                                    const isSubstitutedOnly = pendingQty <= 0 && subQty > 0 && dispQty <= 0 && transQty <= 0;
+                                    const isTransferredOnly = !patient.is_transferred && pendingQty <= 0 && transQty > 0 && dispQty <= 0;
                                     return (
                                       <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e"), fontSize: "0.86rem" }}>
-                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`)}
+                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isTransferredOnly ? "#0284c7" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e")), fontSize: "0.86rem" }}>
+                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isTransferredOnly ? `${transQty} Transferred` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`))}
                                         </span>
                                         <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                          {isSubstitutedOnly ? `(Req: ${reqQty} | Sub: ${subQty})` : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""})`}
+                                          {isTransferredOnly
+                                            ? `(Req: ${reqQty} | Trans: ${transQty})`
+                                            : isSubstitutedOnly
+                                              ? `(Req: ${reqQty} | Sub: ${subQty})`
+                                              : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""}${!patient.is_transferred && transQty > 0 ? ` | Trans: ${transQty}` : ""})`}
                                         </span>
                                       </div>
                                     );
@@ -4270,6 +4324,29 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                       </div>
                                     );
                                   })()}
+                                  {!isBilled && !patient.is_transferred && pendingQty <= 0 && Number(item.transferred_qty || 0) > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled
+                                      title={`Transferred to ${item.transferred_to || "other outlet"}`}
+                                      style={{
+                                        background: "#f1f5f9",
+                                        border: "1px solid #cbd5e1",
+                                        color: "#64748b",
+                                        borderRadius: 6,
+                                        padding: "4px 10px",
+                                        fontSize: "0.72rem",
+                                        fontWeight: 700,
+                                        cursor: "not-allowed",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 4,
+                                      }}
+                                    >
+                                      <Lock size={12} />
+                                      Transferred
+                                    </button>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -4288,34 +4365,30 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       <span>• Total ₹{formatCurrency(modalPrescriptionTotal)}</span>
                     </div>
                     <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedPatientModal(null);
-                          setPrintPatient(patient);
-                        }}
-                        style={{
-                          background: "#ffffff",
-                          border: "1px solid #e2e8f0",
-                          borderRadius: 8,
-                          padding: "8px 18px",
-                          fontSize: "0.8rem",
-                          fontWeight: 700,
-                          color: "#334155",
-                          cursor: "pointer"
-                        }}
-                      >
-                        Print
-                      </button>
+                      {isBilled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPatientModal(null);
+                            setPrintPatient(patient);
+                          }}
+                          style={{
+                            background: "#ffffff",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: 8,
+                            padding: "8px 18px",
+                            fontSize: "0.8rem",
+                            fontWeight: 700,
+                            color: "#334155",
+                            cursor: "pointer"
+                          }}
+                        >
+                          Print
+                        </button>
+                      )}
                       {!isBilled && !patient.is_transferred && items.some((it) => {
                         if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return false;
-                        const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
-                        const dispQ = Number(it.dispatched_qty ?? 0);
-                        const subQ = Number(it.substituted_qty ?? 0);
-                        const delQ = Number(it.deleted_qty ?? 0);
-                        const transQ = Number(it.transferred_qty ?? 0);
-                        const pendQ = Number(it.pending_qty ?? Math.max(0, origQ - dispQ - subQ - delQ - transQ));
-                        return pendQ > 0;
+                        return getItemPendingQty(it, false) > 0;
                       }) && (
                         <button
                           type="button"
@@ -4323,12 +4396,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             const consumableItems = items
                               .map((it) => {
                                 if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return null;
-                                const origQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
-                                const dispQ = Number(it.dispatched_qty ?? 0);
-                                const subQ = Number(it.substituted_qty ?? 0);
-                                const delQ = Number(it.deleted_qty ?? 0);
-                                const transQ = Number(it.transferred_qty ?? 0);
-                                const maxPending = Number(it.pending_qty ?? Math.max(0, origQ - dispQ - subQ - delQ - transQ));
+                                const maxPending = getItemPendingQty(it, false);
                                 if (maxPending <= 0) return null;
                                 return {
                                   ...it,
@@ -4561,10 +4629,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       });
                       const body = res?.data ?? {};
                       if (!res.success || body.success === false) {
-                        toast.error(res.error || body.error || "Failed to transfer items.");
+                        toast.error(body.error || res.error || body.message || "Failed to transfer items.", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
                         return;
                       }
-                      toast.success(body.message || "Consumable items transferred successfully.");
+                      toast.success(body.message || "Consumable items transferred successfully.", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
                       setTransferModal(null);
                       fetchMedicineChart(true);
                     } catch (err) {
@@ -4607,13 +4675,23 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               <ModalCloseBtn onClick={() => setSubstituteModal(null)}>X</ModalCloseBtn>
             </ModalHeader>
             <ModalBody>
-              <div style={{ background: "#f8fafc", border: `1.5px solid ${T.border}`, borderRadius: 10, padding: "12px 16px", marginBottom: 18, fontSize: "0.83rem", color: T.slateMid }}>
-                <span style={{ color: T.slateMuted, fontSize: "0.75rem", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
-                  Replacing Prescription Item
-                </span>
-                <span style={{ fontWeight: 800, color: T.slateDark, fontSize: "0.95rem" }}>
-                  {substituteModal.originalItemName || `Item ID ${substituteModal.originalItemId}`}
-                </span>
+              <div style={{ background: "#f8fafc", border: `1.5px solid ${T.border}`, borderRadius: 10, padding: "12px 16px", marginBottom: 18, fontSize: "0.83rem", color: T.slateMid, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <div>
+                  <span style={{ color: T.slateMuted, fontSize: "0.75rem", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 3 }}>
+                    Replacing Prescription Item
+                  </span>
+                  <span style={{ fontWeight: 800, color: T.slateDark, fontSize: "0.95rem" }}>
+                    {substituteModal.originalItemName || `Item ID ${substituteModal.originalItemId}`}
+                  </span>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <span style={{ color: T.slateMuted, fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 2 }}>
+                    Pending Qty
+                  </span>
+                  <span style={{ fontWeight: 800, color: "#0f766e", fontSize: "0.95rem" }}>
+                    {substituteModal.maxPending ?? 0}
+                  </span>
+                </div>
               </div>
 
               <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: T.slateMid, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
@@ -4652,8 +4730,18 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                           key={`${med.item_id}-${idx}`}
                           onMouseDown={e => e.preventDefault()}
                           onClick={() => {
+                            setSubstItems((prev) => {
+                              if (prev.some((x) => String(x.item_id) === String(med.item_id))) {
+                                toast.info(`${med.name} is already added.`);
+                                return prev;
+                              }
+                              const used = prev.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+                              const maxP = Number(substituteModal.maxPending || 1);
+                              const defaultQ = Math.max(1, maxP - used);
+                              return [...prev, { ...med, qty: defaultQ }];
+                            });
                             setSubstSelected(med);
-                            setSubstSearch(med.name);
+                            setSubstSearch("");
                             setSubstDropOpen(false);
                           }}
                         >
@@ -4677,25 +4765,83 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 )}
               </div>
 
-              {substSelected && (
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 14, padding: "8px 16px", background: "#f0fdfa", border: "1.5px solid #99f6e4", borderRadius: 20, fontSize: "0.82rem", fontWeight: 700, color: "#0f766e" }}>
-                  <Pill size={15} />
-                  <span>{substSelected.name}</span>
-                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.75rem", color: T.slateMuted }}>
-                    (₹{substSelected.mrp} • Stock {substSelected.available_stock})
-                  </span>
-                  <button
-                    onClick={() => { setSubstSelected(null); setSubstSearch(""); }}
-                    style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", marginLeft: 4, display: "flex", alignItems: "center" }}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
+              {substItems.length > 0 && (() => {
+                const maxP = Number(substituteModal.maxPending || 0);
+                const totalSel = substItems.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+                const rem = Math.max(0, maxP - totalSel);
+                return (
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", fontWeight: 700, color: T.slateMid, marginBottom: 6 }}>
+                      <span>Selected Substitutes ({substItems.length})</span>
+                      <span style={{ color: totalSel > maxP ? "#dc2626" : "#0f766e" }}>
+                        Allocated: {totalSel} / {maxP} (Remaining: {rem})
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 190, overflowY: "auto" }}>
+                      {substItems.map((sub, idx) => (
+                        <div
+                          key={`${sub.item_id}-${idx}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                            padding: "8px 12px",
+                            background: "#f0fdfa",
+                            border: "1.5px solid #99f6e4",
+                            borderRadius: 10,
+                            fontSize: "0.82rem",
+                            fontWeight: 700,
+                            color: "#0f766e",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                            <Pill size={15} />
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub.name}</span>
+                            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.73rem", color: T.slateMuted, whiteSpace: "nowrap" }}>
+                              (₹{sub.mrp} • Stock {sub.available_stock})
+                            </span>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <span style={{ fontSize: "0.72rem", color: T.slateMuted }}>Qty</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={maxP}
+                              step="any"
+                              value={sub.qty}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSubstItems((prev) => prev.map((row, rIdx) => (rIdx === idx ? { ...row, qty: val } : row)));
+                              }}
+                              style={{
+                                width: 64,
+                                padding: "4px 6px",
+                                borderRadius: 6,
+                                border: `1.5px solid ${T.border}`,
+                                fontSize: "0.82rem",
+                                textAlign: "right",
+                                background: "#fff",
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setSubstItems((prev) => prev.filter((_, rIdx) => rIdx !== idx))}
+                              style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", display: "flex", alignItems: "center" }}
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </ModalBody>
             <ModalFooter>
               <SecondaryBtn onClick={() => setSubstituteModal(null)}>Cancel</SecondaryBtn>
-              <PrimaryBtn disabled={!substSelected} onClick={handleSubstituteConfirm}>
+              <PrimaryBtn disabled={substItems.length === 0} onClick={handleSubstituteConfirm}>
                 <Repeat size={15} />
                 Confirm Substitute
               </PrimaryBtn>
