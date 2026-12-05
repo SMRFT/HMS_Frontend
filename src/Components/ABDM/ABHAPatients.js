@@ -15,12 +15,14 @@ const modalFadeIn = keyframes`
 const Container = styled.div`
   padding: 30px;
   background-color: #f8fafc;
-  height: calc(100vh - 60px);
+  min-height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
   font-family: 'Inter', sans-serif;
-  overflow: hidden;
   box-sizing: border-box;
+  @media (max-width: 768px) {
+    padding: 16px;
+  }
 `;
 
 const ContentArea = styled.div`
@@ -40,33 +42,74 @@ const ContentArea = styled.div`
   }
 `;
 
+const TopBanner = styled.div`
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 60%, #14b8a6 100%);
+  border-radius: 18px;
+  padding: 22px 26px;
+  color: #ffffff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  box-shadow: 0 12px 30px rgba(13, 148, 136, 0.22);
+  margin-bottom: 20px;
+  @media (max-width: 768px) {
+    padding: 18px;
+    border-radius: 14px;
+  }
+  h2 {
+    margin: 0 0 4px 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+  p {
+    margin: 0;
+    font-size: 0.88rem;
+    opacity: 0.9;
+  }
+`;
+
+const RefreshBtn = styled.button`
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  &:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+`;
+
 const Header = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
-  gap: 16px;
-`;
-
-const Title = styled.h2`
-  color: #0f172a;
-  font-size: 24px;
-  font-weight: 700;
-  margin: 0;
-  letter-spacing: -0.5px;
-  white-space: nowrap;
+  margin-bottom: 20px;
+  gap: 14px;
+  flex-wrap: wrap;
 `;
 
 const ControlsContainer = styled.div`
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
 `;
 
 const SearchContainer = styled.div`
   position: relative;
-  width: 100%;
-  max-width: 300px;
+  flex: 1;
+  min-width: 220px;
+  max-width: 340px;
+  @media (max-width: 768px) {
+    max-width: 100%;
+    width: 100%;
+  }
 `;
 
 const SearchInput = styled.input`
@@ -83,8 +126,8 @@ const SearchInput = styled.input`
 
   &:focus {
     outline: none;
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.2);
   }
 `;
 
@@ -115,8 +158,8 @@ const Select = styled.select`
 
   &:focus {
     outline: none;
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.2);
   }
 `;
 
@@ -130,7 +173,7 @@ const ViewToggle = styled.div`
 const ToggleButton = styled.button`
   border: none;
   background: ${props => props.active ? 'white' : 'transparent'};
-  color: ${props => props.active ? '#0f172a' : '#64748b'};
+  color: ${props => props.active ? '#0f766e' : '#64748b'};
   box-shadow: ${props => props.active ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'};
   border-radius: 6px;
   padding: 6px 12px;
@@ -141,14 +184,18 @@ const ToggleButton = styled.button`
   transition: all 0.2s;
 
   &:hover {
-    color: #0f172a;
+    color: #0f766e;
   }
 `;
 
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
 `;
 
 const Card = styled.div`
@@ -201,8 +248,8 @@ const EmptyPhoto = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
-  color: #4f46e5;
+  background: linear-gradient(135deg, #ccfbf1 0%, #99f6e4 100%);
+  color: #0f766e;
   font-weight: 600;
   font-size: 20px;
 `;
@@ -451,7 +498,7 @@ const LoadingSpinner = styled.div`
   width: 40px;
   height: 40px;
   border: 4px solid #e2e8f0;
-  border-top-color: #3b82f6;
+  border-top-color: #0d9488;
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin: 100px auto;
@@ -479,7 +526,9 @@ const ABHAPatients = () => {
   const fetchPatients = async () => {
     try {
       const url = process.env.REACT_APP_BACKEND_HMS_BASE_URL + 'abha-profiles/';
-      const response = await fetch(url);
+      const response = await fetch(url, {
+        headers: { Authorization: localStorage.getItem("access_token") || "" },
+      });
       if (response.ok) {
         const data = await response.json();
         setPatients(data);
@@ -519,9 +568,15 @@ const ABHAPatients = () => {
 
   return (
     <Container>
+      <TopBanner>
+        <div>
+          <h2>ABHA Linked Patients ({filteredPatients.length})</h2>
+          <p>View and filter verified ABHA profiles registered in HMS</p>
+        </div>
+        <RefreshBtn onClick={fetchPatients}>Refresh Profiles</RefreshBtn>
+      </TopBanner>
+
       <Header>
-        <Title>ABHA Profiles ({filteredPatients.length})</Title>
-        
         <ControlsContainer>
           <SearchContainer>
             <SearchIcon fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -647,7 +702,7 @@ const ABHAPatients = () => {
                     </ListPhotoContainer>
                   </Td>
                   <Td><strong>{p.first_name} {p.last_name}</strong></Td>
-                  <Td><span style={{ fontFamily: 'monospace', color: '#4f46e5' }}>{p.abha_number}</span></Td>
+                  <Td><span style={{ fontFamily: 'monospace', color: '#0f766e' }}>{p.abha_number}</span></Td>
                   <Td>{p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : p.gender || '-'}</Td>
                   <Td>{p.abha_mobile || '-'}</Td>
                   <Td>
@@ -691,7 +746,7 @@ const ABHAPatients = () => {
                   <h2 style={{margin: '0 0 8px 0', fontSize: '24px', color: '#0f172a'}}>
                     {selectedPatient.first_name} {selectedPatient.last_name}
                   </h2>
-                  <AbhaNumber style={{fontSize: '16px', background: '#e0e7ff', color: '#4f46e5'}}>
+                  <AbhaNumber style={{fontSize: '16px', background: '#ccfbf1', color: '#0f766e'}}>
                     {selectedPatient.abha_number}
                   </AbhaNumber>
                 </ProfileTitle>
