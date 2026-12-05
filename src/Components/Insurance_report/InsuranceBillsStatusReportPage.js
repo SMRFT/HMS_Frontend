@@ -389,7 +389,8 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                         'Paid By Patient': r.paid_by_patient,
                         'Disallowed Amount': r.disallowed_amount,
                         'DUE': r.due_amount,
-                        'Settlement Duration': r.settlement_duration
+                        'Settlement Duration': r.settlement_duration,
+                        'Status': r.status || (r.is_cancelled ? 'CANCELLED' : 'BILLED')
                     });
                 });
             });
@@ -626,19 +627,20 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                 <th className="num-col no-print">Disallowed Amount</th>
                                 <th className="num-col">DUE</th>
                                 <th>Settlement Duration</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             {Object.keys(paginatedGroupedData).length === 0 ? (
                                 <tr>
-                                    <td colSpan={22} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+                                    <td colSpan={23} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                         No record found
                                     </td>
                                 </tr>
                             ) : Object.entries(paginatedGroupedData).map(([compName, items]) => (
                                 <React.Fragment key={compName}>
                                     <tr className="company-row">
-                                        <td colSpan={22}>Company Name : {compName}</td>
+                                        <td colSpan={23}>Company Name : {compName}</td>
                                     </tr>
                                     {items.map((r, idx) => (
                                         <tr key={idx}>
@@ -664,6 +666,9 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                             <td className="num-col no-print">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
                                             <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
                                             <td>{r.settlement_duration || ''}</td>
+                                            <td style={{ fontWeight: (r.status === 'CANCELLED' || r.is_cancelled || (r.status || '').includes('ESTIMATE')) ? 700 : 500, color: (r.status === 'CANCELLED' || r.is_cancelled) ? '#dc2626' : ((r.status || '').includes('ESTIMATE') ? '#d97706' : 'inherit') }}>
+                                                {r.status || (r.is_cancelled ? 'CANCELLED' : 'BILLED')}
+                                            </td>
                                         </tr>
                                     ))}
                                 </React.Fragment>
@@ -680,6 +685,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                 <td className="num-col">{Number(grandTotal.total_paid_by_patient || 0).toFixed(2)}</td>
                                 <td className="num-col no-print">{Number(grandTotal.total_disallowed_amount || 0).toFixed(2)}</td>
                                 <td className="num-col">{Number(grandTotal.total_due_amount || 0).toFixed(2)}</td>
+                                <td></td>
                                 <td></td>
                             </tr>
                         </tbody>
@@ -731,13 +737,14 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                     <th className="num-col no-print">Disallowed Amount</th>
                                     <th className="num-col">DUE</th>
                                     <th>Settlement Duration</th>
+                                    <th>Status</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {Object.entries(groupedData).map(([compName, items]) => (
                                     <React.Fragment key={compName}>
                                         <tr className="company-row">
-                                            <td colSpan={22}>Company Name : {compName}</td>
+                                            <td colSpan={23}>Company Name : {compName}</td>
                                         </tr>
                                         {items.map((r, idx) => (
                                             <tr key={idx}>
@@ -763,6 +770,9 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                                 <td className="num-col no-print">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
                                                 <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
                                                 <td>{r.settlement_duration || ''}</td>
+                                                <td style={{ fontWeight: (r.status === 'CANCELLED' || r.is_cancelled) ? 700 : 500, color: (r.status === 'CANCELLED' || r.is_cancelled) ? '#dc2626' : 'inherit' }}>
+                                                    {r.status || (r.is_cancelled ? 'CANCELLED' : 'BILLED')}
+                                                </td>
                                             </tr>
                                         ))}
                                     </React.Fragment>
@@ -777,6 +787,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                     <td className="num-col">{Number(grandTotal.total_paid_by_patient || 0).toFixed(2)}</td>
                                     <td className="num-col no-print">{Number(grandTotal.total_disallowed_amount || 0).toFixed(2)}</td>
                                     <td className="num-col">{Number(grandTotal.total_due_amount || 0).toFixed(2)}</td>
+                                    <td></td>
                                     <td></td>
                                 </tr>
                             </tbody>
