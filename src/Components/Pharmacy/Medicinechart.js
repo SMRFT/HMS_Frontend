@@ -51,6 +51,9 @@ const Hmsbaseurl = getBaseUrl();
 // --------- Global Font ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 const GlobalStyle = createGlobalStyle`
   @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap');
+  .Toastify__toast-container {
+    z-index: 99999 !important;
+  }
 `;
 
 // --------- Keyframe Animations ------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2015,6 +2018,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [deleteItemModal, setDeleteItemModal] = useState(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [chartToast, setChartToast] = useState(null);
+
+  const showChartToast = useCallback((type, message) => {
+    const id = Date.now();
+    setChartToast({ id, type, message });
+    setTimeout(() => {
+      setChartToast((prev) => (prev && prev.id === id ? null : prev));
+    }, 3500);
+  }, []);
   const [transferModal, setTransferModal] = useState(null);
   const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [currentPage, setCurrentPage]         = useState(1);
@@ -2575,45 +2588,54 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     }
   }, [substSearch, fetchMedicines]);
 
-  // --------- Filter based strictly on created_date ----------------
+  // --------- Filter based strictly on ward_request_date ----------------
   const dateFilteredData = useMemo(() => {
     return medicineData.filter((patient) => {
       if (!fromDate && !toDate) return true;
-      const rawCreated = extractWardDate(patient.created_date || patient.ward_request_date || patient.bill_date);
+      const rawCreated = extractWardDate(patient.ward_request_date || patient.bill_date || patient.created_date);
       if (fromDate && (!rawCreated || rawCreated < fromDate)) return false;
       if (toDate   && (!rawCreated || rawCreated > toDate))   return false;
       return true;
     });
   }, [medicineData, fromDate, toDate]);
 
-  // Helper to determine if a prescription is an OT Request
-  const isOtPatient = (p) => {
+  // Helper to determine if a prescription is a CATH Request
+  const isCathPatient = (p) => {
     const bm = String(p.billing_mode || p.billingMode || "").toUpperCase();
     const reqNo = String(p.request_no || "").toUpperCase();
-    if (bm.includes("CATH") || reqNo.startsWith("CATH")) return false;
+    return bm.includes("CATH") || reqNo.startsWith("CATH");
+  };
+
+  // Helper to determine if a prescription is an OT Request
+  const isOtPatient = (p) => {
+    if (isCathPatient(p)) return false;
+    const bm = String(p.billing_mode || p.billingMode || "").toUpperCase();
+    const reqNo = String(p.request_no || "").toUpperCase();
     const rNo = String(p.room_no || "").toUpperCase();
     const wName = String(p.ward_name || "").toUpperCase();
     return bm.includes("OT") || reqNo.startsWith("OT") || rNo.includes("OT") || wName.includes("OT");
   };
 
-  // Pre-calculate counts of OT and Ward within dateFilteredData for the filter selector
+  // Pre-calculate counts of OT, CATH, and Ward within dateFilteredData for the filter selector
   const modeCounts = useMemo(() => {
     let ot = 0;
+    let cath = 0;
     let ward = 0;
     dateFilteredData.forEach((p) => {
-      if (isOtPatient(p)) ot += 1;
+      if (isCathPatient(p)) cath += 1;
+      else if (isOtPatient(p)) ot += 1;
       else ward += 1;
     });
-    return { ot, ward, all: dateFilteredData.length };
+    return { ot, cath, ward, all: dateFilteredData.length };
   }, [dateFilteredData]);
 
-  // --------- Filter based on billing_mode ("ALL", "OT REQUEST", "WARD REQUEST") ----------
+  // --------- Filter based on billing_mode ("ALL", "OT REQUEST", "CATH REQUEST", "WARD REQUEST") ----------
   const modeFilteredData = useMemo(() => {
     return dateFilteredData.filter((p) => {
       if (billingModeFilter === "ALL") return true;
-      const isOt = isOtPatient(p);
-      if (billingModeFilter === "OT REQUEST") return isOt;
-      if (billingModeFilter === "WARD REQUEST") return !isOt;
+      if (billingModeFilter === "CATH REQUEST") return isCathPatient(p);
+      if (billingModeFilter === "OT REQUEST") return isOtPatient(p);
+      if (billingModeFilter === "WARD REQUEST") return !isCathPatient(p) && !isOtPatient(p);
       return true;
     });
   }, [dateFilteredData, billingModeFilter]);
@@ -2790,8 +2812,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           });
           return;
         }
-        console.error("convert_ward_to_bill API error:", res.error || body.error);
-        toast.error(res.error || body.error || "Failed to convert to bill", { autoClose: 4500 });
+        const errTxt = res.error || body.error || "Failed to convert to bill";
+        console.error("convert_ward_to_bill API error:", errTxt);
+        showChartToast("error", errTxt);
+        toast.error(errTxt, { autoClose: 4500 });
         return;
       }
 
@@ -2832,7 +2856,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         .filter(it => Number(it.qty || 0) > 0);
 
       if (normalizedItems.length === 0) {
-        toast.info("All items in this prescription have already been fully dispatched and billed.", { autoClose: 4000 });
+        const infoTxt = "All items in this prescription have already been fully dispatched and billed.";
+        showChartToast("info", infoTxt);
+        toast.info(infoTxt, { autoClose: 4000 });
         return;
       }
 
@@ -3037,7 +3063,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   // --------- 48-Hour Delete Lock & Delete Ward Request Item Handlers ---------
   const getDeleteLockState = (rawDate) => {
     if (!rawDate) return { locked: true, remainingHours: 48 };
-    const dt = new Date(rawDate);
+    const dt = new Date(ensureUtcIso(rawDate));
     if (isNaN(dt.getTime())) return { locked: true, remainingHours: 48 };
     const elapsedHrs = (Date.now() - dt.getTime()) / (1000 * 60 * 60);
     if (elapsedHrs < 48) {
@@ -3054,9 +3080,11 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return;
     }
     setDeleteReason("");
+    setDeleteError("");
     setDeleteItemModal({
       wardRequestId: patient.ward_request_id ?? patient.Bill_id ?? patient.bill_id,
       requestNo: patient.request_no || patient.requestNo || "",
+      transferId: patient.is_transferred ? (patient.transfer_id || null) : null,
       item,
       itemName: item.item_name || item.medicine_name || `Item #${item.item_id}`,
       deletedQty: pendingQty,
@@ -3067,14 +3095,17 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     if (!deleteItemModal) return;
     const reason = deleteReason.trim();
     if (!reason) {
+      setDeleteError("Please enter a reason for deleting this item.");
       toast.warning("Please enter a reason for deleting this item.", { autoClose: 2500 });
       return;
     }
+    setDeleteError("");
     setDeleteSubmitting(true);
     try {
       const payload = {
         ward_request_id: deleteItemModal.wardRequestId,
         deleted_remarks: reason,
+        ...(deleteItemModal.transferId ? { transfer_id: deleteItemModal.transferId } : {}),
         items: [
           {
             item_id: deleteItemModal.item.item_id,
@@ -3084,7 +3115,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       };
       const res = await apiRequest(`${HmsBaseUrl}delete_ward_request_item/`, "POST", payload);
       if (!res.success || res.data?.success === false) {
-        toast.error(res.data?.error || res.error || res.data?.message || "Failed to delete ward request item", { autoClose: 4000 });
+        const errMsg = res.data?.error || res.error || res.data?.message || "Failed to delete ward request item";
+        setDeleteError(errMsg);
+        showChartToast("error", errMsg);
+        toast.error(errMsg, { autoClose: 4000 });
         setDeleteSubmitting(false);
         return;
       }
@@ -3118,21 +3152,29 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           };
         })
       );
-      setSelectedPatientModal((prev) => {
-        if (!prev) return prev;
-        const pId = prev.ward_request_id ?? prev.Bill_id ?? prev.bill_id;
-        if (String(pId) !== String(deleteItemModal.wardRequestId)) return prev;
-        return {
-          ...prev,
-          ...(newWrStatus ? { billing_status: newWrStatus, ward_request_status: newWrStatus } : {}),
-          medicine_items: applyLocalDelete(prev.medicine_items),
-        };
-      });
-      toast.success(res.data?.message || `Deleted ${deleteItemModal.itemName}`, { autoClose: 2500 });
+      if (String(newWrStatus || "").toLowerCase() === "cancelled") {
+        setSelectedPatientModal(null);
+      } else {
+        setSelectedPatientModal((prev) => {
+          if (!prev) return prev;
+          const pId = prev.ward_request_id ?? prev.Bill_id ?? prev.bill_id;
+          if (String(pId) !== String(deleteItemModal.wardRequestId)) return prev;
+          return {
+            ...prev,
+            ...(newWrStatus ? { billing_status: newWrStatus, ward_request_status: newWrStatus } : {}),
+            medicine_items: applyLocalDelete(prev.medicine_items),
+          };
+        });
+      }
+      const successMsg = res.data?.message || `Deleted ${deleteItemModal.itemName}`;
+      showChartToast("success", successMsg);
+      toast.success(successMsg, { autoClose: 3000 });
       setDeleteItemModal(null);
       setDeleteReason("");
+      fetchMedicineChart(true);
     } catch (err) {
       console.error("delete_ward_request_item failed:", err);
+      showChartToast("error", "Failed to delete item");
       toast.error("Failed to delete item", { autoClose: 3500 });
     } finally {
       setDeleteSubmitting(false);
@@ -3294,6 +3336,14 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 title="Filter by OT Request"
               >
                 🏥 OT Request <span className="mode-badge">{modeCounts.ot}</span>
+              </ModeFilterBtn>
+              <ModeFilterBtn
+                type="button"
+                $active={billingModeFilter === "CATH REQUEST"}
+                onClick={() => { setBillingModeFilter("CATH REQUEST"); setCurrentPage(1); }}
+                title="Filter by CATH Request"
+              >
+                🫀 CATH Request <span className="mode-badge">{modeCounts.cath}</span>
               </ModeFilterBtn>
               <ModeFilterBtn
                 type="button"
@@ -3563,10 +3613,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "nowrap" }}>
                                 <span style={{ fontWeight: 700, fontSize: "0.76rem", color: "#0f172a", whiteSpace: "nowrap" }}>
-                                  {formatDateOnly(patient.created_date || patient.ward_request_date || patient.bill_date)}
+                                  {formatDateOnly(patient.ward_request_date || patient.bill_date || patient.created_date)}
                                 </span>
                                 <span style={{ fontSize: "0.72rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                  {formatTimeOnly(patient.created_date || patient.ward_request_date || patient.bill_date)}
+                                  {formatTimeOnly(patient.ward_request_date || patient.bill_date || patient.created_date)}
                                 </span>
                               </div>
                               {reqNo ? (
@@ -4228,6 +4278,23 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                         TRANSFERRED{item.transferred_to ? ` → ${item.transferred_to}` : ""}
                                       </span>
                                     )}
+                                    {(Number(item.deleted_qty || 0) > 0 || String(item.dispatch_status || "").toLowerCase() === "deleted") && (
+                                      <span
+                                        title={item.deleted_remarks ? `Reason: ${item.deleted_remarks}` : "Deleted"}
+                                        style={{
+                                          background: "#fef2f2",
+                                          color: "#dc2626",
+                                          padding: "1px 6px",
+                                          borderRadius: 4,
+                                          fontSize: "0.68rem",
+                                          fontWeight: 700,
+                                          border: "1px solid #fecaca",
+                                          letterSpacing: "0.02em"
+                                        }}
+                                      >
+                                        DELETED
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td style={{ color: "#475569" }}>{typeName}</td>
@@ -4244,19 +4311,23 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                   ) : (() => {
                                     const subQty = Number(item.substituted_qty || 0);
                                     const transQty = Number(item.transferred_qty || 0);
+                                    const delQty = Number(item.deleted_qty || 0);
+                                    const isDeletedOnly = pendingQty <= 0 && (delQty > 0 || String(item.dispatch_status || "").toLowerCase() === "deleted") && dispQty <= 0 && subQty <= 0 && transQty <= 0;
                                     const isSubstitutedOnly = pendingQty <= 0 && subQty > 0 && dispQty <= 0 && transQty <= 0;
                                     const isTransferredOnly = !patient.is_transferred && pendingQty <= 0 && transQty > 0 && dispQty <= 0;
                                     return (
                                       <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isTransferredOnly ? "#0284c7" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e")), fontSize: "0.86rem" }}>
-                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isTransferredOnly ? `${transQty} Transferred` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`))}
+                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isDeletedOnly ? "#dc2626" : (isTransferredOnly ? "#0284c7" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e"))), fontSize: "0.86rem" }}>
+                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isDeletedOnly ? `${delQty || reqQty} Deleted` : (isTransferredOnly ? `${transQty} Transferred` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`)))}
                                         </span>
                                         <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                          {isTransferredOnly
-                                            ? `(Req: ${reqQty} | Trans: ${transQty})`
-                                            : isSubstitutedOnly
-                                              ? `(Req: ${reqQty} | Sub: ${subQty})`
-                                              : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""}${!patient.is_transferred && transQty > 0 ? ` | Trans: ${transQty}` : ""})`}
+                                          {isDeletedOnly
+                                            ? `(Req: ${reqQty} | Del: ${delQty || reqQty})`
+                                            : isTransferredOnly
+                                              ? `(Req: ${reqQty} | Trans: ${transQty})`
+                                              : isSubstitutedOnly
+                                                ? `(Req: ${reqQty} | Sub: ${subQty})`
+                                                : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""}${delQty > 0 ? ` | Del: ${delQty}` : ""}${!patient.is_transferred && transQty > 0 ? ` | Trans: ${transQty}` : ""})`}
                                         </span>
                                       </div>
                                     );
@@ -4450,7 +4521,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         >
                           ✓ Billed {patient.bill_no ? `(#${patient.bill_no})` : ""}
                         </span>
-                      ) : (
+                      ) : String(patient.ward_request_status || patient.billing_status || "").toLowerCase() === "cancelled" ? null : (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -5322,6 +5393,39 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         </ModalOverlay>,
         document.body
       )}
+      {chartToast && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            top: 20,
+            right: 24,
+            zIndex: 99999,
+            minWidth: 280,
+            maxWidth: 440,
+            padding: "12px 16px",
+            borderRadius: 10,
+            background: chartToast.type === "error" ? "#dc2626" : "#0f766e",
+            color: "#ffffff",
+            fontWeight: 600,
+            fontSize: "0.86rem",
+            boxShadow: "0 10px 25px rgba(0,0,0,0.22)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <span>{chartToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setChartToast(null)}
+            style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", fontWeight: 700, fontSize: "0.95rem" }}
+          >
+            ✕
+          </button>
+        </div>,
+        document.body
+      )}
       {deleteItemModal && createPortal(
         <ModalOverlay onClick={() => !deleteSubmitting && setDeleteItemModal(null)}>
           <ModalBox style={{ width: 460, maxWidth: "95vw" }} onClick={e => e.stopPropagation()}>
@@ -5336,6 +5440,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               <div style={{ fontSize: "0.86rem", color: "#334155", marginBottom: 10 }}>
                 Item: <strong>{deleteItemModal.itemName}</strong> (Qty: <strong>{deleteItemModal.deletedQty}</strong>)
               </div>
+              {deleteError && (
+                <div style={{
+                  background: "#fef2f2",
+                  border: "1px solid #fecaca",
+                  color: "#b91c1c",
+                  borderRadius: 8,
+                  padding: "8px 10px",
+                  fontSize: "0.82rem",
+                  fontWeight: 600,
+                  marginBottom: 10,
+                }}>
+                  {deleteError}
+                </div>
+              )}
               <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#475569", marginBottom: 6 }}>
                 Reason for Delete <span style={{ color: "#dc2626" }}>*</span>
               </label>

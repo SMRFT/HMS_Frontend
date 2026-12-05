@@ -811,6 +811,52 @@ const formatDateTime = (raw) => {
   return formatDate(raw);
 };
 
+// ─── Indian Rupees in Words Helper ──────────────────────────────────────────
+const numberToWords = (num) => {
+  const n = Math.floor(Math.abs(Number(num) || 0));
+  if (n === 0) return "Rupees Zero Only";
+
+  const a = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen"
+  ];
+  const b = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const inWords = (val) => {
+    let str = "";
+    if (val > 9999999) {
+      str += inWords(Math.floor(val / 10000000)) + " Crore ";
+      val %= 10000000;
+    }
+    if (val > 99999) {
+      str += inWords(Math.floor(val / 100000)) + " Lakh ";
+      val %= 100000;
+    }
+    if (val > 999) {
+      str += inWords(Math.floor(val / 1000)) + " Thousand ";
+      val %= 1000;
+    }
+    if (val > 99) {
+      str += inWords(Math.floor(val / 100)) + " Hundred ";
+      val %= 100;
+    }
+    if (val > 0) {
+      if (str !== "") str += "and ";
+      if (val < 20) str += a[val];
+      else str += b[Math.floor(val / 10)] + (val % 10 !== 0 ? " " + a[val % 10] : "");
+    }
+    return str.trim();
+  };
+
+  const words = inWords(n);
+  const paise = Math.round((Math.abs(Number(num) || 0) - n) * 100);
+  if (paise > 0) {
+    return `Rupees ${words} and ${inWords(paise)} Paise Only`;
+  }
+  return `Rupees ${words} Only`;
+};
+
 // ─── Sales Return Slip HTML Builder (Thermal Monospace Layout) ────────────────
 const buildPrintSlipHtml = (data) => {
   const {
@@ -837,7 +883,6 @@ const buildPrintSlipHtml = (data) => {
     const name = (it.item_name || it.name || "ITEM").toUpperCase();
     const cost = parseFloat(it.re_cost ?? it.return_cost ?? it.price ?? 0).toFixed(2);
     const reQty = it.re_qty ?? it.return_qty ?? 1;
-    const gst = it.gst ? (String(it.gst).includes("%") ? it.gst : `${it.gst}%`) : "5%";
     const batch = it.batch_number || it.batch || "—";
     const expiry = it.expiry_date || it.expiry || "—";
     const amt = parseFloat(it.amount ?? it.return_amount ?? 0).toFixed(2);
@@ -848,7 +893,6 @@ const buildPrintSlipHtml = (data) => {
         <td style="text-align: left; padding: 2.5px 4px; vertical-align: top; max-width: 220px; word-break: break-word;">${name}</td>
         <td style="text-align: right; padding: 2.5px 4px; vertical-align: top; width: 65px;">${cost}</td>
         <td style="text-align: right; padding: 2.5px 4px; vertical-align: top; width: 55px;">${reQty}</td>
-        <td style="text-align: center; padding: 2.5px 4px; vertical-align: top; width: 45px;">${gst}</td>
         <td style="text-align: left; padding: 2.5px 4px; vertical-align: top; width: 95px;">${batch}</td>
         <td style="text-align: center; padding: 2.5px 4px; vertical-align: top; width: 75px;">${expiry}</td>
         <td style="text-align: right; padding: 2.5px 4px; vertical-align: top; width: 75px;">${amt}</td>
@@ -935,7 +979,6 @@ const buildPrintSlipHtml = (data) => {
           <th style="text-align: left;">Particulars</th>
           <th style="text-align: right; width: 65px;">Re.cost</th>
           <th style="text-align: right; width: 55px;">Re.Qty</th>
-          <th style="text-align: center; width: 45px;">Gst</th>
           <th style="text-align: left; width: 95px;">Batch</th>
           <th style="text-align: center; width: 75px;">Expiry</th>
           <th style="text-align: right; width: 75px;">Amount</th>
@@ -955,7 +998,7 @@ const buildPrintSlipHtml = (data) => {
     <div class="divider-double"></div>
     <div style="padding: 2px 0; font-size: 12px;">
       <div><span class="bold">Refund   :</span> ${totalNum}</div>
-      <div>Rupee(s) Only</div>
+      <div>${numberToWords(totalNum)}</div>
     </div>
 
     <div class="divider-double"></div>
@@ -1627,7 +1670,7 @@ const SalesReturn = () => {
         ["UHID:", printSlipData.uhid || printSlipData.op_number || "—"],
         ["Date & Time:", formatDateTime(printSlipData.formatted_datetime || printSlipData.return_bill_date), "Bill Number:", printSlipData.bill_no || "—"],
         [],
-        ["Qty", "Particulars", "Re.cost", "Re.Qty", "Gst", "Batch", "Expiry", "Amount"]
+        ["Qty", "Particulars", "Re.cost", "Re.Qty", "Batch", "Expiry", "Amount"]
       ];
 
       const itemRows = (printSlipData.items || []).map(it => [
@@ -1635,7 +1678,6 @@ const SalesReturn = () => {
         it.item_name || "—",
         parseFloat(it.re_cost ?? it.return_cost ?? 0).toFixed(2),
         it.re_qty ?? it.return_qty ?? 1,
-        it.gst || "5%",
         it.batch_number || "—",
         it.expiry_date || "—",
         parseFloat(it.amount ?? it.return_amount ?? 0).toFixed(2)
@@ -1643,8 +1685,8 @@ const SalesReturn = () => {
 
       const footerRows = [
         [],
-        ["", "", "", "", "", "", "Total:", parseFloat(printSlipData.total_amount || 0).toFixed(2)],
-        ["Refund:", parseFloat(printSlipData.total_amount || 0).toFixed(2), "Rupee(s) Only"],
+        ["", "", "", "", "", "Total:", parseFloat(printSlipData.total_amount || 0).toFixed(2)],
+        ["Refund:", parseFloat(printSlipData.total_amount || 0).toFixed(2), numberToWords(printSlipData.total_amount || 0)],
         [],
         ["Prepared By:", printSlipData.pharmacist_name || "Pharmacist", "", "", "", "", "Pharmacist:"]
       ];
@@ -1684,13 +1726,10 @@ const SalesReturn = () => {
       .map(item => {
         const returnableQty     = parseFloat(item.qty ?? item.quantity ?? 0);               // remaining qty (for price calc)
         const originalBilledQty = parseFloat(item.billed_qty ?? item.qty ?? item.quantity ?? 1); // original bill qty
-        const calculatedPrice   = parseFloat(item.calculated_price ?? 0);  // pro-rated to remaining qty
+        const calculatedPrice   = parseFloat(item.total ?? item.calculated_price ?? 0);  // pro-rated to remaining qty
         const perUnitPrice      = returnableQty > 0 ? calculatedPrice / returnableQty : 0;
         const returnQty         = Number(item.returnQty);
         const returnAmount      = parseFloat((returnQty * perUnitPrice).toFixed(2));
-        const cgstPct           = parseFloat(item.cgst ?? 2.5);
-        const sgstPct           = parseFloat(item.sgst ?? 2.5);
-        const totGst            = (cgstPct + sgstPct) || 5;
 
         // Clean expiry date to YYYY/MM
         let expClean = "—";
@@ -1711,7 +1750,6 @@ const SalesReturn = () => {
           billed_qty:     originalBilledQty,
           return_qty:     returnQty,
           return_cost:    perUnitPrice.toFixed(2),
-          gst:            `${totGst}%`,
           expiry_date:    expClean,
           return_amount:  returnAmount,
         };
@@ -2142,7 +2180,7 @@ const SalesReturn = () => {
                           <BillItemsTh>Returnable Qty</BillItemsTh>
                           <BillItemsTh style={{ textAlign: "center" }}>Disc %</BillItemsTh>
                           <BillItemsTh>Disc Amt (₹)</BillItemsTh>
-                          <BillItemsTh>Calculated Price (₹)</BillItemsTh>
+                          <BillItemsTh>Total Amount (₹)</BillItemsTh>
                           <BillItemsTh>Return Qty</BillItemsTh>
                           <BillItemsTh>Return Amount (₹)</BillItemsTh>
                         </tr>
@@ -2156,7 +2194,7 @@ const SalesReturn = () => {
                             const returnableQty  = parseFloat(item.qty ?? item.quantity ?? 0);          // remaining qty from API
                             const billedQty      = parseFloat(item.billed_qty ?? item.qty ?? item.quantity ?? 0);
                             const alreadyRet     = parseFloat(item.already_returned || 0);
-                            const calcPrice      = parseFloat(item.calculated_price ?? 0); // already pro-rated
+                            const calcPrice      = parseFloat(item.total ?? item.calculated_price ?? 0); // already pro-rated
                             const perUnitPrice   = returnableQty > 0 ? calcPrice / returnableQty : 0;
                             const retAmount      = retQty * perUnitPrice;
                             totalRetQty += retQty;
@@ -2442,7 +2480,6 @@ const SalesReturn = () => {
                       <th style={{ textAlign: "right", padding: "3px 4px", width: "60px", fontWeight: "bold" }}>Re.cost</th>
                       <th style={{ textAlign: "right", padding: "3px 4px", width: "60px", fontWeight: "bold" }}>Rate</th>
                       <th style={{ textAlign: "right", padding: "3px 4px", width: "50px", fontWeight: "bold" }}>Re.Qty</th>
-                      <th style={{ textAlign: "center", padding: "3px 4px", width: "45px", fontWeight: "bold" }}>Gst</th>
                       <th style={{ textAlign: "left", padding: "3px 4px", width: "90px", fontWeight: "bold" }}>Batch</th>
                       <th style={{ textAlign: "center", padding: "3px 4px", width: "70px", fontWeight: "bold" }}>Expiry</th>
                       <th style={{ textAlign: "right", padding: "3px 4px", width: "70px", fontWeight: "bold" }}>Amount</th>
@@ -2455,8 +2492,7 @@ const SalesReturn = () => {
                       const costNum = parseFloat(it.re_cost ?? it.return_cost ?? it.mrp ?? 0);
                       const cost = costNum.toFixed(2);
                       const reQty = it.re_qty ?? it.return_qty ?? 1;
-                      const gstStr = it.gst ? (String(it.gst).includes("%") ? it.gst : `${it.gst}%`) : "5%";
-                      const gstNum = parseFloat(String(gstStr).replace("%", "")) || 0;
+                      const gstNum = parseFloat(String(it.gst || "").replace("%", "")) || 0;
                       const baseRate = (gstNum > 0 ? (costNum / (1 + gstNum / 100)) : costNum).toFixed(2);
                       const batch = it.batch_number || it.batch || "—";
                       const expiry = it.expiry_date || it.expiry || "—";
@@ -2469,7 +2505,6 @@ const SalesReturn = () => {
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{cost}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{baseRate}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{reQty}</td>
-                          <td style={{ textAlign: "center", padding: "3px 4px", verticalAlign: "top" }}>{gstStr}</td>
                           <td style={{ textAlign: "left", padding: "3px 4px", verticalAlign: "top" }}>{batch}</td>
                           <td style={{ textAlign: "center", padding: "3px 4px", verticalAlign: "top" }}>{expiry}</td>
                           <td style={{ textAlign: "right", padding: "3px 4px", verticalAlign: "top" }}>{amt}</td>
@@ -2492,7 +2527,7 @@ const SalesReturn = () => {
                 {/* Refund */}
                 <div style={{ padding: "2px 0", fontSize: "12px" }}>
                   <div><span style={{ fontWeight: "bold" }}>Refund   :</span> {parseFloat(printSlipData.total_amount || 0).toFixed(2)}</div>
-                  <div>Rupee(s) Only</div>
+                  <div>{numberToWords(printSlipData.total_amount || 0)}</div>
                 </div>
 
                 <div style={{ borderTop: "2px double #000", margin: "6px 0" }} />

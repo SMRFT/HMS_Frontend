@@ -4676,8 +4676,12 @@ export default function CentralCashCounter() {
                       <tr style={{ background: "#f1f5f9", textAlign: "left", color: "#475569" }}>
                         <th style={{ padding: "6px 8px" }}>Item Name</th>
                         <th style={{ padding: "6px 8px" }}>Batch</th>
-                        <th style={{ padding: "6px 8px", textAlign: "right" }}>Qty</th>
-                        <th style={{ padding: "6px 8px", textAlign: "right" }}>Disp Qty</th>
+                        <th style={{ padding: "6px 8px", textAlign: "right" }}>
+                          {selectedBill?.source === "ReturnBill" || isRefundBill ? "Billed Qty" : "Qty"}
+                        </th>
+                        <th style={{ padding: "6px 8px", textAlign: "right" }}>
+                          {selectedBill?.source === "ReturnBill" || isRefundBill ? "Return Qty" : "Disp Qty"}
+                        </th>
                         <th style={{ padding: "6px 8px", textAlign: "right" }}>Amount</th>
                       </tr>
                     </thead>
@@ -4686,9 +4690,9 @@ export default function CentralCashCounter() {
                         <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9" }}>
                           <td style={{ padding: "6px 8px", fontWeight: 500 }}>{m.item_name || m.name || (m.item_id ? `Item #${m.item_id}` : "—")}</td>
                           <td style={{ padding: "6px 8px", color: "#64748b" }}>{m.batch_number || "—"}</td>
-                          <td style={{ padding: "6px 8px", textAlign: "right" }}>{m.qty || m.quantity || 0}</td>
-                          <td style={{ padding: "6px 8px", textAlign: "right", color: "#0d9488", fontWeight: 600 }}>{m.dispatched_qty ?? m.qty ?? 0}</td>
-                          <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 600 }}>₹{Number(m.total || m.calculated_price || 0).toFixed(2)}</td>
+                          <td style={{ padding: "6px 8px", textAlign: "right" }}>{m.billed_qty ?? m.qty ?? m.quantity ?? 0}</td>
+                          <td style={{ padding: "6px 8px", textAlign: "right", color: "#0d9488", fontWeight: 600 }}>{m.return_qty ?? m.dispatched_qty ?? m.qty ?? 0}</td>
+                          <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 600 }}>₹{Number(m.return_amount ?? m.amount ?? m.total ?? m.calculated_price ?? 0).toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
