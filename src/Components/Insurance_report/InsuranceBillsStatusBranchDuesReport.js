@@ -670,7 +670,7 @@ const InsuranceBillsStatusBranchDuesReport = ({ embedded = false }) => {
                           <td className="num-col">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
                           <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
                           <td>{r.settlement_duration || ''}</td>
-                          <td>{r.status || 'NOT BILLED'}</td>
+                          <td style={{ fontWeight: (r.status === 'CANCELLED' || r.is_cancelled || (r.status || '').includes('ESTIMATE')) ? 700 : 500, color: (r.status === 'CANCELLED' || r.is_cancelled) ? '#dc2626' : ((r.status || '').includes('ESTIMATE') ? '#d97706' : 'inherit') }}>{r.status || 'NOT BILLED'}</td>
                           <td>{r.old_billno || ''}</td>
                         </tr>
                       ))}
@@ -785,7 +785,7 @@ const InsuranceBillsStatusBranchDuesReport = ({ embedded = false }) => {
                                                         <td className="num-col">{r.disallowed_amount ? Number(r.disallowed_amount).toFixed(2) : ''}</td>
                                                         <td className="num-col">{Number(r.due_amount || 0).toFixed(2)}</td>
                                                         <td>{r.settlement_duration || ''}</td>
-                                                        <td>{r.status || 'NOT BILLED'}</td>
+                                                        <td style={{ fontWeight: (r.status === 'CANCELLED' || r.is_cancelled || (r.status || '').includes('ESTIMATE')) ? 700 : 500, color: (r.status === 'CANCELLED' || r.is_cancelled) ? '#dc2626' : ((r.status || '').includes('ESTIMATE') ? '#d97706' : 'inherit') }}>{r.status || 'NOT BILLED'}</td>
                                                         <td>{r.old_billno || ''}</td>
                                                     </tr>
                                                 ))}

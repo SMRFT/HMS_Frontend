@@ -898,7 +898,15 @@ const InsuranceBillsStatusReport = ({ embedded = false }) => {
                                                     <React.Fragment key={`${compName}-${idx}`}>
                                                         <tr className="item-row-1" style={{ borderBottom: 'none' }}>
                                                             <td>{row.bill_date || ''}</td>
-                                                            <td className="bold">{row.patient_name || ''}</td>
+                                                            <td className="bold">
+                                                                {row.patient_name || ''}
+                                                                {(row.status === 'CANCELLED' || row.is_cancelled) && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5' }}>CANCELLED</span>
+                                                                )}
+                                                                {(row.status || '').includes('ESTIMATE') && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fef3c7', color: '#d97706', border: '1px solid #fcd34d' }}>ESTIMATE / UNBILLED</span>
+                                                                )}
+                                                            </td>
                                                             <td className="text-right">₹{Number(row.bill_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                             <td>{row.despatch_date || ''}</td>
                                                             <td>{row.settlement_date || ''}</td>
@@ -1015,7 +1023,15 @@ const InsuranceBillsStatusReport = ({ embedded = false }) => {
                                                     <React.Fragment key={`${compName}-${idx}`}>
                                                         <tr className="item-row-1" style={{ borderBottom: 'none' }}>
                                                             <td>{row.bill_date || ''}</td>
-                                                            <td className="bold">{row.patient_name || ''}</td>
+                                                            <td className="bold">
+                                                                {row.patient_name || ''}
+                                                                {(row.status === 'CANCELLED' || row.is_cancelled) && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5' }}>CANCELLED</span>
+                                                                )}
+                                                                {(row.status || '').includes('ESTIMATE') && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fef3c7', color: '#d97706', border: '1px solid #fcd34d' }}>ESTIMATE / UNBILLED</span>
+                                                                )}
+                                                            </td>
                                                             <td className="text-right">₹{Number(row.bill_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                             <td>{row.despatch_date || ''}</td>
                                                             <td>{row.settlement_date || ''}</td>
