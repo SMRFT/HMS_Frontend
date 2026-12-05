@@ -284,7 +284,8 @@ import {
   DrugGRNGeneralReport,
   DrugIntentReturnReport,
   DrugAbcVedReport,
-  DrugOpeningStockReport
+  DrugOpeningStockReport,
+  DrugStockAndSaleReport
 } from "./Components/Drug_purchase_report";
 import DiscountBillsReport from "./Components/Accounts/DiscountBillsReport";
 import InsuranceClaim from "./Components/Insurance/InsuranceClaim";
@@ -311,6 +312,7 @@ import IPPatientAnalysis from "./Components/INPatientcare/IPPatientAnalysis";
 
 import Complaints from "./Components/ComplaintsTickets/complaints";
 import ComplaintsAdmin from "./Components/ComplaintsTickets/complaintsadmin";
+import ComplaintsHOD from "./Components/ComplaintsTickets/complaintshod";
 import PrintModal from "./Components/InvestigationBilling/PrintModal";
 import LicenceMaster from "./Components/companysecretary/LicenceMaster";
 import CreateLicinecename from "./Components/companysecretary/CreateLicinecename";
@@ -627,6 +629,8 @@ function App() {
       "/DrugIntentReturnReport": "Drug Purchase Intent Approval Report",
       "/DrugAbcVedReport": "Drug Purchase ABC & VED Analysis Report",
       "/DrugOpeningStockReport": "Drug Opening Stock Audit Report",
+      "/DrugStockAndSaleReport": "Stock and Sale Report",
+      "/complaintshod": "Complaints HOD Approval",
       "/InsuranceReportsDashboard": "Insurance Report Dashboard",
       "/InsuranceReports": "Insurance Report Dashboard",
       "/InsuranceBillsDueList": "Insurance Bills Due List",
@@ -1910,6 +1914,7 @@ function App() {
               <Route path="/DrugIntentReturnReport" element={<DrugIntentReturnReport />} />
               <Route path="/DrugAbcVedReport" element={<DrugAbcVedReport />} />
               <Route path="/DrugOpeningStockReport" element={<DrugOpeningStockReport />} />
+              <Route path="/DrugStockAndSaleReport" element={<DrugStockAndSaleReport />} />
                <Route path="/InsuranceReportsDashboard" element={<InsuranceReportsDashboard />} />
               <Route path="/InsuranceReports" element={<InsuranceReportsDashboard />} />
               <Route path="/InsuranceBillsDueList" element={<InsuranceBillsDueList />} />
@@ -2477,6 +2482,8 @@ function App() {
               ) && (
                   <Route path="/complaintsadmin" element={<ComplaintsAdmin />} />
                 )}
+
+              <Route path="/complaintshod" element={<ComplaintsHOD />} />
 
               {hasPagePermission(
                 "/LicenceMaster",

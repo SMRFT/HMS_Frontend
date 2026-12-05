@@ -13,4 +13,5 @@ export { default as DrugGRNGeneralReport } from './DrugGRNGeneralReport';
 export { default as DrugIntentReturnReport } from './DrugIntentReturnReport';
 export { default as DrugAbcVedReport } from './DrugAbcVedReport';
 export { default as DrugOpeningStockReport } from './DrugOpeningStockReport';
+export { default as DrugStockAndSaleReport } from './DrugStockAndSaleReport';
 
