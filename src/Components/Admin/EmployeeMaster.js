@@ -1,5 +1,6 @@
 import ReportConfigurationTab from "./ReportConfigurationTab";
 import IntentDepartmentAssignmentTab from "./IntentDepartmentAssignmentTab";
+import ComplaintHodDepartmentTab from "./ComplaintHodDepartmentTab";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import apiRequest from "../../Auth/apiRequest";
 import { toast } from "react-toastify";
@@ -620,6 +621,13 @@ const EmployeeMaster = () => {
             >
               Intent Dept Approval
             </button>
+            <button
+              type="button"
+              className={`em-tab-btn ${activeTab === "ComplaintHodApproval" ? "active" : ""}`}
+              onClick={() => setActiveTab("ComplaintHodApproval")}
+            >
+              Complaint HOD Approval
+            </button>
           </div>
 
           {/* Form Content */}
@@ -630,6 +638,14 @@ const EmployeeMaster = () => {
           ) : activeTab === "IntentDeptApproval" ? (
             <div className="em-card-body" style={{ padding: "16px 20px" }}>
               <IntentDepartmentAssignmentTab
+                selectedEmployee={formData}
+                departments={departments}
+                employees={employees}
+              />
+            </div>
+          ) : activeTab === "ComplaintHodApproval" ? (
+            <div className="em-card-body" style={{ padding: "16px 20px" }}>
+              <ComplaintHodDepartmentTab
                 selectedEmployee={formData}
                 departments={departments}
                 employees={employees}
