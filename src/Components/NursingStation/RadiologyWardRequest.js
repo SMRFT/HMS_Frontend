@@ -862,6 +862,23 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
     bedNo: (patient?.bedNo || patient?.bed_no || "").toString().trim(),
     roomBed: `${patient?.roomNo || patient?.room_no || "-"} | ${patient?.bedNo || patient?.bed_no || "-"}`,
     customerType: patient?.customerType || patient?.customer_type || pd.customer_type || "-",
+    companyName:
+      patient?.insurance_company ||
+      patient?.insuranceCompany ||
+      patient?.insurance_name ||
+      patient?.insuranceName ||
+      patient?.company_name ||
+      patient?.companyName ||
+      patient?.insurance_provider ||
+      patient?.insuranceProvider ||
+      pd?.insurance_company ||
+      pd?.insuranceCompany ||
+      pd?.insurance_name ||
+      pd?.insuranceName ||
+      pd?.company_name ||
+      pd?.companyName ||
+      pd?.company_code ||
+      "-",
     wardName: patient?.wardName || patient?.ward_name || patient?.roomNo || patient?.room_no || "-",
   };
 
@@ -885,11 +902,25 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
     }
   }, [patient, doctors]);
 
+  const resolvedRadCustomerType = String(
+    patient?.customer_type ||
+      patient?.customerType ||
+      pd?.customer_type ||
+      pd?.customerType ||
+      (patient ? "General" : "")
+  )
+    .trim()
+    .toUpperCase();
+
   useEffect(() => {
-    fetchBillTypes();
     fetchDoctors();
     fetchRequests();
   }, []);
+
+  useEffect(() => {
+    fetchBillTypes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedRadCustomerType, patient?.ipNumber]);
 
   const fetchBillTypes = async () => {
     try {
@@ -900,7 +931,11 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
         OLET004: "CANCER BLOCK",
         OLET005: "VELAVAN",
       };
-      const res = await apiRequest(`${HmsBaseUrl}ward-bill-types/?module=radiology`, "GET");
+      const cType = resolvedRadCustomerType;
+      const res = await apiRequest(
+        `${HmsBaseUrl}ward-bill-types/?module=radiology&customer_type=${encodeURIComponent(cType)}`,
+        "GET"
+      );
       if (res && res.success) {
         const list = res.data?.billTypes || (Array.isArray(res.data) ? res.data : []);
         const enriched = list.map((b) => {
@@ -933,14 +968,18 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
           return b.ward_request === true && (b.outlet_code === "OLET003" || b.outlet_name?.toUpperCase() === "MAIN BLOCK") && isRad(b);
         }).sort((a, b) => (a.bill_name || "").localeCompare(b.bill_name || ""));
 
-        const finalBillTypes = configuredRadTypes.length > 0 ? configuredRadTypes : enriched.filter(isRad);
+        let finalBillTypes = configuredRadTypes.length > 0 ? configuredRadTypes : enriched.filter(isRad);
+        if (cType === "GENERAL") {
+          finalBillTypes = finalBillTypes.filter(
+            (b) => b.IP_billType !== true && b.IP_billType !== "true" && b.IP_billType !== 1
+          );
+        }
         setBillTypes(finalBillTypes);
 
         // Auto-select bill type matching patient admission details
         let defaultOpt = null;
         const admBt = patient?.bill_type || patient?.billType;
         const admBtNo = (patient?.billTypeNo || patient?.bill_type_no || "").toUpperCase();
-        const cType = String(patient?.customer_type || patient?.customerType || pd.customer_type || "").toUpperCase();
         const insComp = String(patient?.insurance_company || patient?.insuranceCompany || pd.insurance_company || "").toUpperCase();
         const pOutlet = String(patient?.outlet_code || pd.outlet_code || "").toUpperCase();
 
@@ -1217,7 +1256,11 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
           </FieldBox>
           <FieldBox>
             <FieldLabel>Customer Type</FieldLabel>
-            <FieldValue>{resolvedPatient.customerType}</FieldValue>
+            <FieldValue title={resolvedPatient.companyName && resolvedPatient.companyName !== "-" ? `${resolvedPatient.customerType} (${resolvedPatient.companyName})` : resolvedPatient.customerType}>
+              {resolvedPatient.companyName && resolvedPatient.companyName !== "-"
+                ? `${resolvedPatient.customerType} (${resolvedPatient.companyName})`
+                : resolvedPatient.customerType}
+            </FieldValue>
           </FieldBox>
           <FieldBox>
             <FieldLabel>Admitting Date</FieldLabel>

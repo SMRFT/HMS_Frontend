@@ -4,76 +4,84 @@ import { toast } from "react-toastify";
 
 const Container = styled.div`
   padding: 2rem;
-  max-width: 800px;
-  margin: 0 auto;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  max-width: 880px;
+  margin: 24px auto;
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+  border: 1px solid #e2e8f0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  @media (max-width: 768px) {
+    padding: 1.25rem;
+    margin: 12px;
+    border-radius: 14px;
+  }
 `;
 
 const Title = styled.h2`
-  color: #2c3e50;
+  color: #1e293b;
   margin-bottom: 1.5rem;
-  font-weight: 600;
-  border-bottom: 2px solid #3498db;
+  font-weight: 700;
+  border-bottom: 3px solid #0d9488;
   padding-bottom: 0.5rem;
   display: inline-block;
 `;
 
 const FormGroup = styled.div`
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.35rem;
 `;
 
 const Label = styled.label`
   display: block;
-  margin-bottom: 0.5rem;
-  color: #34495e;
-  font-weight: 500;
+  margin-bottom: 0.45rem;
+  color: #475569;
+  font-size: 0.88rem;
+  font-weight: 600;
 `;
 
 const Input = styled.input`
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #dcdde1;
-  border-radius: 8px;
-  font-size: 1rem;
-  transition: all 0.3s ease;
+  box-sizing: border-box;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  color: #1e293b;
+  transition: all 0.2s ease;
 
   &:focus {
     outline: none;
-    border-color: #3498db;
-    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    border-color: #0d9488;
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
   }
 `;
 
 const ButtonGroup = styled.div`
   display: flex;
-  gap: 1rem;
-  margin-top: 2rem;
+  gap: 0.85rem;
+  margin-top: 1.75rem;
   flex-wrap: wrap;
 `;
 
 const ActionButton = styled.button`
-  padding: 0.75rem 1.5rem;
+  padding: 0.8rem 1.4rem;
   border: none;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #3498db, #2980b9);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
   color: white;
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.2s, box-shadow 0.2s;
   flex: 1;
-  min-width: 200px;
+  min-width: 190px;
 
-  &:hover {
+  &:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+    box-shadow: 0 6px 16px rgba(13, 148, 136, 0.28);
   }
   
   &:disabled {
-    background: #bdc3c7;
+    background: #cbd5e1;
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
@@ -81,23 +89,23 @@ const ActionButton = styled.button`
 `;
 
 const ResponseBox = styled.pre`
-  background: #2c3e50;
-  color: #ecf0f1;
+  background: #0f172a;
+  color: #e2e8f0;
   padding: 1rem;
-  border-radius: 8px;
-  margin-top: 2rem;
+  border-radius: 12px;
+  margin-top: 1.75rem;
   overflow-x: auto;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   white-space: pre-wrap;
   word-wrap: break-word;
 `;
 
 const ABDMSettings = () => {
   const [formData, setFormData] = useState({
-    clientId: "SBXID_057691",
-    clientSecret: "b195cb4f-4f69-4355-b60e-d0de26ad5008",
-    serviceId: "HMS_HIP_SERVICE_001",
-    bridgeUrl: "https://webhook.site/b195cb4f-4f69-4355-b60e-d0de26ad5008"
+    clientId: process.env.REACT_APP_ABDM_CLIENT_ID || "",
+    clientSecret: "",
+    serviceId: process.env.REACT_APP_ABDM_SERVICE_ID || "",
+    bridgeUrl: process.env.REACT_APP_ABDM_BRIDGE_URL || ""
   });
 
   const [loading, setLoading] = useState(false);
@@ -121,6 +129,7 @@ const ABDMSettings = () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
         },
         body: JSON.stringify(formData),
       });
