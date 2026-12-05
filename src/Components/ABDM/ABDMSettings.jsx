@@ -94,10 +94,10 @@ const ResponseBox = styled.pre`
 
 const ABDMSettings = () => {
   const [formData, setFormData] = useState({
-    clientId: "SBXID_057691",
-    clientSecret: "b195cb4f-4f69-4355-b60e-d0de26ad5008",
-    serviceId: "HMS_HIP_SERVICE_001",
-    bridgeUrl: "https://webhook.site/b195cb4f-4f69-4355-b60e-d0de26ad5008"
+    clientId: process.env.REACT_APP_ABDM_CLIENT_ID || "",
+    clientSecret: "",
+    serviceId: process.env.REACT_APP_ABDM_SERVICE_ID || "",
+    bridgeUrl: process.env.REACT_APP_ABDM_BRIDGE_URL || ""
   });
 
   const [loading, setLoading] = useState(false);

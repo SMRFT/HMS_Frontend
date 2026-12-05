@@ -59,7 +59,7 @@ import MHCReviewList from "./Components/MHC/MHCReviewList";
 import Masterhealthcheckupfollowup from "./Components/MHC/Masterhealthcheckupfollowup";
 import Masterhealthcheckupfollowupreport from "./Components/MHC/Masterhealthcheckupfollowupreport";
 
-import ABHAPatients from "./Components/Register/ABHAPatients";
+import ABHAPatients from "./Components/ABDM/ABHAPatients";
 
 import Enquiry from "./Components/Register/Enquiry";
 
@@ -114,7 +114,10 @@ import IPDoctorDashboard from "./Components/IPEMR/IPDoctorDashboard";
 import RegistrationBills from "./Components/Register/RegistrationBills";
 import MobileRegistration from "./Components/Register/MobileRegistration";
 import SidebarEditor from "./Components/Admin/SidebarEditor";
-import ABDMSettings from "./Components/Admin/ABDMSettings";
+import ABDMSettings from "./Components/ABDM/ABDMSettings";
+import ABDMConsents from "./Components/ABDM/ABDMConsents";
+import ABDMHIURecords from "./Components/ABDM/ABDMHIURecords";
+import ABDMRegistry from "./Components/ABDM/ABDMRegistry";
 import EmployeeMaster from "./Components/Admin/EmployeeMaster";
 import LabWardRequest from "./Components/NursingStation/LabWardRequest";
 import Wardrequest from "./Components/NursingStation/wardrequest";
@@ -1104,6 +1107,9 @@ function App() {
                       element={<PatientRegistrationForm />}
                     />
                     <Route path="/ABHAPatients" element={<ABHAPatients />} />
+                    <Route path="/ABDMConsents" element={<ABDMConsents />} />
+                    <Route path="/ABDMHIU" element={<ABDMHIURecords />} />
+                    <Route path="/ABDMRegistry" element={<ABDMRegistry />} />
                   </>
                 )}
               {(hasPagePermission(
