@@ -3002,7 +3002,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         });
       }
       if (!res.success || res.data?.success === false) {
-        toast.error(res.data?.error || res.error || res.data?.message || "Failed to save substitute mapping", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
+        const errMsg = res.data?.error || res.error || res.data?.message || "Failed to save substitute mapping";
+        showChartToast("error", errMsg);
+        toast.error(errMsg, { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
         return;
       }
 
@@ -3045,15 +3047,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
           ? { ...prev, medicine_items: applyLocalSubstitute(prev.medicine_items) }
           : prev
       );
-      toast.success(
+      const subSuccessMsg =
         res.data?.message ||
-          (selectedList.length > 1
-            ? `Substituted with ${selectedList.length} items`
-            : `Substituted with ${selectedList[0].name}`),
-        { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false }
-      );
+        (selectedList.length > 1
+          ? `Substituted with ${selectedList.length} items`
+          : `Substituted with ${selectedList[0].name}`);
+      showChartToast("success", subSuccessMsg);
+      toast.success(subSuccessMsg, { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
     } catch (err) {
       console.error("Substitute API failed:", err);
+      showChartToast("error", "Failed to substitute medicine");
       toast.error("Failed to substitute medicine", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
     }
 
@@ -3076,7 +3079,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     if (e) e.stopPropagation();
     const lock = getDeleteLockState(item.ward_request_date || patient.ward_request_date || patient.created_date);
     if (lock.locked) {
-      toast.warning(`Delete is locked for 48 hours (${lock.remainingHours}h remaining). Please use Substitute instead.`, { autoClose: 3500 });
+      const lockMsg = `Delete is locked for 48 hours (${lock.remainingHours}h remaining). Please use Substitute instead.`;
+      showChartToast("error", lockMsg);
+      toast.warning(lockMsg, { autoClose: 3500 });
       return;
     }
     setDeleteReason("");
@@ -4674,17 +4679,21 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                   onClick={async () => {
                     const selected = (transferModal.items || []).filter(it => it.selected);
                     if (selected.length === 0) {
+                      showChartToast("error", "Please select at least one consumable item to transfer.");
                       toast.error("Please select at least one consumable item to transfer.");
                       return;
                     }
                     for (const it of selected) {
                       const q = Number(it.transferQty);
                       if (!Number.isFinite(q) || q <= 0 || q > it.maxPending) {
-                        toast.error(`Invalid transfer quantity for ${it.item_name || it.item_id} (max ${it.maxPending}).`);
+                        const invMsg = `Invalid transfer quantity for ${it.item_name || it.item_id} (max ${it.maxPending}).`;
+                        showChartToast("error", invMsg);
+                        toast.error(invMsg);
                         return;
                       }
                     }
                     if (!transferModal.targetOutlet) {
+                      showChartToast("error", "Please select a destination outlet.");
                       toast.error("Please select a destination outlet.");
                       return;
                     }
@@ -4700,14 +4709,19 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       });
                       const body = res?.data ?? {};
                       if (!res.success || body.success === false) {
-                        toast.error(body.error || res.error || body.message || "Failed to transfer items.", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
+                        const trErr = body.error || res.error || body.message || "Failed to transfer items.";
+                        showChartToast("error", trErr);
+                        toast.error(trErr, { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
                         return;
                       }
-                      toast.success(body.message || "Consumable items transferred successfully.", { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
+                      const trOk = body.message || "Consumable items transferred successfully.";
+                      showChartToast("success", trOk);
+                      toast.success(trOk, { autoClose: 3000, pauseOnFocusLoss: false, pauseOnHover: false });
                       setTransferModal(null);
                       fetchMedicineChart(true);
                     } catch (err) {
                       console.error("transfer_ward_request_items failed:", err);
+                      showChartToast("error", "Failed to transfer consumable items.");
                       toast.error("Failed to transfer consumable items.");
                     } finally {
                       setTransferSubmitting(false);
