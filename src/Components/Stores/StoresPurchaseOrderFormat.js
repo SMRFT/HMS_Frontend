@@ -182,6 +182,9 @@ const StoresPurchaseOrderFormat = () => {
         quotation_ref_no: '',
         subject: '',
         payment_terms: DEFAULT_PAYMENT_TERMS,
+        advance_percent: 0,
+        advance_amount: 0,
+        advance_mode: 'percent',
         shipping_address: DEFAULT_SHIPPING_ADDRESS,
         billing_address: DEFAULT_BILLING_ADDRESS,
         terms_and_conditions: DEFAULT_TERMS,
@@ -195,6 +198,7 @@ const StoresPurchaseOrderFormat = () => {
     const [itemRate, setItemRate] = useState(0);
     const [itemGst, setItemGst] = useState(18);
     const [itemDiscount, setItemDiscount] = useState(0);
+    const [itemDiscountType, setItemDiscountType] = useState('percent'); // 'percent' | 'amount'
 
     useEffect(() => {
         fetchVendors();
@@ -258,12 +262,20 @@ const StoresPurchaseOrderFormat = () => {
 
         const rate = parseFloat(itemRate) || parseFloat(itmObj.unit_price) || 0;
         const qty = parseFloat(itemQty) || 1;
-        const disc = parseFloat(itemDiscount) || 0;
+        const discInput = Math.max(0, parseFloat(itemDiscount) || 0);
         const gst = parseFloat(itemGst) || 0;
 
         const lineSubtotal = qty * rate;
-        const lineDiscVal = (lineSubtotal * disc) / 100;
-        const taxableVal = lineSubtotal - lineDiscVal;
+        let lineDiscVal = 0;
+        let discPct = 0;
+        if (itemDiscountType === 'amount') {
+            lineDiscVal = Math.min(lineSubtotal, discInput);
+            discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+        } else {
+            discPct = Math.min(100, discInput);
+            lineDiscVal = (lineSubtotal * discPct) / 100;
+        }
+        const taxableVal = Math.max(0, lineSubtotal - lineDiscVal);
         const gstVal = (taxableVal * gst) / 100;
         const lineTotal = taxableVal + gstVal;
 
@@ -273,7 +285,9 @@ const StoresPurchaseOrderFormat = () => {
             hsn: itmObj.hsn || '',
             quantity: qty,
             rate: rate,
-            discount_percent: disc,
+            discount_type: itemDiscountType,
+            discount_percent: discPct,
+            discount_amount: round(lineDiscVal),
             gst_percent: gst,
             taxable_amount: round(taxableVal),
             tax_amount: round(gstVal),
@@ -302,6 +316,41 @@ const StoresPurchaseOrderFormat = () => {
         }));
     };
 
+    const round = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+
+    const extractAdvancePercent = (terms) => {
+        const text = String(terms || '');
+        const m1 = text.match(/(\d+(?:\.\d+)?)\s*%\s*advance/i);
+        if (m1) return Math.min(100, Math.max(0, parseFloat(m1[1]) || 0));
+        const m2 = text.match(/advance[^0-9%]{0,20}(\d+(?:\.\d+)?)\s*%/i);
+        if (m2) return Math.min(100, Math.max(0, parseFloat(m2[1]) || 0));
+        return 0;
+    };
+
+    const resolveAdvanceDetails = (poObj, netTotal) => {
+        const total = parseFloat(netTotal || 0);
+        const storedAmt = parseFloat(poObj?.advance_amount || 0);
+        const storedPct = parseFloat(poObj?.advance_percent || 0);
+        const termPct = extractAdvancePercent(poObj?.payment_terms);
+        const mode = poObj?.advance_mode;
+
+        let advPct = storedPct > 0 ? storedPct : termPct;
+        let advAmt = 0;
+
+        if (mode === 'amount' && storedAmt > 0) {
+            advAmt = Math.min(total > 0 ? total : storedAmt, storedAmt);
+            advPct = total > 0 ? round((advAmt / total) * 100) : storedPct;
+        } else if (advPct > 0) {
+            advAmt = total > 0 ? round((total * advPct) / 100) : storedAmt;
+        } else if (storedAmt > 0) {
+            advAmt = Math.min(total > 0 ? total : storedAmt, storedAmt);
+            advPct = total > 0 ? round((advAmt / total) * 100) : 0;
+        }
+
+        const balanceAmt = round(Math.max(0, total - advAmt));
+        return { advPct: round(advPct), advAmt: round(advAmt), balanceAmt };
+    };
+
     const handleUpdateItemLine = (idx, field, value) => {
         setFormData(prev => {
             const updated = prev.items.map((it, i) => {
@@ -309,15 +358,36 @@ const StoresPurchaseOrderFormat = () => {
                 const next = { ...it, [field]: value };
                 const qty = parseFloat(next.quantity) || 0;
                 const rate = parseFloat(next.rate) || 0;
-                const disc = parseFloat(next.discount_percent) || 0;
                 const gst = parseFloat(next.gst_percent) || 0;
                 const lineSubtotal = qty * rate;
-                const lineDiscVal = (lineSubtotal * disc) / 100;
-                const taxableVal = lineSubtotal - lineDiscVal;
+
+                let discType = next.discount_type || 'percent';
+                let discPct = parseFloat(next.discount_percent) || 0;
+                let lineDiscVal = parseFloat(next.discount_amount) || 0;
+
+                if (field === 'discount_amount') {
+                    discType = 'amount';
+                    lineDiscVal = Math.min(lineSubtotal, Math.max(0, parseFloat(value) || 0));
+                    discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+                } else if (field === 'discount_percent') {
+                    discType = 'percent';
+                    discPct = Math.min(100, Math.max(0, parseFloat(value) || 0));
+                    lineDiscVal = round((lineSubtotal * discPct) / 100);
+                } else if (discType === 'amount') {
+                    lineDiscVal = Math.min(lineSubtotal, Math.max(0, lineDiscVal));
+                    discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+                } else {
+                    lineDiscVal = round((lineSubtotal * discPct) / 100);
+                }
+
+                const taxableVal = Math.max(0, lineSubtotal - lineDiscVal);
                 const gstVal = (taxableVal * gst) / 100;
                 const lineTotal = taxableVal + gstVal;
                 return {
                     ...next,
+                    discount_type: discType,
+                    discount_percent: field === 'discount_percent' ? value : discPct,
+                    discount_amount: field === 'discount_amount' ? value : round(lineDiscVal),
                     taxable_amount: round(taxableVal),
                     tax_amount: round(gstVal),
                     total_amount: round(lineTotal)
@@ -326,8 +396,6 @@ const StoresPurchaseOrderFormat = () => {
             return { ...prev, items: updated };
         });
     };
-
-    const round = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
     const calcTotals = () => {
         let subtotal = 0;
@@ -338,9 +406,12 @@ const StoresPurchaseOrderFormat = () => {
         formData.items.forEach(it => {
             const qty = parseFloat(it.quantity) || 0;
             const rate = parseFloat(it.rate) || 0;
+            const lineSubtotal = qty * rate;
             const discPct = parseFloat(it.discount_percent) || 0;
-            subtotal += (qty * rate);
-            const dVal = (qty * rate * discPct) / 100;
+            const dVal = it.discount_amount !== undefined && it.discount_amount !== ''
+                ? Math.min(lineSubtotal, Math.max(0, parseFloat(it.discount_amount) || 0))
+                : (lineSubtotal * discPct) / 100;
+            subtotal += lineSubtotal;
             disc += dVal;
             tax += parseFloat(it.tax_amount) || 0;
             total += parseFloat(it.total_amount) || 0;
@@ -364,6 +435,9 @@ const StoresPurchaseOrderFormat = () => {
             quotation_ref_no: '',
             subject: '',
             payment_terms: DEFAULT_PAYMENT_TERMS,
+            advance_percent: 0,
+            advance_amount: 0,
+            advance_mode: 'percent',
             shipping_address: DEFAULT_SHIPPING_ADDRESS,
             billing_address: DEFAULT_BILLING_ADDRESS,
             terms_and_conditions: DEFAULT_TERMS,
@@ -377,22 +451,28 @@ const StoresPurchaseOrderFormat = () => {
         const parsedItems = parsePoItems(po.items).map(it => {
             const qty = parseFloat(it.quantity || 0);
             const rate = parseFloat(it.rate || it.unit_price || 0);
+            const lineSubtotal = qty * rate;
             const disc = parseFloat(it.discount_percent || 0);
+            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * disc) / 100);
             const gst = parseFloat(it.gst_percent || 0);
-            const taxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : round(qty * rate * (1 - disc / 100));
+            const taxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : round(Math.max(0, lineSubtotal - discAmt));
             const tax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : round((taxable * gst) / 100);
             const total = it.total_amount !== undefined ? parseFloat(it.total_amount) : round(taxable + tax);
             return {
                 ...it,
                 quantity: qty,
                 rate: rate,
+                discount_type: it.discount_type || 'percent',
                 discount_percent: disc,
+                discount_amount: discAmt,
                 gst_percent: gst,
                 taxable_amount: taxable,
                 tax_amount: tax,
                 total_amount: total
             };
         });
+        const poTotal = parseFloat(po.total_amount || 0) || parsedItems.reduce((s, it) => s + (parseFloat(it.total_amount) || 0), 0);
+        const advInfo = resolveAdvanceDetails(po, poTotal);
         setEditingPo(po);
         setFormData({
             vendor_id: po.vendor_id || '',
@@ -402,6 +482,9 @@ const StoresPurchaseOrderFormat = () => {
             quotation_ref_no: po.quotation_ref_no || '',
             subject: po.subject || '',
             payment_terms: po.payment_terms || DEFAULT_PAYMENT_TERMS,
+            advance_percent: advInfo.advPct,
+            advance_amount: advInfo.advAmt,
+            advance_mode: parseFloat(po.advance_amount || 0) > 0 && !(parseFloat(po.advance_percent || 0) > 0) ? 'amount' : 'percent',
             shipping_address: po.shipping_address || DEFAULT_SHIPPING_ADDRESS,
             billing_address: po.billing_address || DEFAULT_BILLING_ADDRESS,
             terms_and_conditions: po.terms_and_conditions || DEFAULT_TERMS,
@@ -419,10 +502,13 @@ const StoresPurchaseOrderFormat = () => {
         }
 
         const totals = calcTotals();
+        const advInfo = resolveAdvanceDetails(formData, totals.total_amount);
         const isEdit = Boolean(editingPo);
         const payload = {
             ...formData,
             ...totals,
+            advance_percent: advInfo.advPct,
+            advance_amount: advInfo.advAmt,
             status: approveAfterSave ? 'APPROVED' : (isEdit ? (editingPo.status || 'DRAFT') : 'DRAFT')
         };
 
@@ -743,11 +829,16 @@ const StoresPurchaseOrderFormat = () => {
         const itemsRowsHtml = items.map((it, idx) => {
             const qty = parseFloat(it.quantity || 0);
             const rate = parseFloat(it.rate || it.unit_price || 0);
+            const lineSubtotal = qty * rate;
             const discPct = parseFloat(it.discount_percent || 0);
+            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * discPct) / 100);
             const gstPct = parseFloat(it.gst_percent || 0);
-            const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : (qty * rate * (1 - discPct / 100));
+            const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : Math.max(0, lineSubtotal - discAmt);
             const lineTax = it.tax_amount ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
             const lineTotal = it.total_amount ? parseFloat(it.total_amount) : (lineTaxable + lineTax);
+            const discDisplay = discAmt > 0
+                ? (discPct > 0 ? `${discPct}% <span style="font-size: 9px; color: #64748b;">(₹${discAmt.toFixed(2)})</span>` : `₹${discAmt.toFixed(2)}`)
+                : (discPct > 0 ? `${discPct}%` : '-');
 
             return `
                 <tr>
@@ -759,13 +850,15 @@ const StoresPurchaseOrderFormat = () => {
                     <td style="text-align: center; font-family: monospace; font-size: 10.5px;">${it.hsn || '-'}</td>
                     <td style="text-align: right; font-weight: 700;">${qty}</td>
                     <td style="text-align: right;">₹${rate.toFixed(2)}</td>
-                    <td style="text-align: right;">${discPct > 0 ? `${discPct}%` : '-'}</td>
+                    <td style="text-align: right;">${discDisplay}</td>
                     <td style="text-align: right; font-weight: 600;">₹${lineTaxable.toFixed(2)}</td>
                     <td style="text-align: right;">${gstPct}% <span style="font-size: 9.5px; color: #64748b;">(₹${lineTax.toFixed(2)})</span></td>
                     <td style="text-align: right; font-weight: 800; color: #0f172a;">₹${lineTotal.toFixed(2)}</td>
                 </tr>
             `;
         }).join('');
+
+        const printAdv = resolveAdvanceDetails(po, totalAmount);
 
         const printWindow = window.open('', '_blank', 'width=950,height=850');
         if (!printWindow) {
@@ -1126,6 +1219,16 @@ const StoresPurchaseOrderFormat = () => {
                                 <span>NET TOTAL:</span>
                                 <span>₹${totalAmount.toFixed(2)}</span>
                             </div>
+                            ${printAdv.advAmt > 0 ? `
+                                <div class="calc-row" style="color: #b45309; font-weight: 700; margin-top: 4px;">
+                                    <span>Advance (${printAdv.advPct > 0 ? `${printAdv.advPct}%` : 'Rs.'}):</span>
+                                    <span>₹${printAdv.advAmt.toFixed(2)}</span>
+                                </div>
+                                <div class="calc-row" style="color: #0f172a; font-weight: 700;">
+                                    <span>Balance Payable:</span>
+                                    <span>₹${printAdv.balanceAmt.toFixed(2)}</span>
+                                </div>
+                            ` : ''}
                         </div>
                     </div>
 
@@ -1496,7 +1599,7 @@ const StoresPurchaseOrderFormat = () => {
                                         />
                                     </div>
 
-                                    {/* 2. Payment Terms field more big rectangle box */}
+                                    {/* 2. Payment Terms field + Advance % / Rs */}
                                     <div style={{ marginBottom: '16px' }}>
                                         <label style={{ fontSize: '0.85rem', fontWeight: '700', color: colors.textMain, display: 'block', marginBottom: '6px' }}>
                                             Payment Terms
@@ -1505,7 +1608,20 @@ const StoresPurchaseOrderFormat = () => {
                                             rows="3"
                                             placeholder="Enter payment terms (e.g. 50% Advance with PO and remaining 50% will be done after dispatch)..."
                                             value={formData.payment_terms} 
-                                            onChange={e => setFormData(prev => ({ ...prev, payment_terms: e.target.value }))} 
+                                            onChange={e => {
+                                                const val = e.target.value;
+                                                const parsedPct = extractAdvancePercent(val);
+                                                const curTotal = calcTotals().total_amount;
+                                                setFormData(prev => ({
+                                                    ...prev,
+                                                    payment_terms: val,
+                                                    ...(parsedPct > 0 ? {
+                                                        advance_mode: 'percent',
+                                                        advance_percent: parsedPct,
+                                                        advance_amount: round((curTotal * parsedPct) / 100)
+                                                    } : {})
+                                                }));
+                                            }} 
                                             style={{ 
                                                 width: '100%', 
                                                 minHeight: '85px', 
@@ -1518,6 +1634,59 @@ const StoresPurchaseOrderFormat = () => {
                                                 boxSizing: 'border-box' 
                                             }} 
                                         />
+                                        {(() => {
+                                            const curTotal = calcTotals().total_amount;
+                                            const advInfo = resolveAdvanceDetails(formData, curTotal);
+                                            return (
+                                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginTop: '10px', background: '#fffbeb', padding: '10px 14px', borderRadius: '8px', border: '1px solid #fde68a' }}>
+                                                    <div>
+                                                        <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#92400e', display: 'block', marginBottom: '4px' }}>Advance (%)</label>
+                                                        <Input
+                                                            type="number"
+                                                            min="0"
+                                                            max="100"
+                                                            step="any"
+                                                            value={formData.advance_mode === 'percent' ? formData.advance_percent : advInfo.advPct}
+                                                            onChange={e => {
+                                                                const pct = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    advance_mode: 'percent',
+                                                                    advance_percent: e.target.value,
+                                                                    advance_amount: round((curTotal * pct) / 100)
+                                                                }));
+                                                            }}
+                                                            style={{ width: '100%', height: '34px' }}
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#92400e', display: 'block', marginBottom: '4px' }}>Advance Amount (₹)</label>
+                                                        <Input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={formData.advance_mode === 'amount' ? formData.advance_amount : advInfo.advAmt}
+                                                            onChange={e => {
+                                                                const amt = Math.max(0, parseFloat(e.target.value) || 0);
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    advance_mode: 'amount',
+                                                                    advance_amount: e.target.value,
+                                                                    advance_percent: curTotal > 0 ? round((amt / curTotal) * 100) : 0
+                                                                }));
+                                                            }}
+                                                            style={{ width: '100%', height: '34px' }}
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#92400e', display: 'block', marginBottom: '4px' }}>Balance Payable (₹)</label>
+                                                        <div style={{ height: '34px', display: 'flex', alignItems: 'center', fontWeight: '800', color: '#0f172a', fontSize: '0.95rem' }}>
+                                                            ₹{advInfo.balanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* Item Addition Section */}
@@ -1572,8 +1741,20 @@ const StoresPurchaseOrderFormat = () => {
                                                 <Input value={itemRate} onChange={e => setItemRate(e.target.value)} style={{ width: '100%' }} />
                                             </div>
                                             <div>
-                                                <label style={{ fontSize: '0.75rem', fontWeight: '600', color: colors.textMuted }}>Disc %</label>
-                                                <Input value={itemDiscount} onChange={e => setItemDiscount(e.target.value)} style={{ width: '100%' }} />
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                                                    <label style={{ fontSize: '0.75rem', fontWeight: '600', color: colors.textMuted }}>
+                                                        Disc ({itemDiscountType === 'amount' ? '₹' : '%'})
+                                                    </label>
+                                                    <select
+                                                        value={itemDiscountType}
+                                                        onChange={e => setItemDiscountType(e.target.value)}
+                                                        style={{ fontSize: '0.72rem', fontWeight: '700', border: `1px solid ${colors.border}`, borderRadius: '4px', padding: '1px 4px', background: '#fff', cursor: 'pointer' }}
+                                                    >
+                                                        <option value="percent">%</option>
+                                                        <option value="amount">₹</option>
+                                                    </select>
+                                                </div>
+                                                <Input type="number" min="0" step="any" value={itemDiscount} onChange={e => setItemDiscount(e.target.value)} style={{ width: '100%' }} />
                                             </div>
                                             <div>
                                                 <label style={{ fontSize: '0.75rem', fontWeight: '600', color: colors.textMuted }}>GST %</label>
@@ -1605,6 +1786,7 @@ const StoresPurchaseOrderFormat = () => {
                                                         <Th style={{ textAlign: 'right' }}>Qty</Th>
                                                         <Th style={{ textAlign: 'right' }}>Rate</Th>
                                                         <Th style={{ textAlign: 'right' }}>Disc%</Th>
+                                                        <Th style={{ textAlign: 'right' }}>Disc (₹)</Th>
                                                         <Th style={{ textAlign: 'right' }}>Taxable</Th>
                                                         <Th style={{ textAlign: 'right' }}>GST</Th>
                                                         <Th style={{ textAlign: 'right' }}>Total</Th>
@@ -1663,6 +1845,16 @@ const StoresPurchaseOrderFormat = () => {
                                                                     style={{ width: '65px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
                                                                 />
                                                             </Td>
+                                                            <Td style={{ textAlign: 'right' }}>
+                                                                <Input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="any"
+                                                                    value={it.discount_amount !== undefined ? it.discount_amount : round((parseFloat(it.quantity || 0) * parseFloat(it.rate || 0) * parseFloat(it.discount_percent || 0)) / 100)}
+                                                                    onChange={e => handleUpdateItemLine(idx, 'discount_amount', e.target.value)}
+                                                                    style={{ width: '78px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
+                                                                />
+                                                            </Td>
                                                             <Td style={{ textAlign: 'right' }}>₹{it.taxable_amount}</Td>
                                                             <Td style={{ textAlign: 'right' }}>
                                                                 <Select
@@ -1689,12 +1881,24 @@ const StoresPurchaseOrderFormat = () => {
                                             </Table>
 
                                             {/* Totals Preview */}
-                                            <div style={{ padding: '12px 16px', background: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '24px', fontWeight: '700', fontSize: '0.9rem', borderTop: `1px solid ${colors.border}` }}>
-                                                <div>Subtotal: <span style={{ color: colors.textMain }}>₹{calcTotals().subtotal}</span></div>
-                                                <div>Discount: <span style={{ color: '#ef4444' }}>-₹{calcTotals().discount_amount}</span></div>
-                                                <div>Tax (GST): <span style={{ color: colors.textMain }}>₹{calcTotals().tax_amount}</span></div>
-                                                <div style={{ color: colors.primary, fontSize: '1rem' }}>Net Total: ₹{calcTotals().total_amount}</div>
-                                            </div>
+                                            {(() => {
+                                                const curTotals = calcTotals();
+                                                const advInfo = resolveAdvanceDetails(formData, curTotals.total_amount);
+                                                return (
+                                                    <div style={{ padding: '12px 16px', background: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '20px', flexWrap: 'wrap', fontWeight: '700', fontSize: '0.9rem', borderTop: `1px solid ${colors.border}` }}>
+                                                        <div>Subtotal: <span style={{ color: colors.textMain }}>₹{curTotals.subtotal}</span></div>
+                                                        <div>Discount: <span style={{ color: '#ef4444' }}>-₹{curTotals.discount_amount}</span></div>
+                                                        <div>Tax (GST): <span style={{ color: colors.textMain }}>₹{curTotals.tax_amount}</span></div>
+                                                        <div style={{ color: colors.primary, fontSize: '1rem' }}>Net Total: ₹{curTotals.total_amount}</div>
+                                                        {advInfo.advAmt > 0 && (
+                                                            <>
+                                                                <div style={{ color: '#b45309' }}>Advance ({advInfo.advPct}%): ₹{advInfo.advAmt}</div>
+                                                                <div style={{ color: '#0f172a' }}>Balance: ₹{advInfo.balanceAmt}</div>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                         </div>
                                     )}
 
@@ -1785,6 +1989,8 @@ const StoresPurchaseOrderFormat = () => {
 
                     const autoSubject = items.map(it => `${it.itemName || it.item_id}${it.quantity ? ' Qty : ' + it.quantity : ''}`).join(' & ');
                     const displaySubject = previewPo.subject || autoSubject || 'Hospital Consumables / Store Supplies';
+                    const isPreviewApproved = previewPo.status === 'APPROVED' || previewPo.status === 'RECEIVED' || previewPo.status === 'SENT';
+                    const isPreviewLocked = isPreviewApproved || previewPo.status === 'CANCELLED';
 
                     return (
                         <ModalOverlay style={{ zIndex: 1100 }}>
@@ -1793,7 +1999,7 @@ const StoresPurchaseOrderFormat = () => {
                                     <ModalTitle style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <FileText size={20} color={colors.primary} /> Purchase Order Format — {previewPo.po_number}
                                     </ModalTitle>
-                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                         <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: '600', color: '#334155', cursor: 'pointer', padding: '5px 10px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#f8fafc', userSelect: 'none' }}>
                                             <input
                                                 type="checkbox"
@@ -1802,11 +2008,50 @@ const StoresPurchaseOrderFormat = () => {
                                             />
                                             Include E-Signature
                                         </label>
-                                        {previewPo.status !== 'APPROVED' && previewPo.status !== 'RECEIVED' && previewPo.status !== 'SENT' && previewPo.status !== 'CANCELLED' && (
-                                            <Button onClick={() => handleApprovePo(previewPo)} style={{ background: '#059669', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '6px', border: 'none', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
-                                                <CheckCheck size={16} /> Approve PO
-                                            </Button>
-                                        )}
+                                        <Button
+                                            disabled={isPreviewLocked}
+                                            onClick={() => {
+                                                const target = previewPo;
+                                                setPreviewPo(null);
+                                                handleOpenEditPo(target);
+                                            }}
+                                            style={{
+                                                padding: '6px 12px',
+                                                fontSize: '0.82rem',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '5px',
+                                                background: isPreviewLocked ? '#f1f5f9' : '#0d9488',
+                                                color: isPreviewLocked ? '#94a3b8' : '#ffffff',
+                                                border: 'none',
+                                                borderRadius: '6px',
+                                                cursor: isPreviewLocked ? 'not-allowed' : 'pointer',
+                                                fontWeight: '600'
+                                            }}
+                                            title={isPreviewLocked ? 'Cannot edit approved/closed PO' : 'Edit Purchase Order'}
+                                        >
+                                            <Pencil size={14} /> Edit
+                                        </Button>
+                                        <Button
+                                            disabled={isPreviewLocked}
+                                            onClick={() => handleApprovePo(previewPo)}
+                                            style={{
+                                                padding: '6px 12px',
+                                                fontSize: '0.82rem',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '5px',
+                                                background: isPreviewApproved ? '#ecfdf5' : (previewPo.status === 'CANCELLED' ? '#f1f5f9' : '#ea580c'),
+                                                color: isPreviewApproved ? '#059669' : (previewPo.status === 'CANCELLED' ? '#94a3b8' : '#ffffff'),
+                                                border: isPreviewApproved ? '1px solid #a7f3d0' : 'none',
+                                                borderRadius: '6px',
+                                                cursor: isPreviewLocked ? 'not-allowed' : 'pointer',
+                                                fontWeight: '600'
+                                            }}
+                                            title={isPreviewApproved ? 'Already Approved' : (previewPo.status === 'CANCELLED' ? 'Cancelled PO' : 'Approve Purchase Order')}
+                                        >
+                                            <CheckCheck size={14} /> {isPreviewApproved ? 'Approved' : 'Approve'}
+                                        </Button>
                                         <Button onClick={() => handlePrintPo(previewPo)} style={{ background: colors.primary, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 16px', borderRadius: '6px', border: 'none', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
                                             <Printer size={16} /> Print Official PO
                                         </Button>
@@ -1884,9 +2129,11 @@ const StoresPurchaseOrderFormat = () => {
                                                     items.map((it, idx) => {
                                                         const qty = parseFloat(it.quantity || 0);
                                                         const rate = parseFloat(it.rate || it.unit_price || 0);
+                                                        const lineSubtotal = qty * rate;
                                                         const discPct = parseFloat(it.discount_percent || 0);
+                                                        const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * discPct) / 100);
                                                         const gstPct = parseFloat(it.gst_percent || 0);
-                                                        const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : (qty * rate * (1 - discPct / 100));
+                                                        const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : Math.max(0, lineSubtotal - discAmt);
                                                         const lineTax = it.tax_amount ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
                                                         const lineTotal = it.total_amount ? parseFloat(it.total_amount) : (lineTaxable + lineTax);
 
@@ -1900,7 +2147,9 @@ const StoresPurchaseOrderFormat = () => {
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'center', padding: '6px 8px', fontFamily: 'monospace' }}>{it.hsn || '-'}</td>
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px', fontWeight: '700' }}>{qty}</td>
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px' }}>₹{rate.toFixed(2)}</td>
-                                                                <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px' }}>{discPct > 0 ? `${discPct}%` : '-'}</td>
+                                                                <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px' }}>
+                                                                    {discAmt > 0 ? (discPct > 0 ? `${discPct}% (₹${discAmt.toFixed(2)})` : `₹${discAmt.toFixed(2)}`) : (discPct > 0 ? `${discPct}%` : '-')}
+                                                                </td>
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px', fontWeight: '600' }}>₹{lineTaxable.toFixed(2)}</td>
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px' }}>{gstPct}% <span style={{ fontSize: '9.5px', color: '#64748b' }}>(₹{lineTax.toFixed(2)})</span></td>
                                                                 <td style={{ border: '1px solid #cbd5e1', textAlign: 'right', padding: '6px 8px', fontWeight: '800', color: '#0f172a' }}>₹{lineTotal.toFixed(2)}</td>
@@ -1950,6 +2199,22 @@ const StoresPurchaseOrderFormat = () => {
                                                     <span>NET TOTAL:</span>
                                                     <span>₹{totalAmount.toFixed(2)}</span>
                                                 </div>
+                                                {(() => {
+                                                    const previewAdv = resolveAdvanceDetails(previewPo, totalAmount);
+                                                    if (previewAdv.advAmt <= 0) return null;
+                                                    return (
+                                                        <>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '11px', fontWeight: '700', color: '#b45309' }}>
+                                                                <span>Advance ({previewAdv.advPct > 0 ? `${previewAdv.advPct}%` : 'Rs.'}):</span>
+                                                                <span>₹{previewAdv.advAmt.toFixed(2)}</span>
+                                                            </div>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px', fontSize: '11px', fontWeight: '700', color: '#0f172a' }}>
+                                                                <span>Balance Payable:</span>
+                                                                <span>₹{previewAdv.balanceAmt.toFixed(2)}</span>
+                                                            </div>
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
 

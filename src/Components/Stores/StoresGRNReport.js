@@ -1855,6 +1855,7 @@ const StoresGRNReport = () => {
                                 String(ret.return_id || '').toLowerCase().includes(q) ||
                                 String(ret.debit_note_no || '').toLowerCase().includes(q) ||
                                 String(ret.grn_number || '').toLowerCase().includes(q) ||
+                                String(ret.return_invoice_no || '').toLowerCase().includes(q) ||
                                 String(ret.vendor_name || ret.vendor_id || '').toLowerCase().includes(q);
                             if (!match) return false;
                         }
@@ -1909,6 +1910,7 @@ const StoresGRNReport = () => {
                                             <Th>Return ID</Th>
                                             <Th>Debit Note No</Th>
                                             <Th>Against GRN</Th>
+                                            <Th>Return Inv No</Th>
                                             <Th>Return Date</Th>
                                             <Th>Vendor</Th>
                                             <Th>Reason</Th>
@@ -1921,13 +1923,13 @@ const StoresGRNReport = () => {
                                     <tbody>
                                         {loadingReturns ? (
                                             <Tr>
-                                                <Td colSpan="10" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
+                                                <Td colSpan="11" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
                                                     Loading Purchase Returns...
                                                 </Td>
                                             </Tr>
                                         ) : filteredReturnsList.length === 0 ? (
                                             <Tr>
-                                                <Td colSpan="10" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
+                                                <Td colSpan="11" style={{ textAlign: 'center', padding: '32px', color: colors.textMuted }}>
                                                     No purchase returns found.
                                                 </Td>
                                             </Tr>
@@ -1939,6 +1941,7 @@ const StoresGRNReport = () => {
                                                         <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
                                                         <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
                                                         <Td style={{ fontWeight: '600' }}>{ret.grn_number || 'N/A'}</Td>
+                                                        <Td>{ret.return_invoice_no || '—'}</Td>
                                                         <Td>{ret.return_date}</Td>
                                                         <Td>{ret.vendor_name || ret.vendor_id || '—'}</Td>
                                                         <Td>

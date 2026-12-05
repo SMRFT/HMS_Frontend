@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import dayjs from 'dayjs';
 import apiRequest from '../../Auth/apiRequest';
 import { getSelectedStoreDepartment, getSelectedStoreDepartmentName, setSelectedStoreDepartment, useStoresDepartment, matchesStoreDepartment } from '../Stores/storesDepartmentHelper';
@@ -8,7 +8,8 @@ import ReactSelect from 'react-select';
 import TablePagination, { usePagination } from '../Stores/TablePagination';
 import { 
     RotateCcw, Plus, Search, Calendar, RefreshCw, Printer, 
-    CheckCircle, X, Download, Trash2, Building2, Eye, AlertTriangle, FileText
+    CheckCircle, X, Download, Trash2, Building2, Eye, AlertTriangle, FileText,
+    ChevronDown, ChevronRight
 } from 'lucide-react';
 import {
     PageWrapper,
@@ -105,6 +106,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
     const [departments, setDepartments] = useState([]);
     const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment());
     const [selectedDepartmentName, setSelectedDepartmentName] = useState(propDepartmentName || getSelectedStoreDepartmentName());
+    const [selectedCategory, setSelectedCategory] = useState('ALL');
     useStoresDepartment((newDept, newName) => {
         setSelectedDepartment(newDept || '');
         setSelectedDepartmentName(newName || '');
@@ -152,14 +154,44 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
         const retId = (ret.return_id || '').toLowerCase();
         const debitNo = (ret.debit_note_no || '').toLowerCase();
         const grnNo = (ret.grn_number || '').toLowerCase();
+        const retInvNo = (ret.return_invoice_no || '').toLowerCase();
         const vendorName = (ret.vendor_name || ret.vendor_id || '').toLowerCase();
         const reason = (ret.return_reason || '').toLowerCase();
-        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || vendorName.includes(q) || reason.includes(q);
+        return retId.includes(q) || debitNo.includes(q) || grnNo.includes(q) || retInvNo.includes(q) || vendorName.includes(q) || reason.includes(q);
     }).sort((a, b) => String(a.vendor_name || a.return_id || '').localeCompare(String(b.vendor_name || b.return_id || ''), undefined, { sensitivity: 'base' }));
 
     const totalQtyReturned = filteredReturns.reduce((acc, r) => acc + (parseFloat(r.total_return_quantity || 0) || (r.items || []).reduce((sum, it) => sum + (parseFloat(it.return_quantity || it.quantity || 0)), 0)), 0);
 
-    const pagination = usePagination(filteredReturns, 15);
+    const [expandedSupplier, setExpandedSupplier] = useState(null);
+
+    const supplierGroups = useMemo(() => {
+        const map = new Map();
+        filteredReturns.forEach((ret) => {
+            const vid = String(ret.vendor_id || 'UNKNOWN');
+            const vname = ret.vendor_name || vid;
+            if (!map.has(vid)) {
+                map.set(vid, {
+                    vendor_id: vid,
+                    vendor_name: vname,
+                    total_returns: 0,
+                    total_amount: 0,
+                    total_qty: 0,
+                    returns: []
+                });
+            }
+            const g = map.get(vid);
+            g.total_returns += 1;
+            g.total_amount += parseFloat(ret.total_return_amount || 0);
+            const qty = parseFloat(ret.total_return_quantity || 0) || (ret.items || []).reduce((sum, it) => sum + (parseFloat(it.return_quantity || it.quantity || 0)), 0);
+            g.total_qty += qty;
+            g.returns.push(ret);
+        });
+        return Array.from(map.values()).sort((a, b) =>
+            String(a.vendor_name || '').localeCompare(String(b.vendor_name || ''), undefined, { sensitivity: 'base' })
+        );
+    }, [filteredReturns]);
+
+    const pagination = usePagination(supplierGroups, 15);
 
     // Modal state
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -182,8 +214,11 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
         fetchVendors();
         fetchGrns();
         fetchDepartments();
-        fetchReturns();
     }, []);
+
+    useEffect(() => {
+        fetchReturns();
+    }, [selectedDepartment, selectedCategory]);
 
     const fetchDepartments = async () => {
         try {
@@ -228,6 +263,8 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
             if (fromDate) query.push(`from_date=${fromDate}`);
             if (toDate) query.push(`to_date=${toDate}`);
             if (selectedVendor) query.push(`vendor_id=${selectedVendor}`);
+            if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
+            if (selectedCategory && selectedCategory !== 'ALL') query.push(`purchase_category=${encodeURIComponent(selectedCategory)}`);
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
 
             const queryString = query.length > 0 ? `?${query.join('&')}` : '';
@@ -300,6 +337,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
             'Return ID': ret.return_id,
             'Debit Note No': ret.debit_note_no,
             'GRN Number': ret.grn_number,
+            'Return Invoice No': ret.return_invoice_no || '',
             'Return Date': ret.return_date,
             'Vendor ID': ret.vendor_id,
             'Vendor Name': ret.vendor_name,
@@ -641,6 +679,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                         <div class="info-block">
                             <div class="block-title">RETURN REFERENCE & REASON</div>
                             <div class="meta-row"><span class="meta-label">Against GRN:</span><span class="meta-val">${ret.grn_number || 'N/A'}</span></div>
+                            ${ret.return_invoice_no ? `<div class="meta-row"><span class="meta-label">Return Invoice No:</span><span class="meta-val">${ret.return_invoice_no}</span></div>` : ''}
                             <div class="meta-row"><span class="meta-label">Return Reason:</span><span class="meta-val" style="color:#059669; font-weight:800;">${ret.return_reason || 'DAMAGED'}</span></div>
                             <div class="meta-row"><span class="meta-label">Return Date:</span><span class="meta-val">${ret.return_date}</span></div>
                             ${ret.remarks ? `<div class="meta-row"><span class="meta-label">Remarks:</span><span class="meta-val">${ret.remarks}</span></div>` : ''}
@@ -755,6 +794,28 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                             }}
                         />
                     </div>
+                    <div style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted, display: 'block', marginBottom: '0px' }}>Purchase Category</label>
+                        <select
+                            value={selectedCategory}
+                            onChange={(e) => setSelectedCategory(e.target.value)}
+                            style={{
+                                height: '38px',
+                                padding: '0 12px',
+                                borderRadius: '8px',
+                                border: `1.5px solid ${selectedCategory === 'ALL' ? colors.border : colors.primary}`,
+                                fontSize: '0.85rem',
+                                fontWeight: '700',
+                                color: selectedCategory === 'ALL' ? colors.textMuted : colors.primary,
+                                background: '#ffffff',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <option value="ALL">All Categories</option>
+                            <option value="CASH">CASH</option>
+                            <option value="CREDIT">CREDIT</option>
+                        </select>
+                    </div>
                     <div style={{ flex: '1 1 220px', minWidth: '190px' }}>
                         <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted, display: 'block', marginBottom: '4px' }}>Supplier / Vendor</label>
                         <ReactSelect
@@ -787,7 +848,7 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                         <Button onClick={fetchReturns} style={{ background: '#059669', color: '#fff', padding: '9px 16px', borderRadius: '8px', border: 'none', fontWeight: '600' }}>
                             <Search size={16} /> Filter
                         </Button>
-                        <Button onClick={() => { setFromDate(oneMonthAgo); setToDate(today); setSelectedVendor(''); setSelectedDepartment(''); setSearchTerm(''); setTimeout(fetchReturns, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
+                        <Button onClick={() => { setFromDate(oneMonthAgo); setToDate(today); setSelectedVendor(''); setSelectedDepartment(''); setSelectedCategory('ALL'); setSearchTerm(''); setTimeout(fetchReturns, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
                             <RefreshCw size={16} />
                         </Button>
                     </div>
@@ -818,74 +879,139 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                     </div>
                 </div>
 
-                {/* Returns Table */}
+                {/* Returns Table (Supplier-Based Accordion matching Supplier-Based Stores GRN Report) */}
                 <TableWrapper style={{ background: '#ffffff', borderRadius: '12px', border: `1px solid ${colors.border}`, overflow: 'hidden' }}>
                     <Table>
                         <thead>
                             <Tr>
-                                <Th>Return ID</Th>
-                                <Th>Debit Note No</Th>
-                                <Th>GRN Number</Th>
-                                <Th>Return Date</Th>
-                                <Th>Vendor / Supplier</Th>
-                                <Th>Reason</Th>
-                                <Th style={{ textAlign: 'right' }}>Return Value</Th>
-                                <Th style={{ textAlign: 'center' }}>Actions</Th>
+                                <Th style={{ width: '40px' }}></Th>
+                                <Th>Supplier / Vendor</Th>
+                                <Th style={{ textAlign: 'center' }}>Total Returns</Th>
+                                <Th style={{ textAlign: 'center' }}>Returned Units</Th>
+                                <Th style={{ textAlign: 'right' }}>Total Return Value</Th>
                             </Tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px' }}>
+                                    <Td colSpan="5" style={{ textAlign: 'center', padding: '40px' }}>
                                         <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', color: '#059669' }} />
                                         <p style={{ marginTop: '8px', color: colors.textMuted }}>Loading Purchase Returns...</p>
                                     </Td>
                                 </Tr>
-                            ) : returnsList.length === 0 ? (
+                            ) : supplierGroups.length === 0 ? (
                                 <Tr>
-                                    <Td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
+                                    <Td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
                                         No purchase returns found matching the filter criteria.
                                     </Td>
                                 </Tr>
                             ) : (
-                                pagination.pageData.map(ret => (
-                                    <Tr key={ret.return_id}>
-                                        <Td style={{ fontWeight: '700', color: '#059669' }}>{ret.return_id}</Td>
-                                        <Td style={{ fontWeight: '600', color: colors.primary }}>{ret.debit_note_no || 'N/A'}</Td>
-                                        <Td>{ret.grn_number || 'N/A'}</Td>
-                                        <Td>{ret.return_date}</Td>
-                                        <Td>
-                                            <div style={{ fontWeight: '600' }}>{ret.vendor_name || ret.vendor_id}</div>
-                                            <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>ID: {ret.vendor_id}</div>
-                                        </Td>
-                                        <Td>
-                                            <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700', background: '#ecfdf5', color: '#059669' }}>
-                                                {ret.return_reason || 'DAMAGED'}
-                                            </span>
-                                        </Td>
-                                        <Td style={{ textAlign: 'right', fontWeight: '700', color: '#059669' }}>
-                                            ₹{parseFloat(ret.total_return_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                        </Td>
-                                        <Td style={{ textAlign: 'center' }}>
-                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                                                <Button
-                                                    onClick={() => setPreviewReturn(ret)}
-                                                    style={{ padding: '6px 10px', background: '#ecfdf5', color: '#059669', border: '1px solid #059669', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
-                                                    title="Preview Debit Note"
-                                                >
-                                                    <Eye size={14} /> View
-                                                </Button>
-                                                <Button
-                                                    onClick={() => handlePrintDebitNote(ret)}
-                                                    style={{ padding: '6px 10px', background: '#059669', color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
-                                                    title="Print Debit Note Template"
-                                                >
-                                                    <Printer size={14} /> Print
-                                                </Button>
-                                            </div>
-                                        </Td>
-                                    </Tr>
-                                ))
+                                pagination.pageData.map(supplier => {
+                                    const isExpanded = expandedSupplier === supplier.vendor_id;
+                                    return (
+                                        <React.Fragment key={supplier.vendor_id}>
+                                            <Tr
+                                                onClick={() => setExpandedSupplier(isExpanded ? null : supplier.vendor_id)}
+                                                style={{ cursor: 'pointer', background: isExpanded ? '#ecfdf5' : '#ffffff' }}
+                                            >
+                                                <Td style={{ textAlign: 'center' }}>
+                                                    {isExpanded ? <ChevronDown size={18} color="#059669" /> : <ChevronRight size={18} color={colors.textMuted} />}
+                                                </Td>
+                                                <Td style={{ fontWeight: '700', color: colors.textMain }}>
+                                                    <div style={{ color: '#059669', fontSize: '0.95rem' }}>{supplier.vendor_name}</div>
+                                                    <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>ID: {supplier.vendor_id}</div>
+                                                </Td>
+                                                <Td style={{ textAlign: 'center', fontWeight: '700' }}>
+                                                    <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 10px', borderRadius: '12px', fontSize: '0.8rem' }}>
+                                                        {supplier.total_returns}
+                                                    </span>
+                                                </Td>
+                                                <Td style={{ textAlign: 'center', fontWeight: '600' }}>
+                                                    {supplier.total_qty} units
+                                                </Td>
+                                                <Td style={{ textAlign: 'right', fontWeight: '800', color: '#dc2626' }}>
+                                                    ₹{supplier.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                                </Td>
+                                            </Tr>
+                                            {isExpanded && (
+                                                <Tr>
+                                                    <Td colSpan={5} style={{ background: '#f8fafc', padding: '16px 24px' }}>
+                                                        <div style={{ marginBottom: '10px', fontWeight: '700', color: '#dc2626', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                            <FileText size={16} /> Purchase Returns (Debit Notes) from {supplier.vendor_name} ({supplier.returns.length} Returns)
+                                                        </div>
+                                                        <Table style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #fecaca', overflow: 'hidden' }}>
+                                                            <thead>
+                                                                <Tr style={{ background: '#fee2e2' }}>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>Return ID</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>Debit Note No</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>GRN Number</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>Return Inv No</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>Return Date</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b' }}>Reason</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b', textAlign: 'right' }}>Return Value</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b', textAlign: 'center' }}>Status</Th>
+                                                                    <Th style={{ fontSize: '0.8rem', color: '#991b1b', textAlign: 'center' }}>Actions</Th>
+                                                                </Tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {supplier.returns.map(ret => {
+                                                                    const approved = Boolean(ret?.is_approved || ['APPROVED', 'COMPLETED'].includes(String(ret?.status || '').toUpperCase()));
+                                                                    return (
+                                                                        <Tr key={ret.return_id}>
+                                                                            <Td style={{ fontWeight: '700', color: '#059669', fontSize: '0.85rem' }}>{ret.return_id}</Td>
+                                                                            <Td style={{ fontWeight: '600', color: colors.primary, fontSize: '0.85rem' }}>{ret.debit_note_no || 'N/A'}</Td>
+                                                                            <Td style={{ fontSize: '0.85rem' }}>{ret.grn_number || 'N/A'}</Td>
+                                                                            <Td style={{ fontSize: '0.85rem' }}>{ret.return_invoice_no || '—'}</Td>
+                                                                            <Td style={{ fontSize: '0.85rem' }}>{ret.return_date}</Td>
+                                                                            <Td style={{ fontSize: '0.8rem' }}>
+                                                                                <span style={{ padding: '4px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: '700', background: '#ecfdf5', color: '#059669' }}>
+                                                                                    {ret.return_reason || 'DAMAGED'}
+                                                                                </span>
+                                                                            </Td>
+                                                                            <Td style={{ textAlign: 'right', fontWeight: '700', color: '#dc2626', fontSize: '0.85rem' }}>
+                                                                                ₹{parseFloat(ret.total_return_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                                                            </Td>
+                                                                            <Td style={{ textAlign: 'center' }}>
+                                                                                <span style={{
+                                                                                    padding: '4px 10px',
+                                                                                    borderRadius: '999px',
+                                                                                    fontSize: '0.74rem',
+                                                                                    fontWeight: '700',
+                                                                                    background: approved ? '#dcfce7' : '#fef3c7',
+                                                                                    color: approved ? '#15803d' : '#b45309'
+                                                                                }}>
+                                                                                    {approved ? 'Verified' : 'Pending'}
+                                                                                </span>
+                                                                            </Td>
+                                                                            <Td style={{ textAlign: 'center' }}>
+                                                                                <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                                                                                    <Button
+                                                                                        onClick={() => setPreviewReturn(ret)}
+                                                                                        style={{ padding: '5px 9px', background: '#ecfdf5', color: '#059669', border: '1px solid #059669', borderRadius: '6px', fontWeight: '600', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                                                        title="Preview Debit Note"
+                                                                                    >
+                                                                                        <Eye size={13} /> View
+                                                                                    </Button>
+                                                                                    <Button
+                                                                                        onClick={() => handlePrintDebitNote(ret)}
+                                                                                        style={{ padding: '5px 9px', background: '#059669', color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+                                                                                        title="Print Debit Note Template"
+                                                                                    >
+                                                                                        <Printer size={13} /> Print
+                                                                                    </Button>
+                                                                                </div>
+                                                                            </Td>
+                                                                        </Tr>
+                                                                    );
+                                                                })}
+                                                            </tbody>
+                                                        </Table>
+                                                    </Td>
+                                                </Tr>
+                                            )}
+                                        </React.Fragment>
+                                    );
+                                })
                             )}
                         </tbody>
                     </Table>
@@ -933,6 +1059,9 @@ const StoresPurchaseReturnReport = ({ department: propDepartment = '', departmen
                                             <div style={{ fontSize: '0.95rem', fontWeight: '700', color: colors.textMain, marginTop: '4px' }}>NO: {previewReturn.debit_note_no || previewReturn.return_id}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Date: {previewReturn.return_date}</div>
                                             <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Against GRN: <strong>{previewReturn.grn_number || 'N/A'}</strong></div>
+                                            {previewReturn.return_invoice_no && (
+                                                <div style={{ fontSize: '0.85rem', color: colors.textMuted, marginTop: '2px' }}>Return Invoice No: <strong>{previewReturn.return_invoice_no}</strong></div>
+                                            )}
                                         </div>
                                     </div>
 

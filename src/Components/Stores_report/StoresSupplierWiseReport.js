@@ -3,6 +3,8 @@ import React, { useState, useEffect } from 'react';
 import dayjs from 'dayjs';
 import apiRequest from '../../Auth/apiRequest';
 import * as XLSX from 'xlsx';
+import { getSelectedStoreDepartment, useStoresDepartment } from '../Stores/storesDepartmentHelper';
+import { DepartmentFilterControl } from '../Stores/DepartmentSelectionModal';
 import { 
     Building2, Phone, Mail, Search, RefreshCw, 
     Download, Printer } from 'lucide-react';
@@ -20,13 +22,16 @@ import {
     colors
 } from '../GlobalStyles';
 
-const StoresSupplierWiseReport = () => {
+const StoresSupplierWiseReport = ({ department: propDepartment = '' }) => {
     const today = dayjs().format('YYYY-MM-DD');
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
     const [supplierData, setSupplierData] = useState([]);
     const [loading, setLoading] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [departments, setDepartments] = useState([]);
+    const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment() || 'ALL');
+    const [selectedCategory, setSelectedCategory] = useState('ALL');
     const [summary, setSummary] = useState({
         total_suppliers: 0,
         grand_total_purchases: 0,
@@ -35,14 +40,34 @@ const StoresSupplierWiseReport = () => {
     });
 
     useEffect(() => {
+        setSelectedDepartment(propDepartment || getSelectedStoreDepartment() || 'ALL');
+    }, [propDepartment]);
+
+    useStoresDepartment((newDept) => {
+        setSelectedDepartment(newDept || 'ALL');
+    });
+
+    useEffect(() => {
+        const fetchDepts = async () => {
+            try {
+                const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/department-master/`);
+                if (res && res.success && Array.isArray(res.data)) setDepartments(res.data);
+            } catch (e) {}
+        };
+        fetchDepts();
+    }, [getBaseUrl]);
+
+    useEffect(() => {
         fetchSupplierReport();
-    }, []);
+    }, [selectedDepartment, selectedCategory]);
 
     const fetchSupplierReport = async () => {
         try {
             setLoading(true);
             let query = [];
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
+            if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
+            if (selectedCategory && selectedCategory !== 'ALL') query.push(`purchase_category=${encodeURIComponent(selectedCategory)}`);
 
             const queryString = query.length > 0 ? `?${query.join('&')}` : '';
             const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-supplier-wise-report/${queryString}`);
@@ -74,8 +99,6 @@ const StoresSupplierWiseReport = () => {
             'Payment Terms': s.payment_terms,
             'Total GRNs': s.total_grns,
             'Total Purchases (₹)': s.total_purchase_amount,
-            'Total Paid (₹)': s.total_paid,
-            'Pending Balance (₹)': s.pending_amount,
             'Last Purchase Date': s.last_purchase_date || 'N/A'
         }));
 
@@ -117,7 +140,7 @@ const StoresSupplierWiseReport = () => {
 
                 {/* Filters */}
                 <ControlsContainer style={{ background: '#ffffff', padding: '16px', borderRadius: '12px', border: `1px solid ${colors.border}`, marginBottom: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <div style={{ flex: '1 1 300px' }}>
+                    <div style={{ flex: '1 1 260px' }}>
                         <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted, display: 'block', marginBottom: '4px' }}>Search Supplier Name, Phone, Email, GSTIN</label>
                         <Input 
                             type="text" 
@@ -127,11 +150,40 @@ const StoresSupplierWiseReport = () => {
                             style={{ width: '100%' }}
                         />
                     </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted }}>Department</label>
+                        <DepartmentFilterControl
+                            departments={departments}
+                            onDepartmentChange={(dept) => setSelectedDepartment(dept || 'ALL')}
+                        />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: '600', color: colors.textMuted }}>Purchase Category</label>
+                        <select
+                            value={selectedCategory}
+                            onChange={(e) => setSelectedCategory(e.target.value)}
+                            style={{
+                                height: '38px',
+                                padding: '0 12px',
+                                borderRadius: '8px',
+                                border: `1.5px solid ${selectedCategory === 'ALL' ? colors.border : colors.primary}`,
+                                fontSize: '0.85rem',
+                                fontWeight: '700',
+                                color: selectedCategory === 'ALL' ? colors.textMuted : colors.primary,
+                                background: '#ffffff',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <option value="ALL">All Categories</option>
+                            <option value="CASH">CASH</option>
+                            <option value="CREDIT">CREDIT</option>
+                        </select>
+                    </div>
                     <div style={{ display: 'flex', gap: '8px', alignSelf: 'flex-end' }}>
                         <Button onClick={fetchSupplierReport} style={{ background: colors.primary, color: '#fff', padding: '9px 16px', borderRadius: '8px', border: 'none', fontWeight: '600' }}>
                             <Search size={16} /> Filter
                         </Button>
-                        <Button onClick={() => { setSearchTerm(''); setTimeout(fetchSupplierReport, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
+                        <Button onClick={() => { setSearchTerm(''); setSelectedCategory('ALL'); setTimeout(fetchSupplierReport, 50); }} style={{ background: '#e2e8f0', color: colors.textMain, padding: '9px 14px', borderRadius: '8px', border: 'none' }}>
                             <RefreshCw size={16} />
                         </Button>
                     </div>
@@ -149,18 +201,6 @@ const StoresSupplierWiseReport = () => {
                             ₹{(summary.grand_total_purchases || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
                     </div>
-                    <div style={{ background: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.8rem', fontWeight: '700' }}>TOTAL PAID</div>
-                        <div style={{ fontSize: '1.6rem', fontWeight: '800', color: '#2563eb', marginTop: '4px' }}>
-                            ₹{(summary.grand_total_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
-                    <div style={{ background: '#ffffff', padding: '16px 20px', borderRadius: '12px', border: `1px solid ${colors.border}` }}>
-                        <div style={{ color: colors.textMuted, fontSize: '0.8rem', fontWeight: '700' }}>PENDING OUTSTANDING</div>
-                        <div style={{ fontSize: '1.6rem', fontWeight: '800', color: '#dc2626', marginTop: '4px' }}>
-                            ₹{(summary.grand_total_pending || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                    </div>
                 </div>
 
                 {/* Suppliers Table */}
@@ -174,22 +214,20 @@ const StoresSupplierWiseReport = () => {
                                 <Th>GSTIN / Terms</Th>
                                 <Th style={{ textAlign: 'right' }}>GRNs</Th>
                                 <Th style={{ textAlign: 'right' }}>Total Purchases</Th>
-                                <Th style={{ textAlign: 'right', color: '#059669' }}>Total Paid</Th>
-                                <Th style={{ textAlign: 'right', color: '#dc2626' }}>Pending Balance</Th>
                                 <Th>Last Purchase</Th>
                             </Tr>
                         </thead>
                         <tbody>
                             {loading ? (
                                 <Tr>
-                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}>
+                                    <Td colSpan="7" style={{ textAlign: 'center', padding: '40px' }}>
                                         <RefreshCw size={24} style={{ animation: 'spin 1s linear infinite', color: colors.primary }} />
                                         <p style={{ marginTop: '8px', color: colors.textMuted }}>Loading Supplier Directory & Ledger...</p>
                                     </Td>
                                 </Tr>
                             ) : supplierData.length === 0 ? (
                                 <Tr>
-                                    <Td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
+                                    <Td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: colors.textMuted }}>
                                         No suppliers found matching the filter criteria.
                                     </Td>
                                 </Tr>
@@ -214,12 +252,6 @@ const StoresSupplierWiseReport = () => {
                                         <Td style={{ textAlign: 'right', fontWeight: '600' }}>{s.total_grns}</Td>
                                         <Td style={{ textAlign: 'right', fontWeight: '700', color: colors.textMain }}>
                                             ₹{s.total_purchase_amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                        </Td>
-                                        <Td style={{ textAlign: 'right', fontWeight: '700', color: '#059669' }}>
-                                            ₹{s.total_paid?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                        </Td>
-                                        <Td style={{ textAlign: 'right', fontWeight: '800', color: s.pending_amount > 0 ? '#dc2626' : '#059669' }}>
-                                            ₹{s.pending_amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                         </Td>
                                         <Td style={{ fontSize: '0.85rem' }}>{s.last_purchase_date || 'No Orders'}</Td>
                                     </Tr>
