@@ -39,7 +39,7 @@ import QRRegistrationModal from "./QRRegistrationModal"
 import QRRegistrationSidebar from "./QRRegistrationSidebar"
 import { toast } from "react-toastify"
 import Swal from "sweetalert2"
-import CreateABHAModal from "./CreateABHAModal"
+import CreateABHAModal from "../ABDM/CreateABHAModal"
 import { INDIAN_STATES, DISTRICTS_BY_STATE, searchLocations } from "../../data/indiaLocations"
 
 // Modal component for search results and overlays

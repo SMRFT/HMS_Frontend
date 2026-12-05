@@ -190,7 +190,7 @@ const InfoBanner = styled.div`
   border-radius: 10px;
   padding: 12px 16px;
   font-size: 13px;
-  color: #1d4ed8;
+  color: #0f766e;
   margin-bottom: 20px;
   display: flex;
   align-items: flex-start;
@@ -257,7 +257,7 @@ const Hint = styled.p`
 const PrimaryButton = styled.button`
   width: 100%;
   padding: 13px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
   color: white;
   border: none;
   border-radius: 10px;
@@ -273,7 +273,7 @@ const PrimaryButton = styled.button`
 
   &:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    box-shadow: 0 8px 20px rgba(13, 148, 136, 0.35);
   }
 
   &:disabled {
@@ -516,7 +516,9 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
     setModalError("");
     try {
       const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abha-profiles/` : `${Hmsbaseurl}/abha-profiles/`;
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: { Authorization: localStorage.getItem("access_token") || "" },
+      });
       if (res.ok) {
         const data = await res.json();
         setSavedProfiles(data);
@@ -548,7 +550,10 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
       const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abdm/m1/generate-otp/` : `${Hmsbaseurl}/abdm/m1/generate-otp/`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
+        },
         body: JSON.stringify({ aadhaar }),
       });
       const data = await res.json();
@@ -585,7 +590,10 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
       const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abdm/m1/verify-otp/` : `${Hmsbaseurl}/abdm/m1/verify-otp/`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
+        },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -779,7 +787,7 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
                         type="button"
                         style={{
                           background: "#eff6ff",
-                          color: "#2563eb",
+                          color: "#0d9488",
                           border: "1px solid #bfdbfe",
                           borderRadius: "8px",
                           padding: "6px 12px",
