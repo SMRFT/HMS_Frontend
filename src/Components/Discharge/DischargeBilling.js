@@ -2614,16 +2614,20 @@ const DischargeBilling = () => {
     showToast(`✏️ Record ${refStr} loaded — edit & save`);
   }, []);
 
+  const isAlreadyBilled = Boolean(
+    editingEst?.status === "Billed" ||
+    patient?.is_billed === true ||
+    patient?.is_discharged === true ||
+    String(patient?.ward_status || "").trim().toLowerCase() === "discharged" ||
+    String(patient?.billing_status || "").trim().toLowerCase() === "billed"
+  );
+
   // ── Save / Update Estimate ─────────────────────────────────────────────────
   const handleSaveEstimate = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
+    if (isAlreadyBilled) { showToast("Cannot save as Estimate once already Billed", true); return; }
     if (!items.length) { showToast("Add at least one item", true); return; }
-    if (editingEst?.id && editingEst.status === "Billed") {
-      setEditReasonText("");
-      setEditReasonModal({ actionType: "estimate" });
-    } else {
-      executeSave("estimate", "");
-    }
+    executeSave("estimate", "");
   };
 
   // ── Save as Final Bill / Update Bill / Convert Estimate ────────────────────
@@ -2701,7 +2705,7 @@ const DischargeBilling = () => {
               const insRes = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/convert-to-insurance/`, "POST", {
                 claim_number: insPayload.claimNumber,
                 id_card_number: insPayload.idCardNumber,
-                insurance_bill_number: insPayload.insuranceBillNumber,
+                insurance_bill_number: insPayload.insuranceBillNumber || d.insurance_bill_number || "",
                 company_name: insPayload.companyName,
               });
               if (insRes && (insRes.data?.data || insRes.data)) {
@@ -3263,8 +3267,18 @@ const DischargeBilling = () => {
               <Btn
                 $amber
                 onClick={handleSaveEstimate}
-                disabled={saving || !patient}
-                title={!patient ? "Search a patient first" : (editingEst ? "Update Estimate" : "Save as Estimate")}
+                disabled={saving || !patient || isAlreadyBilled}
+                style={{
+                  opacity: isAlreadyBilled ? 0.55 : 1,
+                  cursor: (!patient || isAlreadyBilled) ? "not-allowed" : "pointer",
+                }}
+                title={
+                  !patient
+                    ? "Search a patient first"
+                    : isAlreadyBilled
+                    ? "Disabled — patient is already Billed"
+                    : (editingEst ? "Update Estimate" : "Save as Estimate")
+                }
               >
                 {saving ? <Spinner /> : "📋"} {editingEst ? " Update Estimate" : " Save as Estimate"}
               </Btn>

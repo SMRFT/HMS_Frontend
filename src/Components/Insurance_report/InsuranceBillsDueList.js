@@ -624,7 +624,7 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
             "Settlement Date", "Settled Amount", "Disallowed Amount", "DUE",
             "Card Number", "Service No", "Claim Reference", "TDS", "Paid By Patient",
             "Settlement Duration", "IP Number", "Bill ID", "Place", "Sh Bill Number",
-            "Admitting Date", "Discharge Date", "Advance"
+            "Admitting Date", "Discharge Date", "Advance", "Status"
         ]);
 
         Object.entries(groupedData).forEach(([comp, items]) => {
@@ -651,14 +651,15 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                     it.sh_bill_no || '',
                     it.admitting_date || '',
                     it.discharge_date || '',
-                    it.advance || 0
+                    it.advance || 0,
+                    it.status || (it.is_cancelled ? 'CANCELLED' : 'BILLED')
                 ]);
             });
         });
 
         rows.push([
             "Grand Total", "", "", Number(grandTotals.billAmt), "", "", "", "", Number(grandTotals.due),
-            "", "", "", "", "", "", "", "", "", "", "", "", Number(grandTotals.advance)
+            "", "", "", "", "", "", "", "", "", "", "", "", Number(grandTotals.advance), ""
         ]);
 
         const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -882,7 +883,15 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                                     <React.Fragment key={`${compName}-${idx}`}>
                                                         <tr className="item-row-1" style={{ borderBottom: 'none' }}>
                                                             <td>{row.bill_date || ''}</td>
-                                                            <td className="bold">{row.patient_name || ''}</td>
+                                                            <td className="bold">
+                                                                {row.patient_name || ''}
+                                                                {(row.status === 'CANCELLED' || row.is_cancelled) && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5' }}>CANCELLED</span>
+                                                                )}
+                                                                {(row.status || '').includes('ESTIMATE') && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fef3c7', color: '#d97706', border: '1px solid #fcd34d' }}>ESTIMATE / UNBILLED</span>
+                                                                )}
+                                                            </td>
                                                             <td className="text-right">₹{Number(row.bill_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                             <td>{row.despatch_date || ''}</td>
                                                             <td>{row.settlement_date || ''}</td>
@@ -907,7 +916,8 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                                                     Number(row.advance || 0) > 0 && `Advance: ₹${Number(row.advance).toFixed(2)}`,
                                                                     Number(row.tds || 0) > 0 && `TDS: ₹${Number(row.tds).toFixed(2)}`,
                                                                     Number(row.paid_by_patient || 0) > 0 && `Paid By Pat: ₹${Number(row.paid_by_patient).toFixed(2)}`,
-                                                                    row.settlement_duration && `Dur: ${row.settlement_duration}`
+                                                                    row.settlement_duration && `Dur: ${row.settlement_duration}`,
+                                                                    row.status && `Status: ${row.status}`
                                                                 ].filter(Boolean).join('   •   ')}
                                                             </td>
                                                         </tr>
@@ -991,7 +1001,15 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                                     <React.Fragment key={`${compName}-${idx}`}>
                                                         <tr className="item-row-1" style={{ borderBottom: 'none' }}>
                                                             <td>{row.bill_date || ''}</td>
-                                                            <td className="bold">{row.patient_name || ''}</td>
+                                                            <td className="bold">
+                                                                {row.patient_name || ''}
+                                                                {(row.status === 'CANCELLED' || row.is_cancelled) && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5' }}>CANCELLED</span>
+                                                                )}
+                                                                {(row.status || '').includes('ESTIMATE') && (
+                                                                    <span style={{ marginLeft: '8px', padding: '1px 6px', fontSize: '10.5px', fontWeight: 700, borderRadius: '4px', background: '#fef3c7', color: '#d97706', border: '1px solid #fcd34d' }}>ESTIMATE / UNBILLED</span>
+                                                                )}
+                                                            </td>
                                                             <td className="text-right">₹{Number(row.bill_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                                             <td>{row.despatch_date || ''}</td>
                                                             <td>{row.settlement_date || ''}</td>
@@ -1014,7 +1032,8 @@ const InsuranceBillsDueList = ({ embedded = false }) => {
                                                                     Number(row.advance || 0) > 0 && `Advance: ₹${Number(row.advance).toFixed(2)}`,
                                                                     Number(row.tds || 0) > 0 && `TDS: ₹${Number(row.tds).toFixed(2)}`,
                                                                     Number(row.paid_by_patient || 0) > 0 && `Paid By Pat: ₹${Number(row.paid_by_patient).toFixed(2)}`,
-                                                                    row.settlement_duration && `Dur: ${row.settlement_duration}`
+                                                                    row.settlement_duration && `Dur: ${row.settlement_duration}`,
+                                                                    row.status && `Status: ${row.status}`
                                                                 ].filter(Boolean).join('   •   ')}
                                                             </td>
                                                         </tr>
