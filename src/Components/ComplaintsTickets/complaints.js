@@ -796,6 +796,9 @@ const Complaints = () => {
                       </S.Td>
                       <S.Td>
                         <StatusBadge $status={ticket.status}>{ticket.status}</StatusBadge>
+                        <div style={{ fontSize: "0.68rem", marginTop: "4px", fontWeight: 600, color: ticket.hod_approval_status === "HOD Approved" ? "#16a34a" : ticket.hod_approval_status === "HOD Rejected" ? "#dc2626" : "#d97706" }}>
+                          HOD: {ticket.hod_approval_status || "Pending HOD"}
+                        </div>
                       </S.Td>
                       <S.Td>
                         {ticket.priority ? (
@@ -944,6 +947,14 @@ const Complaints = () => {
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
+                <div>
+                  <DetailLabel>HOD Approval</DetailLabel>
+                  <DetailValue>
+                    <strong>{selectedTicket.hod_approval_status || "Pending HOD"}</strong>
+                    {selectedTicket.hod_approved_by_name ? ` by ${selectedTicket.hod_approved_by_name}` : ""}
+                    {selectedTicket.hod_remarks ? ` — ${selectedTicket.hod_remarks}` : ""}
+                  </DetailValue>
+                </div>
                 <div>
                   <DetailLabel>Priority</DetailLabel>
                   <DetailValue>{selectedTicket.priority || <span style={{ color: "#94a3b8" }}>Not Set</span>}</DetailValue>
