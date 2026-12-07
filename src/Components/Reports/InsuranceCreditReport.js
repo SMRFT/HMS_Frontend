@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { DatePicker, Tooltip, Modal } from "antd";
 import dayjs from "dayjs";
 import styled, { keyframes } from "styled-components";
@@ -20,7 +21,8 @@ import {
     IndianRupee,
     Eye,
     X,
-    AlertCircle
+    AlertCircle,
+    ArrowLeft
 } from "lucide-react";
 import {
     PageWrapper,
@@ -381,6 +383,7 @@ const PrintTemplate = styled.div`
 // ─── MAIN COMPONENT ──────────────────────────────────────────────────────────
 
 const InsuranceCreditReport = () => {
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [reportData, setReportData] = useState([]);
     const [summary, setSummary] = useState({});
@@ -522,6 +525,14 @@ const InsuranceCreditReport = () => {
                 <PageHeader>
                     <TitleGroup>
                         <h1>
+                            <SecondaryButton
+                                type="button"
+                                onClick={() => navigate(-1)}
+                                style={{ padding: "8px 12px", borderRadius: "10px" }}
+                                title="Back"
+                            >
+                                <ArrowLeft size={16} /> Back
+                            </SecondaryButton>
                             <span className="icon-wrapper"><ShieldCheck size={26} /></span>
                             Insurance & Credit Billing Report
                         </h1>

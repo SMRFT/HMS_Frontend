@@ -313,6 +313,12 @@ const FrontOfficeReports = () => {
   const [selectedDoctor, setSelectedDoctor] = useState("all");
   const [visitTypeFilter, setVisitTypeFilter] = useState("all");
   const [deptTypeFilter, setDeptTypeFilter] = useState("all");
+  const [patientCategoryFilter, setPatientCategoryFilter] = useState("all");
+  const [itemFilter, setItemFilter] = useState("all");
+  const [availableItems, setAvailableItems] = useState([]);
+  const [patientTypeFilter, setPatientTypeFilter] = useState("all");
+  const [companyFilter, setCompanyFilter] = useState("all");
+  const [availableCompanies, setAvailableCompanies] = useState([]);
   const [streamFilter, setStreamFilter] = useState("all");
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
   const [billTypeFilter, setBillTypeFilter] = useState("all");
@@ -363,12 +369,12 @@ const FrontOfficeReports = () => {
       try {
         const data = await fetchCachedOutlets(HMS_BASE_URL);
         if (Array.isArray(data)) setOutletsList(data);
-      } catch (e) {}
+      } catch (e) { }
       try {
         const res = await cachedApiRequest(`${HMS_BASE_URL}bill-types_get/`, "GET");
         const recs = res?.records || res?.data?.records || res?.data;
         if (Array.isArray(recs)) setBillTypesList(recs);
-      } catch (e) {}
+      } catch (e) { }
     };
     fetchOutletsAndBillTypes();
   }, [HMS_BASE_URL]);
@@ -423,6 +429,20 @@ const FrontOfficeReports = () => {
         hasDeptFilter: true,
       },
       {
+        id: "investigation_patient_register",
+        title: "Investigation Patient Register",
+        description: "Item-wise patient investigation list with Number, Address, Location, Phone, Item Name & Bill Date",
+        icon: <FileText size={24} />,
+        color: "#0f766e",
+        kpiKey: "total_investigations",
+        path: "/InvestigationPatientRegister",
+        permission: "HMS-RPT-INVESTIGATION-PATIENT-REGISTER",
+        allowWithHubAccess: true,
+        hasDeptFilter: true,
+        hasPatientCategoryFilter: true,
+        hasItemFilter: true,
+      },
+      {
         id: "cash_and_credit_records",
         title: "Cash & Credit Records",
         description: "Bill-wise Cash vs. Credit (Card, UPI, Insurance) records across OP, Investigations & Pharmacy",
@@ -462,6 +482,8 @@ const FrontOfficeReports = () => {
         permission: "HMS-RPT-OP-PATIENTS",
         hasDoctorFilter: true,
         hasVisitTypeFilter: true,
+        hasPatientTypeFilter: true,
+        hasCompanyFilter: true,
       },
       {
         id: "referred_patients",
@@ -474,6 +496,8 @@ const FrontOfficeReports = () => {
         permission: "HMS-RPT-REFERRED-PATIENTS",
         hasDoctorFilter: true,
         hasVisitTypeFilter: true,
+        hasPatientTypeFilter: true,
+        hasCompanyFilter: true,
       },
       {
         id: "admission_register",
@@ -485,6 +509,8 @@ const FrontOfficeReports = () => {
         path: "/AdmissionRegister",
         permission: "HMS-RPT-ADMISSION-REGISTER",
         hasDoctorFilter: true,
+        hasPatientTypeFilter: true,
+        hasCompanyFilter: true,
       },
       {
         id: "doctor_wise_admission",
@@ -496,6 +522,8 @@ const FrontOfficeReports = () => {
         path: "/DoctorWiseAdmission",
         permission: "HMS-RPT-DOCTOR-WISE-ADMISSION",
         hasDoctorFilter: true,
+        hasPatientTypeFilter: true,
+        hasCompanyFilter: true,
       },
       {
         id: "discharge_register",
@@ -507,6 +535,8 @@ const FrontOfficeReports = () => {
         path: "/DischargeRegister",
         permission: "HMS-RPT-DISCHARGE-REGISTER",
         hasDoctorFilter: true,
+        hasPatientTypeFilter: true,
+        hasCompanyFilter: true,
       },
       {
         id: "doctor_wise_ip_collection",
@@ -570,15 +600,15 @@ const FrontOfficeReports = () => {
       if (hasCustomConfig && userReportPerms && typeof userReportPerms === "object") {
         const hasHubAccess = Boolean(
           userReportPerms["/FrontOfficeReports"] ||
-            userReportPerms["HMS-RPT-FRONT-OFFICE"]
+          userReportPerms["HMS-RPT-FRONT-OFFICE"]
         );
         const isAllowed = Boolean(
           userReportPerms[card.id] ||
-            userReportPerms[card.title] ||
-            userReportPerms[card.permission] ||
-            userReportPerms[card.path] ||
-            userReportPerms[`/${card.id}`] ||
-            (card.allowWithHubAccess && hasHubAccess)
+          userReportPerms[card.title] ||
+          userReportPerms[card.permission] ||
+          userReportPerms[card.path] ||
+          userReportPerms[`/${card.id}`] ||
+          (card.allowWithHubAccess && hasHubAccess)
         );
         if (!isAllowed) return false;
       }
@@ -599,6 +629,12 @@ const FrontOfficeReports = () => {
     setSelectedDoctor("all");
     setVisitTypeFilter("all");
     setDeptTypeFilter("all");
+    setPatientCategoryFilter("all");
+    setItemFilter("all");
+    setAvailableItems([]);
+    setPatientTypeFilter("all");
+    setCompanyFilter("all");
+    setAvailableCompanies([]);
     setStreamFilter("all");
     setPaymentModeFilter("all");
     setBillTypeFilter("all");
@@ -805,6 +841,70 @@ const FrontOfficeReports = () => {
           </FormRow>
         )}
 
+        {selectedReport?.hasPatientCategoryFilter && (
+          <FormRow style={{ marginTop: 14 }}>
+            <InputWrapper style={{ width: "100%" }}>
+              <Label>Patient Category</Label>
+              <Select
+                value={patientCategoryFilter}
+                onChange={(e) => setPatientCategoryFilter(e.target.value)}
+                style={{ width: "100%", borderRadius: "8px", height: "42px" }}
+              >
+                <option value="all">All Patients (OP &amp; IP)</option>
+                <option value="ip">IP Only</option>
+                <option value="op">OP Only</option>
+              </Select>
+            </InputWrapper>
+          </FormRow>
+        )}
+
+        {selectedReport?.hasPatientTypeFilter && (
+          <FormRow style={{ marginTop: 14 }}>
+            <InputWrapper style={{ width: "100%" }}>
+              <Label>Patient Type</Label>
+              <Select
+                value={patientTypeFilter}
+                onChange={(e) => {
+                  setPatientTypeFilter(e.target.value);
+                  if (e.target.value === "cash") setCompanyFilter("all");
+                }}
+                style={{ width: "100%", borderRadius: "8px", height: "42px" }}
+              >
+                <option value="all">All Types (Cash &amp; Credit)</option>
+                <option value="cash">Cash Only</option>
+                <option value="credit">Credit / Insurance Only</option>
+              </Select>
+            </InputWrapper>
+          </FormRow>
+        )}
+
+        {selectedReport?.hasBillTypeFilter && (
+          <FormRow style={{ marginTop: 14 }}>
+            <InputWrapper style={{ width: "100%" }}>
+              <Label>Bill Type</Label>
+              <Select
+                value={billTypeFilter}
+                onChange={(e) => setBillTypeFilter(e.target.value)}
+                style={{ width: "100%", borderRadius: "8px", height: "42px" }}
+              >
+                <option value="all">All Bill Types</option>
+                <option value="Cash Bills">Cash Bills</option>
+                <option value="Credit Bills">Credit Bills (All)</option>
+                {Array.from(
+                  new Set((billTypesList || []).map((b) => String(b.bill_name || b.bill_type || "").trim()))
+                )
+                  .filter((bt) => bt && bt !== "Cash Bills" && bt !== "Credit Bills")
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((bt) => (
+                    <option key={bt} value={bt}>
+                      {bt}
+                    </option>
+                  ))}
+              </Select>
+            </InputWrapper>
+          </FormRow>
+        )}
+
         {selectedReport?.hasOutletFilter && outletsList.length > 0 && (
           <FormRow style={{ marginTop: 14 }}>
             <InputWrapper style={{ width: "100%" }}>
@@ -917,6 +1017,67 @@ const FrontOfficeReports = () => {
                     </select>
                   </div>
                 )}
+                {selectedReport.hasPatientCategoryFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Category:</span>
+                    <select
+                      value={patientCategoryFilter}
+                      onChange={(e) => setPatientCategoryFilter(e.target.value)}
+                    >
+                      <option value="all">All (OP &amp; IP)</option>
+                      <option value="ip">IP Only</option>
+                      <option value="op">OP Only</option>
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasItemFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Item:</span>
+                    <select
+                      value={itemFilter}
+                      onChange={(e) => setItemFilter(e.target.value)}
+                    >
+                      <option value="all">All Items</option>
+                      {availableItems.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasPatientTypeFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Patient Type:</span>
+                    <select
+                      value={patientTypeFilter}
+                      onChange={(e) => {
+                        setPatientTypeFilter(e.target.value);
+                        if (e.target.value === "cash") setCompanyFilter("all");
+                      }}
+                    >
+                      <option value="all">All (Cash &amp; Credit)</option>
+                      <option value="cash">Cash</option>
+                      <option value="credit">Credit</option>
+                    </select>
+                  </div>
+                )}
+                {selectedReport.hasCompanyFilter && (
+                  <div className="filter-item">
+                    <span className="filter-label">Company:</span>
+                    <select
+                      value={companyFilter}
+                      onChange={(e) => setCompanyFilter(e.target.value)}
+                    >
+                      <option value="all">All Companies</option>
+                      {availableCompanies.map((comp) => (
+                        <option key={comp} value={comp}>
+                          {comp}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {selectedReport.hasBillTypeFilter && (
                   <div className="filter-item">
                     <span className="filter-label">Bill Type:</span>
@@ -970,11 +1131,17 @@ const FrontOfficeReports = () => {
               doctorName={selectedDoctor}
               visitType={visitTypeFilter}
               deptType={deptTypeFilter}
+              patientCategory={patientCategoryFilter}
+              itemFilter={itemFilter}
+              patientTypeFilter={patientTypeFilter}
+              companyFilter={companyFilter}
               stream={streamFilter}
               paymentMode={paymentModeFilter}
               billType={billTypeFilter}
               outlet={selectedOutlet}
               onBillTypesLoaded={setAvailableBillTypes}
+              onItemsLoaded={setAvailableItems}
+              onCompaniesLoaded={setAvailableCompanies}
             />
           )}
         </A4MultiPageViewer>

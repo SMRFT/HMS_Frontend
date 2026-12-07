@@ -3577,7 +3577,7 @@ const SlotModal = ({ row, onClose, onSaved, HMSURL, activeBillTypeNo }) => {
         result = await apiRequest(
           `${HMSURL}scan-reports/slot/${encodedBill}/${encodedItem}/`,
           "PATCH",
-          { slot_DateTime: slotDateTime },
+          { slot_DateTime: slotDateTime, billTypeNo: activeBillTypeNo || row.billTypeNo },
         );
         if (!result.success) {
           toast.error(result.error || "Failed to update slot");
@@ -4266,7 +4266,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         const result = await apiRequest(
           `${HMSURL}scan-reports/checkin/${encodeURIComponent(row.investBillNo)}/${encodeURIComponent(row.item_id)}/`,
           "PATCH",
-          { patientIn_DateTime },
+          { patientIn_DateTime, billTypeNo: row.billTypeNo || selectedBillType },
         );
         if (!result.success) {
           toast.error(result.error || "Failed to check in");
@@ -4331,7 +4331,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         const result = await apiRequest(
           `${HMSURL}scan-reports/scan-started/${encodeURIComponent(row.investBillNo)}/${encodeURIComponent(row.item_id)}/`,
           "PATCH",
-          { scan_started_DateTime },
+          { scan_started_DateTime, billTypeNo: row.billTypeNo || selectedBillType },
         );
         if (!result.success) {
           toast.error(result.error || "Failed to update scan start");
@@ -4370,7 +4370,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
       const result = await apiRequest(
         `${HMSURL}scan-reports/dispatch/${encodeURIComponent(row.investBillNo)}/${encodeURIComponent(row.item_id)}/`,
         "PATCH",
-        {},
+        { billTypeNo: row.billTypeNo || selectedBillType },
       );
       if (!result.success) {
         toast.error(result.error || "Dispatch failed");
@@ -4483,7 +4483,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
       const result = await apiRequest(
         `${HMSURL}scan-reports/approve/${encodeURIComponent(row.investBillNo)}/${encodeURIComponent(row.item_id)}/`,
         "PATCH",
-        {},
+        { billTypeNo: row.billTypeNo || selectedBillType },
       );
       if (!result.success) throw new Error(result.error);
       toast.success("Report approved successfully!");
@@ -4527,6 +4527,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         {
           impression: newImpression,
           sections: apiSections,
+          billTypeNo: editingRow.billTypeNo || selectedBillType,
           ...(newAncFields && { anc_fields: newAncFields }),
         },
       );
@@ -4563,7 +4564,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
       const result = await apiRequest(
         `${HMSURL}scan-reports/delete/${encodeURIComponent(row.investBillNo)}/${encodeURIComponent(row.item_id)}/`,
         "PATCH",
-        {},
+        { billTypeNo: row.billTypeNo || selectedBillType },
       );
       if (!result.success) throw new Error(result.error);
       toast.success("Report deleted successfully!");
