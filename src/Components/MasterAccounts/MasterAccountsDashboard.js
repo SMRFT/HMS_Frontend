@@ -460,6 +460,7 @@ const MasterAccountsDashboard = () => {
     const [outletsList, setOutletsList] = useState([]);
     const [billTypesList, setBillTypesList] = useState([]);
     const [billType, setBillType] = useState("All");
+    const [consolidatedStatus, setConsolidatedStatus] = useState("all");
     const [selectedFloor, setSelectedFloor] = useState("all");
     const [selectedCompany, setSelectedCompany] = useState("all");
     const [cardMachine, setCardMachine] = useState("all");
@@ -1155,6 +1156,7 @@ const MasterAccountsDashboard = () => {
     const handleOpenModal = (report) => {
         setActiveModalReport(report);
         setBillType("All");
+        setConsolidatedStatus("all");
         setCardMachine("all");
         setReportCategories([]);
         setReportCardMachines([]);
@@ -1169,7 +1171,7 @@ const MasterAccountsDashboard = () => {
             setSelectedCompany("all");
             setBillType("all");
         }
-        if (["bill_wise", "credit_card", "cash_bills", "discount_bills", "department_wise", "bill_type_wise"].includes(report.id)) {
+        if (["bill_wise", "credit_card", "cash_bills", "discount_bills", "department_wise", "bill_type_wise", "all_consolidated_bills"].includes(report.id)) {
             setBillType("All");
         } else if (["sales_tax_register", "sales_tax_reg", "sales_return", "bill_cancel", "discharge_bills", "misc_payment", "insurance_advance", "admission_vs_discharge"].includes(report.id)) {
             setBillType("all");
@@ -1225,7 +1227,7 @@ const MasterAccountsDashboard = () => {
         return (
             <Suspense fallback={<div style={{ padding: "80px", textAlign: "center" }}><Spin size="large" /></div>}>
                 <Component
-                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${cardMachine}-${selectedDoctor}`}
+                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${consolidatedStatus}-${cardMachine}-${selectedDoctor}`}
                     isModalView={true}
                     startDate={dateRange[0]?.format("YYYY-MM-DD")}
                     endDate={dateRange[1]?.format("YYYY-MM-DD")}
@@ -1237,8 +1239,8 @@ const MasterAccountsDashboard = () => {
                     initialBillType={billType}
                     category={billType}
                     patientType={billType}
-                    status={billType}
-                    initialStatus={billType}
+                    status={activeModalReport.id === "all_consolidated_bills" ? consolidatedStatus : billType}
+                    initialStatus={activeModalReport.id === "all_consolidated_bills" ? consolidatedStatus : billType}
                     department={billType}
                     initialDepartment={billType}
                     floor={selectedFloor}
@@ -1523,7 +1525,25 @@ const MasterAccountsDashboard = () => {
                         </div>
                     )}
 
-                    {["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "admission_vs_discharge", "misc_payment", "sales_return", "insurance_advance", "department_wise", "bill_type_wise"].includes(activeModalReport?.id) && (
+                    {activeModalReport?.id === "all_consolidated_bills" && (
+                        <div className="field-group" style={{ marginTop: "12px" }}>
+                            <label>Bill Status</label>
+                            <select
+                                value={consolidatedStatus}
+                                onChange={(e) => setConsolidatedStatus(e.target.value)}
+                            >
+                                <option value="all">All Statuses</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Cash Pending">Cash Pending</option>
+                                <option value="Credit Pending">Credit Pending</option>
+                                <option value="Cancel">Cancel</option>
+                                <option value="Return">Return</option>
+                                <option value="Refund">Refund</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "admission_vs_discharge", "misc_payment", "sales_return", "insurance_advance", "department_wise", "bill_type_wise", "all_consolidated_bills"].includes(activeModalReport?.id) && (
                         <div className="field-group" style={{ marginTop: "12px" }}>
                             <label>
                                 {activeModalReport?.id === "sales_tax_register" || activeModalReport?.id === "sales_tax_reg" ? "Patient Type" :
@@ -1627,6 +1647,24 @@ const MasterAccountsDashboard = () => {
                         </div>
                     )}
 
+                    {activeModalReport?.id === "all_consolidated_bills" && (
+                        <div className="field-group" style={{ marginTop: "12px" }}>
+                            <label>Bill Status</label>
+                            <select
+                                value={consolidatedStatus}
+                                onChange={(e) => setConsolidatedStatus(e.target.value)}
+                            >
+                                <option value="all">All Statuses</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Cash Pending">Cash Pending</option>
+                                <option value="Credit Pending">Credit Pending</option>
+                                <option value="Cancel">Cancel</option>
+                                <option value="Return">Return</option>
+                                <option value="Refund">Refund</option>
+                            </select>
+                        </div>
+                    )}
+
                     {activeModalReport?.id === "ip_advance" && (
                         <>
                             <div className="field-group" style={{ marginTop: "12px" }}>
@@ -1699,6 +1737,24 @@ const MasterAccountsDashboard = () => {
                         </div>
                     )}
 
+                    {activeModalReport?.id === "all_consolidated_bills" && (
+                        <div className="field-group" style={{ marginTop: "12px" }}>
+                            <label>Bill Status</label>
+                            <select
+                                value={consolidatedStatus}
+                                onChange={(e) => setConsolidatedStatus(e.target.value)}
+                            >
+                                <option value="all">All Statuses</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Cash Pending">Cash Pending</option>
+                                <option value="Credit Pending">Credit Pending</option>
+                                <option value="Cancel">Cancel</option>
+                                <option value="Return">Return</option>
+                                <option value="Refund">Refund</option>
+                            </select>
+                        </div>
+                    )}
+
                     {["bill_wise", "credit_card", "cashier_wise_detailed", "cash_bills", "discharge_bills", "advance_reg", "unified_accounts", "shift_basis", "accounts_ledger"].includes(activeModalReport?.id) && (
                         <div className="field-group" style={{ marginTop: "12px" }}>
                             <label>Card Machine</label>
@@ -1710,6 +1766,24 @@ const MasterAccountsDashboard = () => {
                                 {(reportCardMachines.length > 0 ? reportCardMachines : ["Paytm", "PNB", "Bajaj", "360 POS", "POS"]).map((m, idx) => (
                                     <option key={`${m}-${idx}`} value={m}>{m}</option>
                                 ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {activeModalReport?.id === "all_consolidated_bills" && (
+                        <div className="field-group" style={{ marginTop: "12px" }}>
+                            <label>Bill Status</label>
+                            <select
+                                value={consolidatedStatus}
+                                onChange={(e) => setConsolidatedStatus(e.target.value)}
+                            >
+                                <option value="all">All Statuses</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Cash Pending">Cash Pending</option>
+                                <option value="Credit Pending">Credit Pending</option>
+                                <option value="Cancel">Cancel</option>
+                                <option value="Return">Return</option>
+                                <option value="Refund">Refund</option>
                             </select>
                         </div>
                     )}
@@ -1768,6 +1842,25 @@ const MasterAccountsDashboard = () => {
                     isMaximized={isMaximized}
                     setIsMaximized={setIsMaximized}
                     onClose={handleCloseModal}
+                    customFilters={
+                        activeModalReport?.id === "all_consolidated_bills" ? (
+                            <div className="filter-item">
+                                <span className="filter-label">Status:</span>
+                                <select
+                                    value={consolidatedStatus}
+                                    onChange={(e) => setConsolidatedStatus(e.target.value)}
+                                >
+                                    <option value="all">All Statuses</option>
+                                    <option value="Paid">Paid</option>
+                                    <option value="Cash Pending">Cash Pending</option>
+                                    <option value="Credit Pending">Credit Pending</option>
+                                    <option value="Cancel">Cancel</option>
+                                    <option value="Return">Return</option>
+                                    <option value="Refund">Refund</option>
+                                </select>
+                            </div>
+                        ) : null
+                    }
                 >
                     {renderActiveModalContent()}
                 </A4MultiPageViewer>

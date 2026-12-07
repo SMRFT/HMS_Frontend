@@ -344,11 +344,14 @@ export const generateSupplierPurchaseHTML = (reportData, options = {}) => {
             const invoiceNo = g.invoice_no || g.bill_no || '-';
             const invoiceDate = formatDate(g.invoice_date || g.date || g.created_at);
             const billAmount = formatAmount(g.total_amount);
+            const statusBadge = g.is_approved
+                ? ''
+                : `<span style="display:inline-block;margin-left:5px;padding:1px 5px;border-radius:3px;font-size:7.5pt;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Pending</span>`;
 
             rowsHtml += `
                 <tr class="item-row">
                     <td style="width: 45px;">${gIdx + 1}</td>
-                    <td style="width: 155px;">${purchaseNo}</td>
+                    <td style="width: 155px;">${purchaseNo}${statusBadge}</td>
                     <td style="width: 175px;">${invoiceNo}</td>
                     <td style="width: 110px;">${invoiceDate}</td>
                     <td style="width: 110px;" class="text-right">${billAmount}</td>
@@ -495,11 +498,14 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
             const invoiceNo = g.invoice_no || '-';
             const supplierName = g.vendor_name || g.vendor_id || '-';
             const billAmount = formatAmount(g.total_amount);
+            const statusBadge = g.is_approved
+                ? ''
+                : `<span style="display:inline-block;margin-left:5px;padding:1px 5px;border-radius:3px;font-size:7.5pt;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Pending</span>`;
 
             rowsHtml += `
                 <tr class="item-row">
                     <td style="width: 45px;">${gIdx + 1}</td>
-                    <td style="width: 155px;">${purchaseNo}</td>
+                    <td style="width: 155px;">${purchaseNo}${statusBadge}</td>
                     <td style="width: 175px;">${invoiceNo}</td>
                     <td style="width: 150px;">${supplierName}</td>
                     <td style="width: 110px;" class="text-right">${billAmount}</td>

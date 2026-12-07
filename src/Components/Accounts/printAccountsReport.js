@@ -94,6 +94,38 @@ export const printAccountsReport = (elementId = "printable-report-area", orienta
                         padding-bottom: 6px;
                         margin-bottom: 8px;
                     }
+                    .page-header-block {
+                        text-align: center;
+                        border-bottom: 1.5px solid #000;
+                        padding-bottom: 6px;
+                        margin-bottom: 8px;
+                    }
+                    .page-header-block .hosp-name {
+                        font-size: 16px;
+                        font-weight: 800;
+                        text-transform: uppercase;
+                        letter-spacing: 0.4px;
+                    }
+                    .page-header-block .report-subtitle {
+                        font-size: 12px;
+                        font-weight: 700;
+                        margin-top: 2px;
+                    }
+                    .page-header-block .printed-date {
+                        font-size: 9px;
+                        color: #475569;
+                        margin-top: 2px;
+                    }
+                    .page-footer-block {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        font-size: 9px;
+                        color: #475569;
+                        border-top: 1px solid #cbd5e1;
+                        padding-top: 4px;
+                        margin-top: 8px;
+                    }
                     .report-header h1 {
                         font-size: 18px;
                         font-weight: bold;

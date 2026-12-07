@@ -184,11 +184,17 @@ const FrontOfficeReportTable = ({
   doctorName = "all",
   visitType = "all",
   deptType = "all",
+  patientCategory = "all",
+  itemFilter = "all",
+  patientTypeFilter = "all",
+  companyFilter = "all",
   stream = "all",
   paymentMode = "all",
   billType = "all",
   outlet = "all",
   onBillTypesLoaded,
+  onItemsLoaded,
+  onCompaniesLoaded,
 }) => {
   const HMS_BASE_URL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
   const [rows, setRows] = useState([]);
@@ -208,6 +214,7 @@ const FrontOfficeReportTable = ({
         doctor_name: doctorName || "all",
         visit_type: visitType || "all",
         dept_type: deptType || "all",
+        patient_category: patientCategory || "all",
         stream: stream || "all",
         outlet_code: outlet || "all",
         payment_mode: paymentMode === "cash" || paymentMode === "credit" ? paymentMode : "all",
@@ -228,7 +235,7 @@ const FrontOfficeReportTable = ({
     } finally {
       setLoading(false);
     }
-  }, [HMS_BASE_URL, reportType, startStr, endStr, doctorName, visitType, deptType, stream, outlet, paymentMode]);
+  }, [HMS_BASE_URL, reportType, startStr, endStr, doctorName, visitType, deptType, patientCategory, stream, outlet, paymentMode]);
 
   useEffect(() => {
     fetchData();
@@ -242,14 +249,63 @@ const FrontOfficeReportTable = ({
     }
     const set = new Set();
     rows.forEach((r) => {
+      const bt = String(r.bill_type || "").trim();
       const sh = String(r.sub_head || "").trim();
+      if (bt) set.add(bt);
       if (sh && sh !== "Cash Bills") set.add(sh);
     });
     onBillTypesLoaded(Array.from(set).sort((a, b) => a.localeCompare(b)));
   }, [rows, reportType, onBillTypesLoaded]);
 
+  useEffect(() => {
+    if (typeof onItemsLoaded !== "function") return;
+    if (reportType !== "investigation_patient_register") {
+      onItemsLoaded([]);
+      return;
+    }
+    const set = new Set();
+    rows.forEach((r) => {
+      const it = String(r.item_name || "").trim();
+      if (it && it !== "-") set.add(it);
+    });
+    onItemsLoaded(Array.from(set).sort((a, b) => a.localeCompare(b)));
+  }, [rows, reportType, onItemsLoaded]);
+
+  useEffect(() => {
+    if (typeof onCompaniesLoaded !== "function") return;
+    if (!["op_patients", "admission_register", "doctor_wise_admission", "discharge_register"].includes(reportType)) {
+      onCompaniesLoaded([]);
+      return;
+    }
+    const set = new Set();
+    rows.forEach((r) => {
+      const pt = String(r.patient_type || "").trim();
+      const match = pt.match(/^Credit\s*\((.+)\)$/i);
+      if (match && match[1]) {
+        set.add(match[1].trim());
+      }
+    });
+    onCompaniesLoaded(Array.from(set).sort((a, b) => a.localeCompare(b)));
+  }, [rows, reportType, onCompaniesLoaded]);
+
   const filtered = useMemo(() => {
     return rows.filter((r) => {
+      if (reportType === "investigation_patient_register" && itemFilter && itemFilter !== "all") {
+        const targetItem = itemFilter.trim().toLowerCase();
+        const rowItem = String(r.item_name || "").trim().toLowerCase();
+        if (rowItem !== targetItem) return false;
+      }
+      if (["op_patients", "admission_register", "doctor_wise_admission", "discharge_register"].includes(reportType)) {
+        const ptStr = String(r.patient_type || "Cash").trim();
+        const isCredit = ptStr.toLowerCase().startsWith("credit");
+        if (patientTypeFilter === "cash" && isCredit) return false;
+        if (patientTypeFilter === "credit" && !isCredit) return false;
+        if (companyFilter && companyFilter !== "all") {
+          const match = ptStr.match(/^Credit\s*\((.+)\)$/i);
+          const rowComp = match && match[1] ? match[1].trim().toLowerCase() : "";
+          if (rowComp !== companyFilter.trim().toLowerCase()) return false;
+        }
+      }
       if (paymentMode && paymentMode !== "all") {
         const pm = String(r.payment_mode || "").trim().toLowerCase();
         if (paymentMode === "cash") {
@@ -278,9 +334,18 @@ const FrontOfficeReportTable = ({
       }
       return true;
     });
-  }, [rows, paymentMode, billType]);
+  }, [rows, reportType, itemFilter, patientTypeFilter, companyFilter, paymentMode, billType]);
 
   const kpis = useMemo(() => {
+    if (reportType === "investigation_patient_register") {
+      const ipCnt = filtered.filter((r) => r.patient_category === "IP").length;
+      const opCnt = filtered.length - ipCnt;
+      return [
+        { label: "Total Items", value: filtered.length, color: "#0f766e" },
+        { label: "IP Items", value: ipCnt, color: "#2563eb" },
+        { label: "OP Items", value: opCnt, color: "#059669" },
+      ];
+    }
     if (reportType === "daily_investigation_count") {
       const bills = filtered.reduce((s, r) => s + Number(r.bill_count || 0), 0);
       const tests = filtered.reduce((s, r) => s + Number(r.test_count || 0), 0);
@@ -342,14 +407,14 @@ const FrontOfficeReportTable = ({
       <>
         {groups.map((dg) => (
           <React.Fragment key={dg.date}>
-            <tr className="DateGroup date-group-header">
+            <tr className="DateGroup date-group-header no-excel-subhead">
               <td colSpan={colSpan} style={{ background: "#f1f5f9", fontWeight: 800, padding: "5px 8px" }}>
                 Date : {dg.date}
               </td>
             </tr>
             {dg.sections.map((sec) => (
               <React.Fragment key={`${dg.date}-${sec.subHead}`}>
-                <tr className="SectionHeader section-header">
+                <tr className="SectionHeader section-header no-excel-subhead">
                   <td colSpan={colSpan} style={{ background: "#e2e8f0", fontWeight: 700, padding: "4px 8px" }}>
                     {sec.subHead}
                   </td>
@@ -358,7 +423,7 @@ const FrontOfficeReportTable = ({
                   runningSno += 1;
                   return renderCells(r, runningSno, idx);
                 })}
-                <tr className="SubtotalRow subtotal-row">
+                <tr className="SubtotalRow subtotal-row no-excel-subhead">
                   <td colSpan={colSpan} style={{ textAlign: "right", fontWeight: 700, background: "#f8fafc", padding: "4px 8px" }}>
                     Subtotal ({sec.subHead}) : {sec.items.length} {unitLabel}
                   </td>
@@ -394,6 +459,48 @@ const FrontOfficeReportTable = ({
       );
     }
 
+    if (reportType === "investigation_patient_register") {
+      return (
+        <StyledTable>
+          <thead>
+            <tr>
+              <th style={{ width: "4%" }}>Sl.No</th>
+              <th style={{ width: "9%" }}>NUMBER</th>
+              <th style={{ width: "14%" }}>PATIENTNAME</th>
+              <th style={{ width: "4%" }}>AGE</th>
+              <th style={{ width: "6%" }}>GENDER</th>
+              <th style={{ width: "22%" }}>PATIENTADDRESS1</th>
+              <th style={{ width: "10%" }}>LOCATION</th>
+              <th style={{ width: "10%" }}>PATIENTPHONE</th>
+              <th style={{ width: "13%" }}>ITEMNAME</th>
+              <th style={{ width: "8%" }}>BILLDATE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((r, i) => (
+              <tr key={`${r.bill_no}-${r.item_name}-${i}`}>
+                <td>{i + 1}</td>
+                <td style={{ fontFamily: "monospace", fontWeight: 600 }}>{r.number || "-"}</td>
+                <td style={{ fontWeight: 600 }}>{r.patient_name || "N/A"}</td>
+                <td>{r.age || "-"}</td>
+                <td>{r.gender || "-"}</td>
+                <td>{r.patient_address1 || "-"}</td>
+                <td>{r.location || "-"}</td>
+                <td style={{ fontFamily: "monospace" }}>{r.patient_phone || "-"}</td>
+                <td style={{ fontWeight: 600 }}>{r.item_name || "-"}</td>
+                <td>{r.bill_date ? dayjs(r.bill_date).format("DD.MM.YYYY") : "-"}</td>
+              </tr>
+            ))}
+            <tr className="GrandTotal grand-total-row">
+              <td colSpan={10} style={{ textAlign: "right", fontWeight: 800, background: "#f0fdfa", padding: "6px 8px" }}>
+                Total Records : {filtered.length}
+              </td>
+            </tr>
+          </tbody>
+        </StyledTable>
+      );
+    }
+
     if (reportType === "daily_investigation_count") {
       const totBills = filtered.reduce((s, r) => s + Number(r.bill_count || 0), 0);
       const totTests = filtered.reduce((s, r) => s + Number(r.test_count || 0), 0);
@@ -405,7 +512,7 @@ const FrontOfficeReportTable = ({
         <StyledTable>
           <thead>
             <tr>
-              <th style={{ width: "6%" }}>#</th>
+              <th style={{ width: "6%" }}>Sl.No</th>
               <th style={{ width: "22%" }}>Date</th>
               <th style={{ width: "14%", textAlign: "right" }}>Bills</th>
               <th style={{ width: "16%", textAlign: "right" }}>Total Tests</th>
@@ -453,7 +560,7 @@ const FrontOfficeReportTable = ({
               <th style={{ width: "25%" }}>Patient Name</th>
               <th style={{ width: "14%" }}>OP No</th>
               <th style={{ width: "13%" }}>IP No</th>
-              <th style={{ width: "17%" }}>{isCashCred ? "Department" : "Doctor"}</th>
+              <th style={{ width: "17%" }}>{isCashCred ? "Bill Type" : "Doctor"}</th>
               <th style={{ width: "16%" }}>BillNumber</th>
               <th style={{ width: "9%" }}>Cashier</th>
             </tr>
@@ -461,7 +568,7 @@ const FrontOfficeReportTable = ({
           <tbody>
             {groups.map((dg) => (
               <React.Fragment key={dg.date}>
-                <tr className="DateGroup date-group-header">
+                <tr className="DateGroup date-group-header no-excel-subhead">
                   <td
                     colSpan={colCount}
                     style={{
@@ -478,7 +585,7 @@ const FrontOfficeReportTable = ({
 
                 {dg.cashItems.length > 0 && (
                   <>
-                    <tr className="SectionHeader section-header">
+                    <tr className="SectionHeader section-header no-excel-subhead">
                       <td
                         colSpan={colCount}
                         style={{
@@ -500,13 +607,13 @@ const FrontOfficeReportTable = ({
                           <td style={{ fontWeight: 600 }}>{r.patient_name || "N/A"}</td>
                           <td style={{ fontFamily: "monospace" }}>{r.uhid || "-"}</td>
                           <td style={{ fontFamily: "monospace" }}>{r.ip_no || "-"}</td>
-                          <td>{isCashCred ? r.stream || "-" : r.doctor_name || "-"}</td>
+                          <td>{isCashCred ? r.bill_type || "-" : r.doctor_name || "-"}</td>
                           <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.bill_no || "-"}</td>
                           <td>{r.cashier || "-"}</td>
                         </tr>
                       );
                     })}
-                    <tr className="SubtotalRow subtotal-row">
+                    <tr className="SubtotalRow subtotal-row no-excel-subhead">
                       <td
                         colSpan={colCount}
                         style={{
@@ -527,7 +634,7 @@ const FrontOfficeReportTable = ({
 
                 {dg.creditSections.length > 0 && (
                   <>
-                    <tr className="SectionHeader section-header">
+                    <tr className="SectionHeader section-header no-excel-subhead">
                       <td
                         colSpan={colCount}
                         style={{
@@ -543,7 +650,7 @@ const FrontOfficeReportTable = ({
                     </tr>
                     {dg.creditSections.map((sec) => (
                       <React.Fragment key={`${dg.date}-${sec.subHead}`}>
-                        <tr className="SectionHeader section-header">
+                        <tr className="SectionHeader section-header no-excel-subhead">
                           <td
                             colSpan={colCount}
                             style={{
@@ -565,13 +672,13 @@ const FrontOfficeReportTable = ({
                               <td style={{ fontWeight: 600 }}>{r.patient_name || "N/A"}</td>
                               <td style={{ fontFamily: "monospace" }}>{r.uhid || "-"}</td>
                               <td style={{ fontFamily: "monospace" }}>{r.ip_no || "-"}</td>
-                              <td>{isCashCred ? r.stream || "-" : r.doctor_name || "-"}</td>
+                              <td>{isCashCred ? r.bill_type || "-" : r.doctor_name || "-"}</td>
                               <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.bill_no || "-"}</td>
                               <td>{r.cashier || "-"}</td>
                             </tr>
                           );
                         })}
-                        <tr className="SubtotalRow subtotal-row">
+                        <tr className="SubtotalRow subtotal-row no-excel-subhead">
                           <td
                             colSpan={colCount}
                             style={{
@@ -586,7 +693,7 @@ const FrontOfficeReportTable = ({
                         </tr>
                       </React.Fragment>
                     ))}
-                    <tr className="SubtotalRow subtotal-row">
+                    <tr className="SubtotalRow subtotal-row no-excel-subhead">
                       <td
                         colSpan={colCount}
                         style={{
@@ -604,7 +711,7 @@ const FrontOfficeReportTable = ({
                   </>
                 )}
 
-                <tr className="SubtotalRow subtotal-row">
+                <tr className="SubtotalRow subtotal-row no-excel-subhead">
                   <td
                     colSpan={colCount}
                     style={{
@@ -650,19 +757,20 @@ const FrontOfficeReportTable = ({
           <thead>
             <tr>
               <th style={{ width: "4%" }}>#</th>
-              <th style={{ width: "10%" }}>UHID</th>
-              <th style={{ width: "7%" }}>Type</th>
-              <th style={{ width: "10%" }}>Bill No</th>
-              <th style={{ width: "16%" }}>Patient Name</th>
-              <th style={{ width: "9%" }}>Age/Gen</th>
-              <th style={{ width: "10%" }}>Mobile</th>
-              <th style={{ width: "11%" }}>Visit Date</th>
-              <th style={{ width: "13%" }}>Doctor</th>
-              <th style={{ width: "10%" }}>Referred By</th>
+              <th style={{ width: "9%" }}>UHID</th>
+              <th style={{ width: "6%" }}>Type</th>
+              <th style={{ width: "9%" }}>Bill No</th>
+              <th style={{ width: "14%" }}>Patient Name</th>
+              <th style={{ width: "8%" }}>Age/Gen</th>
+              <th style={{ width: "9%" }}>Mobile</th>
+              <th style={{ width: "10%" }}>Visit Date</th>
+              <th style={{ width: "12%" }}>Doctor</th>
+              <th style={{ width: "9%" }}>Referred By</th>
+              <th style={{ width: "10%" }}>Patient Type</th>
             </tr>
           </thead>
           <tbody>
-            {renderGroupedRows(groups, 10, "Visits", (r, sno) => (
+            {renderGroupedRows(groups, 11, "Visits", (r, sno) => (
               <tr key={r._id || `${r.bill_number}-${sno}`}>
                 <td>{sno}</td>
                 <td style={{ fontFamily: "monospace" }}>{r.uhid || "-"}</td>
@@ -674,6 +782,11 @@ const FrontOfficeReportTable = ({
                 <td>{r.created_date ? dayjs(r.created_date).format("DD-MM-YYYY HH:mm") : "-"}</td>
                 <td>{r.doctorName || "N/A"}</td>
                 <td>{r.referredBy || "Direct"}</td>
+                <td>
+                  <Pill $bg={String(r.patient_type || "").startsWith("Credit") ? "#fef3c7" : "#f1f5f9"} $color={String(r.patient_type || "").startsWith("Credit") ? "#92400e" : "#334155"}>
+                    {r.patient_type || "Cash"}
+                  </Pill>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -723,18 +836,19 @@ const FrontOfficeReportTable = ({
         <StyledTable>
           <thead>
             <tr>
-              <th style={{ width: "5%" }}>#</th>
-              <th style={{ width: "12%" }}>IP Number</th>
-              <th style={{ width: "11%" }}>UHID</th>
-              <th style={{ width: "18%" }}>Patient Name</th>
-              <th style={{ width: "13%" }}>Admit Date</th>
-              <th style={{ width: "11%" }}>Room / Bed</th>
-              <th style={{ width: "15%" }}>Doctor</th>
-              <th style={{ width: "15%" }}>Reason</th>
+              <th style={{ width: "4%" }}>#</th>
+              <th style={{ width: "11%" }}>IP Number</th>
+              <th style={{ width: "10%" }}>UHID</th>
+              <th style={{ width: "15%" }}>Patient Name</th>
+              <th style={{ width: "12%" }}>Admit Date</th>
+              <th style={{ width: "10%" }}>Room / Bed</th>
+              <th style={{ width: "14%" }}>Doctor</th>
+              <th style={{ width: "13%" }}>Reason</th>
+              <th style={{ width: "11%" }}>Patient Type</th>
             </tr>
           </thead>
           <tbody>
-            {renderGroupedRows(groups, 8, "Admissions", (r, sno) => (
+            {renderGroupedRows(groups, 9, "Admissions", (r, sno) => (
               <tr key={r._id || sno}>
                 <td>{sno}</td>
                 <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.ipNumber || "-"}</td>
@@ -744,6 +858,11 @@ const FrontOfficeReportTable = ({
                 <td>{r.roomNo || "-"} / {r.bedNo || "-"}</td>
                 <td>{r.admittingDoctor || "N/A"}</td>
                 <td>{r.reasonForAdmission || "-"}</td>
+                <td>
+                  <Pill $bg={String(r.patient_type || "").startsWith("Credit") ? "#fef3c7" : "#f1f5f9"} $color={String(r.patient_type || "").startsWith("Credit") ? "#92400e" : "#334155"}>
+                    {r.patient_type || "Cash"}
+                  </Pill>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -758,19 +877,20 @@ const FrontOfficeReportTable = ({
           <thead>
             <tr>
               <th style={{ width: "4%" }}>#</th>
-              <th style={{ width: "11%" }}>IP No</th>
-              <th style={{ width: "10%" }}>UHID</th>
-              <th style={{ width: "17%" }}>Patient Name</th>
-              <th style={{ width: "9%" }}>Age/Gen</th>
-              <th style={{ width: "10%" }}>Mobile</th>
-              <th style={{ width: "9%" }}>Admit</th>
-              <th style={{ width: "11%" }}>Discharge</th>
-              <th style={{ width: "11%" }}>Doctor</th>
-              <th style={{ width: "8%" }}>Bill No</th>
+              <th style={{ width: "10%" }}>IP No</th>
+              <th style={{ width: "9%" }}>UHID</th>
+              <th style={{ width: "15%" }}>Patient Name</th>
+              <th style={{ width: "8%" }}>Age/Gen</th>
+              <th style={{ width: "9%" }}>Mobile</th>
+              <th style={{ width: "8%" }}>Admit</th>
+              <th style={{ width: "10%" }}>Discharge</th>
+              <th style={{ width: "10%" }}>Doctor</th>
+              <th style={{ width: "7%" }}>Bill No</th>
+              <th style={{ width: "10%" }}>Patient Type</th>
             </tr>
           </thead>
           <tbody>
-            {renderGroupedRows(groups, 10, "Discharges", (r, sno) => (
+            {renderGroupedRows(groups, 11, "Discharges", (r, sno) => (
               <tr key={`${r.ipNo}-${sno}`}>
                 <td>{sno}</td>
                 <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.ipNo || "-"}</td>
@@ -782,6 +902,11 @@ const FrontOfficeReportTable = ({
                 <td>{r.dod ? dayjs(r.dod).format("DD-MM-YYYY HH:mm") : "-"}</td>
                 <td>{r.admitting_doctor || "N/A"}</td>
                 <td style={{ fontFamily: "monospace" }}>{r.bill_no || "-"}</td>
+                <td>
+                  <Pill $bg={String(r.patient_type || "").startsWith("Credit") ? "#fef3c7" : "#f1f5f9"} $color={String(r.patient_type || "").startsWith("Credit") ? "#92400e" : "#334155"}>
+                    {r.patient_type || "Cash"}
+                  </Pill>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -862,7 +987,7 @@ const FrontOfficeReportTable = ({
 
   return (
     <ReportWrap>
-      <PrintHeader>
+      <PrintHeader className="no-print">
         <div>
           <h2>{title}</h2>
           <div className="meta">
@@ -875,7 +1000,7 @@ const FrontOfficeReportTable = ({
         </div>
       </PrintHeader>
 
-      <SummaryStrip>
+      <SummaryStrip className="no-print">
         {kpis.map((k, idx) => (
           <KpiBox key={idx} $color={k.color}>
             <div className="lbl">{k.label}</div>
