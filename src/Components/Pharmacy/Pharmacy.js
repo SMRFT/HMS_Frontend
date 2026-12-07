@@ -6436,7 +6436,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     style={{ width: "100%" }}
                   />
                 </SearchRow>
-                {(isWardRequest || wardRequestToLoad?.is_ward_request) && (
                 <label style={{
                   display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
                   fontSize: "0.82rem", fontWeight: 600,
@@ -6465,14 +6464,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     )}
                   </span>
                 </label>
-                )}
               </div>
 
               <ModalResultCount>
                 Showing {visibleModalMedicines.length === 0 ? 0 : (safeModalPage - 1) * MODAL_PAGE_SIZE + 1}–{Math.min(safeModalPage * MODAL_PAGE_SIZE, visibleModalMedicines.length)} of {visibleModalMedicines.length} entries
                 {!showNilStock && nilStockCount > 0 && (
                   <span style={{ marginLeft: 8, color: "#dc2626", fontSize: "0.78rem" }}>
-                    · {nilStockCount} nil-stock item{nilStockCount > 1 ? "s" : ""} hidden{(isWardRequest || wardRequestToLoad?.is_ward_request) ? <> — tick <strong>List the Nil Stock</strong> to show</> : ""}
+                    · {nilStockCount} nil-stock item{nilStockCount > 1 ? "s" : ""} hidden — tick <strong>List the Nil Stock</strong> to show
                   </span>
                 )}
                 {showNilStock && (
@@ -6492,9 +6490,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                   {showNilStock
                     ? "No nil-stock medicines found matching your search."
                     : nilStockCount > 0
-                      ? ((isWardRequest || wardRequestToLoad?.is_ward_request)
-                          ? 'All matching medicines have nil stock. Tick "List the Nil Stock" to view them.'
-                          : "All matching medicines have nil stock.")
+                      ? 'All matching medicines have nil stock. Tick "List the Nil Stock" to view them.'
                       : "No medicines found matching your search."}
                 </NoResults>
               ) : (

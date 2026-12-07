@@ -4441,27 +4441,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       <span>• Total ₹{formatCurrency(modalPrescriptionTotal)}</span>
                     </div>
                     <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                      {isBilled && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedPatientModal(null);
-                            setPrintPatient(patient);
-                          }}
-                          style={{
-                            background: "#ffffff",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: 8,
-                            padding: "8px 18px",
-                            fontSize: "0.8rem",
-                            fontWeight: 700,
-                            color: "#334155",
-                            cursor: "pointer"
-                          }}
-                        >
-                          Print
-                        </button>
-                      )}
                       {!isBilled && !patient.is_transferred && items.some((it) => {
                         if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return false;
                         return getItemPendingQty(it, false) > 0;
