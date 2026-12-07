@@ -1617,7 +1617,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     for (const m of medicines) {
       const groupKey = String(m.item_id || m.name || "").trim().toLowerCase();
       const batchKey = String(m.batch_number || "N/A").trim().toUpperCase();
-      const mStock = Math.max(0, Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0)));
+      const mStock = Number(m.available_stock != null ? m.available_stock : (m.total_stock || 0));
 
       if (!map.has(groupKey)) {
         map.set(groupKey, {
