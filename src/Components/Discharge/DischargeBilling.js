@@ -718,6 +718,7 @@ const buildPayload = (items, f, totals, status, patient, editReason = "", insura
     insurance_bill_number: isIns ? (insurance?.insuranceBillNumber || "") : "",
     company_name: isIns ? (insurance?.companyName || patient?.company || "") : "",
     pharmacy_medicines: Array.isArray(patient?.pharmacy_medicines) ? patient.pharmacy_medicines : [],
+    lab_investigations: Array.isArray(patient?.lab_investigations) ? patient.lab_investigations : [],
     items: items.map(({ _key, _fromInvest, _baseRate, _appliedWard, _rateCategory, ...r }) => ({
       ...r,
       billTypeNo: r.billTypeNo || "DIS01",
@@ -2266,7 +2267,8 @@ const DischargeBilling = () => {
       const p = res?.patient;
       if (p) {
         const pMeds = res?.pharmacy_medicines || p.pharmacy_medicines || [];
-        const norm = { ...p, ip_number: p.ip_number || p.ipNumber || "", pharmacy_medicines: pMeds };
+        const pLabs = res?.lab_investigations || p.lab_investigations || [];
+        const norm = { ...p, ip_number: p.ip_number || p.ipNumber || "", pharmacy_medicines: pMeds, lab_investigations: pLabs };
         setPatient(norm);
         const isIns = Boolean(
           (norm.customer_type && String(norm.customer_type).trim().toUpperCase().includes("INSURANCE")) ||
@@ -2688,6 +2690,7 @@ const DischargeBilling = () => {
             setPrintBillModal({
               ...d,
               pharmacy_medicines: (d.pharmacy_medicines && d.pharmacy_medicines.length > 0) ? d.pharmacy_medicines : (patient?.pharmacy_medicines || []),
+              lab_investigations: (d.lab_investigations && d.lab_investigations.length > 0) ? d.lab_investigations : (patient?.lab_investigations || []),
               patient_details: { ...(patient || {}), ...(d.patient_details || {}) }
             });
             handleReset(); setBillRefresh(n => n + 1); setTab("bills");
@@ -2716,6 +2719,7 @@ const DischargeBilling = () => {
             setPrintBillModal({
               ...d,
               pharmacy_medicines: (d.pharmacy_medicines && d.pharmacy_medicines.length > 0) ? d.pharmacy_medicines : (patient?.pharmacy_medicines || []),
+              lab_investigations: (d.lab_investigations && d.lab_investigations.length > 0) ? d.lab_investigations : (patient?.lab_investigations || []),
               patient_details: { ...(patient || {}), ...(d.patient_details || {}) }
             });
             handleReset(); setEstRefresh(n => n + 1); setBillRefresh(n => n + 1); setTab("bills");
@@ -2728,6 +2732,7 @@ const DischargeBilling = () => {
             setPrintBillModal({
               ...d,
               pharmacy_medicines: (d.pharmacy_medicines && d.pharmacy_medicines.length > 0) ? d.pharmacy_medicines : (patient?.pharmacy_medicines || []),
+              lab_investigations: (d.lab_investigations && d.lab_investigations.length > 0) ? d.lab_investigations : (patient?.lab_investigations || []),
               patient_details: { ...(patient || {}), ...(d.patient_details || {}) }
             });
             handleReset(); setBillRefresh(n => n + 1); setTab("bills");
