@@ -1454,9 +1454,7 @@ export default function PharmacyBillAnalysis() {
               bNum.toLowerCase() === "null" ||
               bNum.toLowerCase() === "none" ||
               bStatus.includes("estimate") ||
-              bMode.includes("estimate") ||
-              travelStatus.includes("estimate") ||
-              travelMode.includes("estimate")
+              travelStatus.includes("estimate")
             ) {
               return false;
             }
@@ -1529,8 +1527,7 @@ export default function PharmacyBillAnalysis() {
         bNum === "—" ||
         bNum.toLowerCase() === "null" ||
         bNum.toLowerCase() === "none" ||
-        bStatus.includes("estimate") ||
-        bMode.includes("estimate")
+        bStatus.includes("estimate")
       ) {
         return false;
       }
@@ -2498,8 +2495,26 @@ export default function PharmacyBillAnalysis() {
                     </div>
                     <div className="field-item">
                       <div className="label">Status</div>
-                      <div className="value">
+                      <div className="value" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <StatusBadge status={selectedBill.status}>{selectedBill.status}</StatusBadge>
+                        {(() => {
+                          const bStat = String(selectedBill.travel?.bill_info?.billing_status || "").trim().toLowerCase();
+                          const hasCC = (selectedBill.travel?.cash_collections?.length || 0) > 0;
+                          if (
+                            selectedBill.bill_cancelled !== "Yes" &&
+                            selectedBill.status !== "Credit Bills" &&
+                            !hasCC &&
+                            bStat !== "paid" &&
+                            bStat !== "completed"
+                          ) {
+                            return (
+                              <span style={{ background: "#fef3c7", color: "#92400e", padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600 }}>
+                                Pending for Collection
+                              </span>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </div>
                     <div className="field-item">
@@ -2849,11 +2864,25 @@ export default function PharmacyBillAnalysis() {
                         ))}
                       </tbody>
                     </SubTable>
-                  ) : (
-                    <div style={{ color: "#64748b", fontSize: 12, fontStyle: "italic" }}>
-                      Direct pharmacy counter payment or settled in credit billing.
-                    </div>
-                  )}
+                  ) : (() => {
+                    const bStat = String(selectedBill.travel?.bill_info?.billing_status || "").trim().toLowerCase();
+                    const isCancelled = selectedBill.bill_cancelled === "Yes" || bStat === "cancelled" || bStat === "deleted";
+                    const isCredit = selectedBill.status === "Credit Bills";
+                    if (isCancelled) {
+                      return <div style={{ color: "#dc2626", fontSize: 12, fontWeight: 600 }}>Bill cancelled — no collection.</div>;
+                    }
+                    if (isCredit) {
+                      return <div style={{ color: "#64748b", fontSize: 12, fontStyle: "italic" }}>Settled in credit / IP billing.</div>;
+                    }
+                    if (bStat === "paid" || bStat === "completed") {
+                      return <div style={{ color: "#059669", fontSize: 12, fontWeight: 600 }}>Paid at direct pharmacy counter.</div>;
+                    }
+                    return (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#fef3c7", color: "#92400e", padding: "6px 10px", borderRadius: 6, fontSize: 12, fontWeight: 600 }}>
+                        Pending for Collection — Bill generated ({selectedBill.travel?.bill_info?.billing_status || "Billed"}), payment not yet collected at cash counter.
+                      </div>
+                    );
+                  })()}
                 </div>
               </DetailCard>
             </DrawerBody>
