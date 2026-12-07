@@ -1677,17 +1677,25 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         return dA - dB;
       });
 
-      const isNil = g.total_available_stock <= 0;
+      const inStockBatches = g.batches.filter((b) => {
+        const s = b.available_stock != null ? Number(b.available_stock) : Number(b.total_stock ?? 0);
+        return s > 0;
+      });
+      const positiveStock = inStockBatches.reduce((sum, b) => {
+        const s = b.available_stock != null ? Number(b.available_stock) : Number(b.total_stock ?? 0);
+        return sum + s;
+      }, 0);
+      const isNil = inStockBatches.length === 0;
       // Resolve direct MRP from current in-stock batch (or primary batch)
-      const primaryBatch = g.batches.find((b) => Number(b.available_stock || b.total_stock || 0) > 0) || g.batches[0] || g;
+      const primaryBatch = inStockBatches[0] || g.batches[0] || g;
       const directMrp = Number(primaryBatch.mrp || g.mrp || 0);
 
       return {
         ...g,
         mrp: directMrp,
-        available_stock: g.total_available_stock,
+        available_stock: isNil ? g.total_available_stock : positiveStock,
         is_nil_stock: isNil,
-        batch_count: g.batches.length,
+        batch_count: isNil ? g.batches.length : inStockBatches.length,
         mrp_display: `₹${directMrp.toFixed(2)}`,
       };
     });
@@ -3011,10 +3019,16 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     setBatchShowNilStock(startWithNil);
     setSelectedBatches([]);
 
-    if (batches.length > 1) {
+    const targetBatches = isWardCtx
+      ? (startWithNil ? batches.filter((b) => (b.available_stock != null ? Number(b.available_stock) : Number(b.total_stock ?? 0)) <= 0) : availBatches)
+      : availBatches;
+
+    if (targetBatches.length > 1 || (isWardCtx && batches.length > 1 && startWithNil)) {
       setSelectedBatchItem(medicine);
       setHighlightedBatchIndex(0);
       setShowBatchModal(true);
+    } else if (targetBatches.length === 1) {
+      handleSelectMedicineAndClose(targetBatches[0]);
     } else if (batches.length === 1) {
       handleSelectMedicineAndClose(batches[0]);
     } else {
@@ -6534,7 +6548,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                             tabIndex={0}
                             style={{
                               cursor: isNilStock ? "not-allowed" : "pointer",
-                              opacity: isNilStock ? 0.55 : 1,
+                              opacity: isNilStock ? (showNilStock ? 0.9 : 0.55) : 1,
                               backgroundColor: isHighlighted ? "#ecfdf5" : isSelected ? "#f0fdfa" : undefined,
                               borderLeft: isHighlighted ? "4px solid #0f766e" : "4px solid transparent",
                               outline: "none",
@@ -6638,6 +6652,32 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                                   }}>RL{medicine.reorder_level}</span>
                                 )}
                               </div>
+                              {showNilStock && (medicine.batches || []).length > 0 && (
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                                  {medicine.batches.map((b, bIdx) => {
+                                    const bNo = b.batch_number || "N/A";
+                                    const bStk = b.available_stock != null ? Number(b.available_stock) : Number(b.total_stock ?? 0);
+                                    const bExp = b.expiry_date ? String(b.expiry_date).slice(0, 10) : "";
+                                    return (
+                                      <span
+                                        key={`${bNo}-${bIdx}`}
+                                        style={{
+                                          fontSize: "0.7rem",
+                                          background: "#fff5f5",
+                                          color: "#991b1b",
+                                          border: "1px solid #fecaca",
+                                          borderRadius: 4,
+                                          padding: "1px 6px",
+                                          fontWeight: 600,
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        Batch: {bNo} | Stock: {bStk}{bExp ? ` | Exp: ${bExp}` : ""}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </Td>
                             <Td style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>{medicine.mrp_display}</Td>
                             <Td style={{ textAlign: "center", verticalAlign: "middle", whiteSpace: "nowrap" }}>
@@ -6875,7 +6915,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 </div>
               </div>
 
-              {!batchShowNilStock && nilBatchesCount > 0 && (
+              {!batchShowNilStock && nilBatchesCount > 0 && (isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId) && (
                 <div style={{ marginBottom: 10, fontSize: "0.78rem", color: "#dc2626" }}>
                   · {nilBatchesCount} nil-stock batch{nilBatchesCount > 1 ? "es" : ""} hidden — tick <strong>List the Nil Stock</strong> to show
                 </div>
