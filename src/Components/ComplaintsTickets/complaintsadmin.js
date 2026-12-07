@@ -211,6 +211,8 @@ const escapeCSV = (val) => {
 const ComplaintsAdmin = () => {
   const [loading, setLoading] = useState(false);
   const [pendingTickets, setPendingTickets] = useState([]);
+  const [awaitingHodTickets, setAwaitingHodTickets] = useState([]);
+  const [pendingFilterMode, setPendingFilterMode] = useState("all");
   const [completedTickets, setCompletedTickets] = useState([]);
   const [employees, setEmployees] = useState([]);
 
@@ -235,6 +237,15 @@ const ComplaintsAdmin = () => {
   const [assignee, setAssignee] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [rca, setRca] = useState("");
+  const [adminRemarks, setAdminRemarks] = useState("");
+
+  const isTicketAdminApproved = (ticket) => {
+    if (!ticket) return false;
+    const adm = (ticket.admin_approval_status || "").toLowerCase();
+    const st = (ticket.status || "").toLowerCase();
+    return adm === "admin approved" || st === "in progress" || st === "completed";
+  };
+  const isSelectedAdminApproved = isTicketAdminApproved(selectedTicket);
 
   useEffect(() => {
     loadData();
@@ -250,6 +261,7 @@ const ComplaintsAdmin = () => {
 
       if (ticketsRes.success) {
         setPendingTickets(ticketsRes.data.pending || []);
+        setAwaitingHodTickets(ticketsRes.data.awaiting_hod || []);
         setCompletedTickets(ticketsRes.data.completed || []);
       } else {
         toast.error("Failed to load complaints list");
@@ -276,6 +288,7 @@ const ComplaintsAdmin = () => {
     const res = await apiRequest(`${Hmsbaseurl}/complaints/admin-list/?from_date=${fromDate}&to_date=${toDate}`, "GET");
     if (res.success) {
       setPendingTickets(res.data.pending || []);
+      setAwaitingHodTickets(res.data.awaiting_hod || []);
       setCompletedTickets(res.data.completed || []);
       toast.success("Completed tickets filtered successfully");
     } else {
@@ -294,6 +307,7 @@ const ComplaintsAdmin = () => {
     const res = await apiRequest(`${Hmsbaseurl}/complaints/admin-list/?from_date=${defaultFrom}&to_date=${defaultTo}`, "GET");
     if (res.success) {
       setPendingTickets(res.data.pending || []);
+      setAwaitingHodTickets(res.data.awaiting_hod || []);
       setCompletedTickets(res.data.completed || []);
       toast.success("Filters reset to default");
     } else {
@@ -310,11 +324,50 @@ const ComplaintsAdmin = () => {
     setAssignee(ticket.assignee || "");
     setDueDate(ticket.due_date || "");
     setRca(ticket.rca || "");
+    setAdminRemarks(ticket.admin_remarks || "");
     setIsModalOpen(true);
+  };
+
+  const handleAdminDecision = async (decision) => {
+    if (!selectedTicket) return;
+    if (decision === "Admin Rejected" && !adminRemarks.trim()) {
+      toast.warning("Please enter admin remarks when rejecting a complaint.");
+      return;
+    }
+
+    setUpdating(true);
+    const payload = {
+      admin_approval_status: decision,
+      admin_remarks: adminRemarks,
+      ...(decision === "Admin Rejected" ? { status: "Rejected" } : {}),
+    };
+
+    const res = await apiRequest(`${Hmsbaseurl}/complaints/${selectedTicket.issue_id}/`, "PATCH", payload);
+    if (res.success) {
+      toast.success(`Ticket ${selectedTicket.issue_id} marked as ${decision}!`);
+      if (decision === "Admin Approved") {
+        setSelectedTicket(prev => prev ? {
+          ...prev,
+          ...(res.data || {}),
+          admin_approval_status: "Admin Approved",
+          admin_remarks: adminRemarks,
+        } : prev);
+      } else {
+        setIsModalOpen(false);
+      }
+      loadData();
+    } else {
+      toast.error(res.error || "Failed to update admin approval");
+    }
+    setUpdating(false);
   };
 
   const handleSaveChanges = async () => {
     if (!selectedTicket) return;
+    if (!isSelectedAdminApproved) {
+      toast.warning("Admin approval is required before working in Administration & Actions.");
+      return;
+    }
 
     setUpdating(true);
     const payload = {
@@ -355,8 +408,15 @@ const ComplaintsAdmin = () => {
     setUpdating(false);
   };
 
-  // Filter pending tickets locally by search query
-  const filteredPendingTickets = pendingTickets.filter(ticket => {
+  // Filter pending tickets locally by HOD stage and search query
+  const activePendingSource =
+    pendingFilterMode === "hod_approved"
+      ? pendingTickets
+      : pendingFilterMode === "awaiting_hod"
+      ? awaitingHodTickets
+      : [...pendingTickets, ...awaitingHodTickets];
+
+  const filteredPendingTickets = activePendingSource.filter(ticket => {
     if (!pendingSearchQuery.trim()) return true;
     const query = pendingSearchQuery.toLowerCase();
     return (
@@ -646,6 +706,34 @@ const ComplaintsAdmin = () => {
                 🔄 Reset
               </S.Button>
             </div>
+            <div style={{ display: "flex", gap: "6px", width: "100%", paddingTop: "4px", flexWrap: "wrap" }}>
+              {[
+                { key: "all", label: `All Pending (${pendingTickets.length + awaitingHodTickets.length})` },
+                { key: "hod_approved", label: `HOD Approved / Ready (${pendingTickets.length})` },
+                { key: "awaiting_hod", label: `Awaiting HOD (${awaitingHodTickets.length})` },
+              ].map((pill) => {
+                const active = pendingFilterMode === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setPendingFilterMode(pill.key)}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      fontSize: "0.74rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      border: active ? "1px solid #d97706" : "1px solid #cbd5e1",
+                      background: active ? "#fef3c7" : "#ffffff",
+                      color: active ? "#b45309" : "#475569",
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <S.FormContent style={{ padding: 0 }}>
@@ -731,7 +819,51 @@ const ComplaintsAdmin = () => {
                           )}
                         </S.Td>
                         <S.Td>
-                          <StatusBadge $status={ticket.status}>{ticket.status}</StatusBadge>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                            <StatusBadge $status={ticket.status}>{ticket.status}</StatusBadge>
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 600,
+                                padding: "2px 6px",
+                                borderRadius: "6px",
+                                background:
+                                  ticket.hod_approval_status === "HOD Approved"
+                                    ? "#dcfce7"
+                                    : ticket.hod_approval_status === "HOD Rejected"
+                                    ? "#fee2e2"
+                                    : "#fef3c7",
+                                color:
+                                  ticket.hod_approval_status === "HOD Approved"
+                                    ? "#166534"
+                                    : ticket.hod_approval_status === "HOD Rejected"
+                                    ? "#991b1b"
+                                    : "#92400e",
+                              }}
+                            >
+                              HOD: {ticket.hod_approval_status || "Pending HOD"}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 600,
+                                padding: "2px 6px",
+                                borderRadius: "6px",
+                                background: isTicketAdminApproved(ticket)
+                                  ? "#dbeafe"
+                                  : (ticket.admin_approval_status || "").toLowerCase() === "admin rejected"
+                                  ? "#fee2e2"
+                                  : "#f1f5f9",
+                                color: isTicketAdminApproved(ticket)
+                                  ? "#1d4ed8"
+                                  : (ticket.admin_approval_status || "").toLowerCase() === "admin rejected"
+                                  ? "#991b1b"
+                                  : "#475569",
+                              }}
+                            >
+                              Admin: {ticket.admin_approval_status || (isTicketAdminApproved(ticket) ? "Admin Approved" : "Pending Admin")}
+                            </span>
+                          </div>
                         </S.Td>
                         <S.Td>
                           <PriorityBadge $prio={ticket.priority}>{ticket.priority || "-"}</PriorityBadge>
@@ -822,6 +954,34 @@ const ComplaintsAdmin = () => {
                 🔄 Reset
               </S.Button>
             </div>
+            <div style={{ display: "flex", gap: "6px", width: "100%", paddingTop: "4px", flexWrap: "wrap" }}>
+              {[
+                { key: "all", label: `All Pending (${pendingTickets.length + awaitingHodTickets.length})` },
+                { key: "hod_approved", label: `HOD Approved / Ready (${pendingTickets.length})` },
+                { key: "awaiting_hod", label: `Awaiting HOD (${awaitingHodTickets.length})` },
+              ].map((pill) => {
+                const active = pendingFilterMode === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setPendingFilterMode(pill.key)}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      fontSize: "0.74rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      border: active ? "1px solid #d97706" : "1px solid #cbd5e1",
+                      background: active ? "#fef3c7" : "#ffffff",
+                      color: active ? "#b45309" : "#475569",
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <S.FormContent style={{ padding: 0 }}>
@@ -908,7 +1068,51 @@ const ComplaintsAdmin = () => {
                           )}
                         </S.Td>
                         <S.Td>
-                          <StatusBadge $status={ticket.status}>{ticket.status}</StatusBadge>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                            <StatusBadge $status={ticket.status}>{ticket.status}</StatusBadge>
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 600,
+                                padding: "2px 6px",
+                                borderRadius: "6px",
+                                background:
+                                  ticket.hod_approval_status === "HOD Approved"
+                                    ? "#dcfce7"
+                                    : ticket.hod_approval_status === "HOD Rejected"
+                                    ? "#fee2e2"
+                                    : "#fef3c7",
+                                color:
+                                  ticket.hod_approval_status === "HOD Approved"
+                                    ? "#166534"
+                                    : ticket.hod_approval_status === "HOD Rejected"
+                                    ? "#991b1b"
+                                    : "#92400e",
+                              }}
+                            >
+                              HOD: {ticket.hod_approval_status || "Pending HOD"}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 600,
+                                padding: "2px 6px",
+                                borderRadius: "6px",
+                                background: isTicketAdminApproved(ticket)
+                                  ? "#dbeafe"
+                                  : (ticket.admin_approval_status || "").toLowerCase() === "admin rejected"
+                                  ? "#fee2e2"
+                                  : "#f1f5f9",
+                                color: isTicketAdminApproved(ticket)
+                                  ? "#1d4ed8"
+                                  : (ticket.admin_approval_status || "").toLowerCase() === "admin rejected"
+                                  ? "#991b1b"
+                                  : "#475569",
+                              }}
+                            >
+                              Admin: {ticket.admin_approval_status || (isTicketAdminApproved(ticket) ? "Admin Approved" : "Pending Admin")}
+                            </span>
+                          </div>
                         </S.Td>
                         <S.Td>
                           <PriorityBadge $prio={ticket.priority}>{ticket.priority || "-"}</PriorityBadge>
@@ -968,7 +1172,17 @@ const ComplaintsAdmin = () => {
               <S.Button key="cancel" secondary onClick={() => setIsModalOpen(false)} style={{ padding: "6px 16px" }}>
                 Cancel
               </S.Button>
-              <S.Button key="save" onClick={handleSaveChanges} disabled={updating} style={{ padding: "6px 20px" }}>
+              <S.Button
+                key="save"
+                onClick={handleSaveChanges}
+                disabled={updating || !isSelectedAdminApproved}
+                title={!isSelectedAdminApproved ? "Approve complaint as Admin first" : ""}
+                style={{
+                  padding: "6px 20px",
+                  opacity: !isSelectedAdminApproved ? 0.5 : 1,
+                  cursor: !isSelectedAdminApproved ? "not-allowed" : "pointer",
+                }}
+              >
                 {updating ? "Saving..." : "Save Changes"}
               </S.Button>
             </div>
@@ -1158,10 +1372,91 @@ const ComplaintsAdmin = () => {
                         checked={status === "Completed"} 
                         onChange={e => setStatus(e.target.value)} 
                       />
-                      <span>Completed</span>
+                      <span>Completed (Final Approve)</span>
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", cursor: "pointer", fontWeight: status === "Rejected" ? "700" : "normal", color: status === "Rejected" ? "#dc2626" : "#475569" }}>
+                      <input 
+                        type="radio" 
+                        name="ticket-status-radio" 
+                        value="Rejected" 
+                        checked={status === "Rejected"} 
+                        onChange={e => setStatus(e.target.value)} 
+                      />
+                      <span>Rejected</span>
                     </label>
                   </div>
                 </S.InputWrapper>
+
+                <div style={{ background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: "8px", padding: "8px 12px", fontSize: "0.78rem", color: "#115e59" }}>
+                  <strong>HOD Approval:</strong> {selectedTicket.hod_approval_status || "Pending HOD"}
+                  {selectedTicket.hod_approved_by_name ? ` (${selectedTicket.hod_approved_by_name})` : ""}
+                  {selectedTicket.hod_remarks ? ` — ${selectedTicket.hod_remarks}` : ""}
+                </div>
+
+                {/* Admin Approval Gate */}
+                {!isSelectedAdminApproved ? (
+                  <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "#92400e" }}>
+                      Admin Approval Required ({selectedTicket.admin_approval_status || "Pending Admin"})
+                    </div>
+                    <div style={{ fontSize: "0.74rem", color: "#78350f" }}>
+                      Approve this complaint as Admin first to unlock Administration &amp; Actions below.
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Optional admin remarks (required for rejection)..."
+                      value={adminRemarks}
+                      onChange={e => setAdminRemarks(e.target.value)}
+                      style={{
+                        height: "32px",
+                        borderRadius: "6px",
+                        border: "1px solid #fcd34d",
+                        padding: "0 10px",
+                        fontSize: "0.78rem",
+                        background: "#ffffff",
+                        outline: "none",
+                      }}
+                    />
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <S.Button
+                        type="button"
+                        onClick={() => handleAdminDecision("Admin Approved")}
+                        disabled={updating}
+                        style={{ padding: "5px 14px", fontSize: "0.78rem", background: "#16a34a", borderColor: "#16a34a", color: "#ffffff" }}
+                      >
+                        ✅ Admin Approve
+                      </S.Button>
+                      <S.Button
+                        type="button"
+                        onClick={() => handleAdminDecision("Admin Rejected")}
+                        disabled={updating}
+                        style={{ padding: "5px 14px", fontSize: "0.78rem", background: "#dc2626", borderColor: "#dc2626", color: "#ffffff" }}
+                      >
+                        ❌ Admin Reject
+                      </S.Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "8px 12px", fontSize: "0.78rem", color: "#1e40af" }}>
+                    <strong>Admin Approval:</strong> {selectedTicket.admin_approval_status || "Admin Approved"}
+                    {selectedTicket.admin_approved_by_name
+                      ? ` (${selectedTicket.admin_approved_by_name})`
+                      : selectedTicket.admin_approved_by
+                      ? ` (${selectedTicket.admin_approved_by})`
+                      : ""}
+                    {selectedTicket.admin_remarks ? ` — ${selectedTicket.admin_remarks}` : ""}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                    opacity: isSelectedAdminApproved ? 1 : 0.5,
+                    pointerEvents: isSelectedAdminApproved ? "auto" : "none",
+                  }}
+                >
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                   <S.InputWrapper>
@@ -1235,9 +1530,11 @@ const ComplaintsAdmin = () => {
                     placeholder="Document root cause, details of fix, and preventative actions..."
                     value={rca}
                     onChange={e => setRca(e.target.value)}
+                    disabled={!isSelectedAdminApproved}
                     style={{ minHeight: "80px", fontSize: "0.8rem" }}
                   />
                 </S.InputWrapper>
+                </div>
               </div>
             </div>
           )}

@@ -764,6 +764,16 @@ export const DRUG_PURCHASE_REPORTS = [
         icon: CheckCircle,
         color: '#6366f1',
         category: 'Inventory & Stock'
+    },
+    {
+        id: 'DrugStockAndSaleReport',
+        key: 'stock_and_sale',
+        title: 'Stock and Sale Report',
+        description: 'Product-wise Opening, Purchase, S.Return, Dept.Receipts, Sales, Purch.Ret, Dept Iss, Cl. Stock, and Pur.Value across IP, OP & Drug Purchase.',
+        route: '/DrugStockAndSaleReport',
+        icon: Layers,
+        color: '#0d9488',
+        category: 'Inventory & Stock'
     }
 ];
 
@@ -1195,7 +1205,7 @@ const DrugPurchaseReportsDashboard = () => {
                 ${(reportData.columns || []).map(col => {
                     const val = row[col.key];
                     const isNum = typeof val === 'number';
-                    const isCur = isNum && (col.key.includes('amount') || col.key.includes('net') || col.key.includes('taxable') || col.key.includes('cost') || col.key.includes('rate') || col.key.includes('valuation') || col.key.includes('spend'));
+                    const isCur = isNum && (col.key.includes('amount') || col.key.includes('net') || col.key.includes('taxable') || col.key.includes('cost') || col.key.includes('rate') || col.key.includes('valuation') || col.key.includes('spend') || col.key.includes('value'));
                     const formatted = isCur ? `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : (val != null ? String(val) : '—');
                     return `<td style="padding: 6px 10px; text-align: ${col.align || 'left'}; font-size: 8pt;">${formatted}</td>`;
                 }).join('')}

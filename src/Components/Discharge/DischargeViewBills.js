@@ -199,8 +199,8 @@ const Btn = styled.button`
 const Badge = styled.span`
   display: inline-flex; align-items: center; padding: 2px 8px;
   border-radius: 20px; font-size: 0.66rem; font-weight: 700;
-  background: ${p => ({ estimate: "#fef3c7", billed: "#dcfce7", cancelled: "#fee2e2" }[p.$v] || "#f1f5f9")};
-  color:      ${p => ({ estimate: T.amber,   billed: T.success, cancelled: T.danger  }[p.$v] || T.textMuted)};
+  background: ${p => ({ estimate: "#fef3c7", billed: "#dbeafe", paid: "#dcfce7", cancelled: "#fee2e2" }[p.$v] || "#f1f5f9")};
+  color:      ${p => ({ estimate: T.amber,   billed: "#1d4ed8", paid: T.success, cancelled: T.danger  }[p.$v] || T.textMuted)};
 `;
 const Spinner = styled.div`
   width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.35);
@@ -329,6 +329,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
   const [inputTo,   setInputTo]   = useState(today());
   const [inputQ,    setInputQ]    = useState("");
   const [selectedCustomerType, setSelectedCustomerType] = useState("ALL");
+  const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [customerTypes, setCustomerTypes] = useState([]);
 
   // Fetch customer types from backend (same as Admission)
@@ -405,7 +406,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
     setListBusy(true);
     setListErr("");
     try {
-      const params = new URLSearchParams({ status: "Billed" });
+      const params = new URLSearchParams({ status: "Billed", include_cancelled: "1" });
       if (fromDate) params.append("from_date", fromDate);
       if (toDate) params.append("to_date", toDate);
       if (searchQuery && searchQuery.trim()) params.append("search", searchQuery.trim());
@@ -532,11 +533,17 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
     fetchBills(inputFrom, inputTo, inputQ, val);
   };
 
+  const handleStatusChange = (e) => {
+    setSelectedStatus(e.target.value);
+    setPage(1);
+  };
+
   const handleReset = () => {
     setInputFrom(today());
     setInputTo(today());
     setInputQ("");
     setSelectedCustomerType("ALL");
+    setSelectedStatus("ALL");
     fetchBills(today(), today(), "", "ALL");
   };
 
@@ -600,6 +607,14 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
   const filtered = useMemo(() => {
     let list = bills.filter(b => String(b.status || "").trim().toLowerCase() !== "estimate");
 
+    if (selectedStatus !== "ALL") {
+      list = list.filter(b => {
+        const isCanc = b.is_cancelled || String(b.status || "").trim().toLowerCase() === "cancelled";
+        const st = isCanc ? "CANCELLED" : String(b.status || "Billed").trim().toUpperCase();
+        return st === selectedStatus.toUpperCase();
+      });
+    }
+
     if (selectedCustomerType !== "ALL") {
       list = list.filter(b => {
         const ct = (b.customer_type || b.patient_details?.customer_type || "").toUpperCase();
@@ -638,11 +653,11 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
     }
 
     return list;
-  }, [bills, selectedCustomerType, inputQ]);
+  }, [bills, selectedCustomerType, selectedStatus, inputQ]);
 
   // ── Summary totals ─────────────────────────────────────────────────────────
   const summary = filtered.reduce((acc, b) => {
-    if (b.is_cancelled) return acc;
+    if (b.is_cancelled || b.status === "Cancelled") return acc;
     return {
       total:    acc.total    + (parseFloat(b.total_amount)  || 0),
       advance:  acc.advance  + (parseFloat(b.advance_amount)|| 0),
@@ -800,6 +815,18 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
                 const name = (ct.type_name || "").trim().toUpperCase();
                 return <option key={ct.id || idx} value={name}>{name}</option>;
               })}
+          </FSelect>
+        </FG>
+        <FG $w="130px">
+          <FL>Status</FL>
+          <FSelect
+            value={selectedStatus}
+            onChange={handleStatusChange}
+          >
+            <option value="ALL">ALL</option>
+            <option value="Billed">Billed</option>
+            <option value="Paid">Paid</option>
+            <option value="Cancelled">Cancelled</option>
           </FSelect>
         </FG>
         <FG $flex="1" style={{ minWidth: 180 }}>
@@ -997,7 +1024,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
                   </LTD>
                   {/* Status */}
                   <LTD>
-                    <Badge $v={isCanc ? "cancelled" : "billed"}>
+                    <Badge $v={isCanc ? "cancelled" : (String(b.status || "Billed").trim().toLowerCase() === "paid" ? "paid" : "billed")}>
                       {isCanc ? "Cancelled" : (b.status || "Billed")}
                     </Badge>
                   </LTD>
