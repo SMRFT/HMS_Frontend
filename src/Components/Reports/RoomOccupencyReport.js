@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { DatePicker, Tooltip } from "antd";
+import { useNavigate } from "react-router-dom";
+import { DatePicker, Tooltip, Select as AntSelect, Checkbox } from "antd";
 import dayjs from "dayjs";
 import styled, { keyframes } from "styled-components";
 import apiRequest from "../../Auth/apiRequest";
@@ -16,7 +17,8 @@ import {
     Activity,
     Search,
     Filter,
-    Home
+    Home,
+    ArrowLeft
 } from "lucide-react";
 import {
     PageWrapper,
@@ -380,11 +382,13 @@ const PrintSignatures = styled.div`
 
 
 const RoomOccupencyReport = () => {
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [reportData, setReportData] = useState([]);
     const [doctors, setDoctors] = useState([]);
     const [selectedDoctor, setSelectedDoctor] = useState("all");
     const [selectedCategory, setSelectedCategory] = useState("");
+    const [selectedRooms, setSelectedRooms] = useState([]);
     const [selectedBlock, setSelectedBlock] = useState("");
     const [selectedFloor, setSelectedFloor] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
@@ -400,7 +404,7 @@ const RoomOccupencyReport = () => {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [reportData, searchTerm]);
+    }, [reportData, searchTerm, selectedRooms]);
 
     const fetchDoctors = async () => {
         try {
@@ -427,7 +431,7 @@ const RoomOccupencyReport = () => {
             const response = await apiRequest(url, "GET");
 
             if (response.success) {
-                setReportData(response.data);
+                setReportData(Array.isArray(response.data) ? response.data : []);
             } else {
                 setReportData([]);
                 toast.error(response.error || "Failed to fetch report");
@@ -475,10 +479,20 @@ const RoomOccupencyReport = () => {
         window.print();
     };
 
+    const roomOptions = Array.from(
+        new Set(reportData.map((r) => String(r.roomNo || "").trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const allRoomsSelected = roomOptions.length > 0 && selectedRooms.length === roomOptions.length;
+    const someRoomsSelected = selectedRooms.length > 0 && selectedRooms.length < roomOptions.length;
+
     const getFilteredData = () => {
-        if (!searchTerm) return reportData;
+        let data = reportData;
+        if (Array.isArray(selectedRooms) && selectedRooms.length > 0) {
+            data = data.filter((item) => selectedRooms.includes(String(item.roomNo || "").trim()));
+        }
+        if (!searchTerm) return data;
         const lowerSearch = searchTerm.toLowerCase();
-        return reportData.filter(item => {
+        return data.filter(item => {
             return Object.values(item).some(val => 
                 val && val.toString().toLowerCase().includes(lowerSearch)
             );
@@ -552,6 +566,14 @@ const RoomOccupencyReport = () => {
             <PageHeader className="no-print">
                 <TitleGroup>
                     <h1>
+                        <SecondaryButton
+                            type="button"
+                            onClick={() => navigate(-1)}
+                            style={{ padding: "8px 12px", borderRadius: "10px" }}
+                            title="Back"
+                        >
+                            <ArrowLeft size={18} /> Back
+                        </SecondaryButton>
                         <div className="icon-wrapper">
                             <Home size={24} />
                         </div>
@@ -596,6 +618,51 @@ const RoomOccupencyReport = () => {
                         placeholder="e.g. General, Deluxe"
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value)}
+                    />
+                </InputWrapper>
+
+                <InputWrapper>
+                    <Label><Home size={18} style={{ marginRight: '6px' }} /> Room</Label>
+                    <AntSelect
+                        mode="multiple"
+                        allowClear
+                        showSearch
+                        placeholder="All Rooms"
+                        value={selectedRooms}
+                        onChange={(vals) => setSelectedRooms(vals || [])}
+                        maxTagCount="responsive"
+                        menuItemSelectedIcon={null}
+                        dropdownRender={(menu) => (
+                            <>
+                                {roomOptions.length > 0 && (
+                                    <div
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => setSelectedRooms(allRoomsSelected ? [] : roomOptions)}
+                                        style={{
+                                            padding: "6px 12px",
+                                            borderBottom: "1px solid #f1f5f9",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: "8px",
+                                            cursor: "pointer",
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        <Checkbox checked={allRoomsSelected} indeterminate={someRoomsSelected} />
+                                        <span>Select All ({roomOptions.length})</span>
+                                    </div>
+                                )}
+                                {menu}
+                            </>
+                        )}
+                        optionRender={(option) => (
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <Checkbox checked={selectedRooms.includes(option.value)} />
+                                <span>{option.label}</span>
+                            </div>
+                        )}
+                        style={{ width: "100%", minHeight: "38px" }}
+                        options={roomOptions.map((rm) => ({ label: `Room ${rm}`, value: rm }))}
                     />
                 </InputWrapper>
 {/*  

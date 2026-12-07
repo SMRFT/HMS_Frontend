@@ -454,6 +454,7 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                             <Th style={{ fontSize: '0.8rem' }}>Invoice No & Date</Th>
                                                                             <Th style={{ fontSize: '0.8rem', textAlign: 'right' }}>Round Off</Th>
                                                                             <Th style={{ fontSize: '0.8rem', textAlign: 'right' }}>Total Amount</Th>
+                                                                            <Th style={{ fontSize: '0.8rem', textAlign: 'center' }}>Status</Th>
                                                                         </Tr>
                                                                     </thead>
                                                                     <tbody>
@@ -472,6 +473,11 @@ const StoresSupplierGrnReport = ({ department: propDepartment = '', departmentNa
                                                                                 </Td>
                                                                                 <Td style={{ textAlign: 'right', fontWeight: '600', fontSize: '0.85rem' }}>
                                                                                     ₹{Number(g.total_amount || 0).toFixed(2)}
+                                                                                </Td>
+                                                                                <Td style={{ textAlign: 'center', fontSize: '0.8rem' }}>
+                                                                                    <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', background: g.is_approved ? '#dcfce7' : '#fef3c7', color: g.is_approved ? '#166534' : '#92400e', fontWeight: '600' }}>
+                                                                                        {g.is_approved ? 'Approved' : 'Pending'}
+                                                                                    </span>
                                                                                 </Td>
                                                                             </Tr>
                                                                         ))}

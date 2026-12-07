@@ -160,9 +160,11 @@ const MasterAllConsolidatedBillReport = ({
     initialOutlet = "all",
     status: propStatus,
     category: propCategory,
+    billType: propBillType,
 }) => {
     const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
     const effectiveOutlet = propOutlet || initialOutlet || "all";
+    const incomingBillType = propBillType ?? propCategory;
 
     const [dateRange, setDateRange] = useState([
         startDate ? dayjs(startDate) : dayjs(),
@@ -175,7 +177,7 @@ const MasterAllConsolidatedBillReport = ({
     );
     const [moduleFilter, setModuleFilter] = useState("all");
     const [selectedCategory, setSelectedCategory] = useState(
-        propCategory && String(propCategory).toLowerCase() !== "all" ? propCategory : "all"
+        incomingBillType && String(incomingBillType).toLowerCase() !== "all" ? incomingBillType : "all"
     );
     const [paymentModeFilter, setPaymentModeFilter] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
@@ -196,6 +198,23 @@ const MasterAllConsolidatedBillReport = ({
             setOutlet(o);
         }
     }, [propOutlet, initialOutlet]);
+
+    /* Synchronize Bill Type & Status from dashboard/modal props */
+    useEffect(() => {
+        if (incomingBillType !== undefined) {
+            setSelectedCategory(
+                incomingBillType && String(incomingBillType).toLowerCase() !== "all" ? incomingBillType : "all"
+            );
+        }
+    }, [incomingBillType]);
+
+    useEffect(() => {
+        if (propStatus !== undefined) {
+            setBillStatus(
+                propStatus && String(propStatus).toLowerCase() !== "all" ? propStatus : "all"
+            );
+        }
+    }, [propStatus]);
 
     /* Load outlets */
     useEffect(() => {
@@ -243,7 +262,8 @@ const MasterAllConsolidatedBillReport = ({
     const categoryList = useMemo(() => {
         const set = new Set();
         allRows.forEach(r => {
-            if (r.category) set.add(String(r.category).trim());
+            const bt = r.bill_type || r.category;
+            if (bt) set.add(String(bt).trim());
         });
         return Array.from(set).sort();
     }, [allRows]);
@@ -266,7 +286,8 @@ const MasterAllConsolidatedBillReport = ({
             list = list.filter(r => String(r.module || "").toLowerCase() === moduleFilter.toLowerCase());
         }
         if (selectedCategory && selectedCategory !== "all") {
-            list = list.filter(r => String(r.category || "").trim().toLowerCase() === selectedCategory.toLowerCase());
+            const targetBt = selectedCategory.trim().toLowerCase();
+            list = list.filter(r => String(r.bill_type || r.category || "").trim().toLowerCase() === targetBt);
         }
         if (paymentModeFilter && paymentModeFilter !== "all") {
             list = list.filter(r => String(r.payment_mode || "").trim().toLowerCase() === paymentModeFilter.toLowerCase());
@@ -654,15 +675,15 @@ const MasterAllConsolidatedBillReport = ({
                             </Select>
                         </div>
                         <div className="filter-item">
-                            <label>Category:</label>
+                            <label>Bill Type:</label>
                             <Select
                                 showSearch
                                 optionFilterProp="children"
                                 value={selectedCategory}
                                 onChange={setSelectedCategory}
-                                style={{ width: 185 }}
+                                style={{ width: 210 }}
                             >
-                                <Option value="all">All Categories ({categoryList.length})</Option>
+                                <Option value="all">All Bill Types ({categoryList.length})</Option>
                                 {categoryList.map(c => (
                                     <Option key={c} value={c}>{c}</Option>
                                 ))}
@@ -761,7 +782,7 @@ const MasterAllConsolidatedBillReport = ({
                                     <th style={{ width: "9.5%" }}>Bill / Ref No</th>
                                     <th style={{ width: "5.5%" }}>Time</th>
                                     <th style={{ width: "7.5%" }}>Module</th>
-                                    <th style={{ width: "9%" }}>Category</th>
+                                    <th style={{ width: "9%" }}>Bill Type</th>
                                     <th style={{ width: "7.5%" }}>UHID</th>
                                     <th style={{ width: "6.5%" }}>IP No</th>
                                     <th style={{ width: "14%" }}>Patient Name</th>

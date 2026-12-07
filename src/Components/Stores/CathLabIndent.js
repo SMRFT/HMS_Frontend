@@ -280,6 +280,12 @@ const CathLabIndent = () => {
         const master = itemsMaster.find(i => i.item_id === itemId);
         if (!master) return;
 
+        const availStock = Number(master.available_stock ?? master.stock) || 0;
+        if (availStock <= 0) {
+            toast.error(`"${master.itemName || master.name}" is out of stock (Available: 0). Only stock-available items can be raised.`);
+            return;
+        }
+
         const newItem = {
             item_id: master.item_id,
             name: master.itemName || master.name,
@@ -287,6 +293,7 @@ const CathLabIndent = () => {
             batch: '',
             mrp: '',
             quantity: 1,
+            available_stock: availStock,
             status: 'Pending',
             approved_quantity: 0
         };
@@ -324,11 +331,20 @@ const CathLabIndent = () => {
     // Change quantity
     const handleQuantityChange = (itemId, newQty) => {
         const val = parseInt(newQty, 10);
+        const master = itemsMaster.find(i => i.item_id === itemId);
+        const maxAvail = master ? (Number(master.available_stock ?? master.stock) || 0) : null;
         setIntentForm(prev => ({
             ...prev,
             items: prev.items.map(it => {
                 if (it.item_id === itemId) {
-                    return { ...it, quantity: isNaN(val) ? '' : Math.max(1, val) };
+                    if (isNaN(val)) return { ...it, quantity: '' };
+                    let clamped = Math.max(1, val);
+                    const availLimit = maxAvail !== null ? maxAvail : (Number(it.available_stock) || null);
+                    if (availLimit !== null && clamped > availLimit) {
+                        toast.warning(`Only ${availLimit} unit(s) available in stock for "${it.name}".`);
+                        clamped = Math.max(1, availLimit);
+                    }
+                    return { ...it, quantity: clamped };
                 }
                 return it;
             })
@@ -483,11 +499,21 @@ const CathLabIndent = () => {
             return;
         }
 
-        // Validate items have quantity
+        // Validate items have quantity and available stock
         for (let i = 0; i < intentForm.items.length; i++) {
             const it = intentForm.items[i];
             if (!it.quantity || it.quantity <= 0) {
                 toast.error(`Please enter a valid quantity for "${it.name}"`);
+                return;
+            }
+            const master = itemsMaster.find(m => m.item_id === it.item_id);
+            const avail = master ? (Number(master.available_stock ?? master.stock) || 0) : (Number(it.available_stock) || 0);
+            if (avail <= 0) {
+                toast.error(`"${it.name}" is out of stock (Available: 0).`);
+                return;
+            }
+            if (Number(it.quantity) > avail) {
+                toast.error(`Insufficient stock for "${it.name}" (Available: ${avail}, Requested: ${it.quantity}).`);
                 return;
             }
         }
@@ -530,6 +556,7 @@ const CathLabIndent = () => {
                     setEditingIntentId(null);
                     handleClearAll();
                     loadCathLabIntents();
+                    loadCathLabItems();
                     setActiveTab('report');
                 } else {
                     toast.error(res?.data?.error || res?.data?.message || 'Failed to update Cath Lab intent');
@@ -542,6 +569,7 @@ const CathLabIndent = () => {
                     toast.success(`Cath Lab Intent requisition ${newId} created successfully!`);
                     handleClearAll();
                     loadCathLabIntents();
+                    loadCathLabItems();
                     setActiveTab('report');
                 } else {
                     toast.error(res?.data?.error || res?.data?.message || 'Failed to create Cath Lab intent');
@@ -935,7 +963,9 @@ const CathLabIndent = () => {
                                             return searchStr.includes(input.toLowerCase());
                                         }}
                                     >
-                                        {itemsMaster.map(i => {
+                                        {itemsMaster
+                                            .filter(i => (Number(i.available_stock ?? i.stock) || 0) > 0)
+                                            .map(i => {
                                             const stockVal = Number(i.available_stock ?? i.stock) || 0;
                                             const hasStock = stockVal > 0;
                                             return (
@@ -1057,6 +1087,7 @@ const CathLabIndent = () => {
                                                             <S.Input
                                                                 type="number"
                                                                 min="1"
+                                                                max={it.available_stock || undefined}
                                                                 value={it.quantity}
                                                                 onChange={e => handleQuantityChange(it.item_id, e.target.value)}
                                                                 style={{
