@@ -1182,7 +1182,7 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
       setSelectedDrug(null);
       setSearchQuery("");
       if (isSearchModalOpen) {
-        handleMedicineSearch("", newOutlet);
+        handleMedicineSearch("", newOutlet, val);
       }
     }
   };
@@ -1323,14 +1323,21 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
     }
   };
 
-  const handleMedicineSearch = async (val = "", outletOverride) => {
+  const handleMedicineSearch = async (val = "", outletOverride, billTypeOverride) => {
     const targetOutlet = outletOverride || pharmacyDept || "OLET001";
+    const targetBillType = billTypeOverride ?? billtype;
     setSearchLoading(true);
     try {
       const queryTerm = (val || "").trim();
-      const url = queryTerm
-        ? `${HmsBaseUrl}get_nursing_station_pharmacy_stock/?outlet_code=${targetOutlet}&search=${encodeURIComponent(queryTerm)}`
-        : `${HmsBaseUrl}get_nursing_station_pharmacy_stock/?outlet_code=${targetOutlet}`;
+      const params = new URLSearchParams();
+      params.set("outlet_code", targetOutlet);
+      if (targetBillType !== "" && targetBillType !== null && targetBillType !== undefined) {
+        params.set("bill_type", String(targetBillType));
+      }
+      if (queryTerm) {
+        params.set("search", queryTerm);
+      }
+      const url = `${HmsBaseUrl}get_nursing_station_pharmacy_stock/?${params.toString()}`;
       const res = await apiRequest(url, "GET");
       const list = res.success
         ? Array.isArray(res.data?.data)
@@ -1395,14 +1402,14 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
     }
   }, [highlightedMedicineIndex, isSearchModalOpen]);
 
-  // Debounced live search when typing inside the medicine search modal
+  // Debounced live search when typing inside the medicine search modal or changing bill type/outlet
   useEffect(() => {
     if (!isSearchModalOpen) return;
     const timer = setTimeout(() => {
       handleMedicineSearch(searchQuery);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery, isSearchModalOpen]);
+  }, [searchQuery, isSearchModalOpen, pharmacyDept, billtype]);
 
   // Auto-calculate quantity based on dosage & days
   useEffect(() => {
@@ -1488,8 +1495,15 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
   const handleSelectPackage = async (pkg) => {
     setPackageLoading(true);
     try {
+      const pkgStockParams = new URLSearchParams({
+        outlet_code: pharmacyDept || "OLET001",
+        limit: "500",
+      });
+      if (billtype !== "" && billtype !== null && billtype !== undefined) {
+        pkgStockParams.set("bill_type", String(billtype));
+      }
       const res = await apiRequest(
-        `${HmsBaseUrl}get_nursing_station_pharmacy_stock/?outlet_code=${pharmacyDept}`,
+        `${HmsBaseUrl}get_nursing_station_pharmacy_stock/?${pkgStockParams.toString()}`,
         "GET"
       );
       const stockList = res.success
@@ -1632,10 +1646,22 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
   };
 
   // ─── Return Handlers ───────────────────────────────────────────────────────
+  const isReturnableMedicine = (m) => {
+    if (!m || m.is_deleted) return false;
+    const st = String(m.dispatch_status || "").trim().toLowerCase();
+    if (["substituted", "transferred", "deleted", "cancelled", "pending"].includes(st)) {
+      return false;
+    }
+    const disp = Number(m.dispatched_qty ?? 0);
+    const alreadyRet = Number(m.returned_qty || 0);
+    const maxRet = Number(m.returnable_qty ?? Math.max(0, disp - alreadyRet));
+    return disp > 0 && maxRet > 0;
+  };
+
   const handleOpenReturn = (req) => {
     setSelectedReturnReq(req);
     const initialItems = {};
-    req.medicines?.forEach((m) => {
+    req.medicines?.filter(isReturnableMedicine).forEach((m) => {
       const key = `${m.item_id}_${m.batch_number}`;
       initialItems[key] = {
         qty: "",
@@ -1658,9 +1684,9 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
 
   const handleReturnSubmit = async () => {
     const itemsToReturn = [];
-    selectedReturnReq.medicines?.forEach(m => {
+    selectedReturnReq.medicines?.filter(isReturnableMedicine).forEach(m => {
       const key = `${m.item_id}_${m.batch_number}`;
-      const r = returnItems[key];
+      const r = returnItems[key] || {};
       const returnQty = parseInt(r.qty) || 0;
       const maxReturnable = Number(m.returnable_qty ?? m.dispatched_qty ?? m.quantity ?? 0);
       if (returnQty > 0) {
@@ -2445,8 +2471,8 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                   const hasPendingReturn = Array.isArray(req.pending_returns) && req.pending_returns.some((pr) => pr.status === "Pending");
                   const hasApprovedReturn = Array.isArray(req.pending_returns) && req.pending_returns.some((pr) => pr.status === "Approved");
                   const hasRejectedReturn = Array.isArray(req.pending_returns) && req.pending_returns.some((pr) => pr.status === "Rejected");
-                  const hasDispatchedMeds = activeMeds.some((m) => Number(m.dispatched_qty || 0) > 0);
-                  const canReturn = (["Billed", "Paid"].includes(req.status) || hasDispatchedMeds) && !hasPendingReturn;
+                  const hasDispatchedMeds = activeMeds.some(isReturnableMedicine);
+                  const canReturn = hasDispatchedMeds && !hasPendingReturn;
                   const canCancel = (req.status === "Pending" || !req.status);
 
                   return (
@@ -3003,7 +3029,12 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <Header>
-              <Title>Select Medicine ({billTypeName || "Pharmacy"})</Title>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <Title>Select Medicine ({billTypeName || "Pharmacy"})</Title>
+                <span style={{ fontSize: "0.75rem", fontWeight: 700, background: "rgba(255,255,255,0.2)", color: "#fff", padding: "3px 10px", borderRadius: "999px", border: "1px solid rgba(255,255,255,0.35)" }}>
+                  Outlet: {pharmacyDept === "OLET001" ? "IP PHARMACY" : pharmacyDept === "OLET002" ? "OP PHARMACY" : pharmacyDept} ({pharmacyDept})
+                </span>
+              </div>
               <button onClick={() => setIsSearchModalOpen(false)}>×</button>
             </Header>
             <ContentBody>
@@ -3328,7 +3359,18 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedReturnReq.medicines?.filter(m => !m.is_deleted && Number(m.dispatched_qty ?? m.quantity ?? 0) > 0).map((m, idx) => {
+                    {(() => {
+                      const returnableList = (selectedReturnReq.medicines || []).filter(isReturnableMedicine);
+                      if (returnableList.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: "center", padding: "24px", color: "#64748b", fontSize: "0.85rem" }}>
+                              No returnable dispatched medicines remaining for this request.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return returnableList.map((m, idx) => {
                       const key = `${m.item_id}_${m.batch_number}`;
                       const returnState = returnItems[key] || {};
                       const dispQty = Number(m.dispatched_qty ?? m.quantity ?? 0);
@@ -3398,7 +3440,8 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
                           </td>
                         </tr>
                       );
-                    })}
+                      });
+                    })()}
                   </tbody>
                 </StyledTable>
               </div>

@@ -2616,18 +2616,42 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     return bm.includes("OT") || reqNo.startsWith("OT") || rNo.includes("OT") || wName.includes("OT");
   };
 
-  // Pre-calculate counts of OT, CATH, and Ward within dateFilteredData for the filter selector
+  const matchesStatusFilter = (patient, statusFilter) => {
+    const bStatus = String(patient.billing_status || "").trim().toLowerCase();
+    const isBilled = isFullyDispatchedOrBilled(patient);
+
+    if (statusFilter === "All") {
+      if (isBilled) return false;
+      return bStatus === "pending" || bStatus === "processing" || bStatus === "estimate" || !bStatus;
+    } else if (statusFilter === "Pending") {
+      return !isBilled && (bStatus === "pending" || bStatus === "estimate");
+    } else if (statusFilter === "Processing") {
+      return !isBilled && bStatus === "processing";
+    } else if (statusFilter === "Billed") {
+      return isBilled;
+    } else if (statusFilter === "Insurance") {
+      return !isBilled && Boolean(patient.is_insurance);
+    } else if (statusFilter === "General") {
+      return !isBilled && !patient.is_insurance;
+    }
+    return true;
+  };
+
+  // Pre-calculate counts of OT, CATH, and Ward matching the active status filter within dateFilteredData
   const modeCounts = useMemo(() => {
     let ot = 0;
     let cath = 0;
     let ward = 0;
+    let all = 0;
     dateFilteredData.forEach((p) => {
+      if (!matchesStatusFilter(p, activeFilter)) return;
+      all += 1;
       if (isCathPatient(p)) cath += 1;
       else if (isOtPatient(p)) ot += 1;
       else ward += 1;
     });
-    return { ot, cath, ward, all: dateFilteredData.length };
-  }, [dateFilteredData]);
+    return { ot, cath, ward, all };
+  }, [dateFilteredData, activeFilter]);
 
   // --------- Filter based on billing_mode ("ALL", "OT REQUEST", "CATH REQUEST", "WARD REQUEST") ----------
   const modeFilteredData = useMemo(() => {
@@ -2680,24 +2704,8 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   // --------- Filtered Data (by status tabs and search query) ------------------------------------------------------------------
   const filteredData = useMemo(() => {
     return modeFilteredData.filter((patient) => {
-      const bStatus = String(patient.billing_status || "").trim().toLowerCase();
-      const isBilled = isFullyDispatchedOrBilled(patient);
-
       // 1. Active Tab Filter: "All" displays Pending and Processing prescriptions; "Billed" displays billed alone
-      if (activeFilter === "All") {
-        if (isBilled) return false;
-        return bStatus === "pending" || bStatus === "processing" || bStatus === "estimate" || !bStatus;
-      } else if (activeFilter === "Pending") {
-        if (isBilled || (bStatus !== "pending" && bStatus !== "estimate")) return false;
-      } else if (activeFilter === "Processing") {
-        if (isBilled || bStatus !== "processing") return false;
-      } else if (activeFilter === "Billed") {
-        if (!isBilled) return false;
-      } else if (activeFilter === "Insurance") {
-        if (isBilled || !patient.is_insurance) return false;
-      } else if (activeFilter === "General") {
-        if (isBilled || patient.is_insurance) return false;
-      }
+      if (!matchesStatusFilter(patient, activeFilter)) return false;
 
       // 2. Search Query
       if (searchQuery.trim()) {
@@ -3366,8 +3374,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 { id: "Pending", label: "Pending", count: stats.pending },
                 { id: "Processing", label: "Processing", count: stats.processing },
                 { id: "Billed", label: "Billed", count: stats.billed },
-                { id: "Insurance", label: "Insurance", count: stats.insuranceCount },
-                { id: "General", label: "General", count: stats.generalCount },
               ].map(tab => (
                 <SegmentPillBtn
                   key={tab.id}
@@ -4441,27 +4447,6 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                       <span>• Total ₹{formatCurrency(modalPrescriptionTotal)}</span>
                     </div>
                     <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                      {isBilled && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedPatientModal(null);
-                            setPrintPatient(patient);
-                          }}
-                          style={{
-                            background: "#ffffff",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: 8,
-                            padding: "8px 18px",
-                            fontSize: "0.8rem",
-                            fontWeight: 700,
-                            color: "#334155",
-                            cursor: "pointer"
-                          }}
-                        >
-                          Print
-                        </button>
-                      )}
                       {!isBilled && !patient.is_transferred && items.some((it) => {
                         if (!it || it.is_deleted || it.deleted_is || !isConsumableItem(it)) return false;
                         return getItemPendingQty(it, false) > 0;
