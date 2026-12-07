@@ -696,6 +696,41 @@ const sanitizeBillItem = (it) => {
   return clean;
 };
 
+const resolveAdmittedFlag = (data) => {
+  if (!data) return false;
+  if (data.admitted !== undefined) return Boolean(data.admitted);
+  if (data.is_admitted !== undefined) {
+    return Boolean(data.is_admitted) && !Boolean(data.is_discharged);
+  }
+  return false;
+};
+
+const fetchPatientMembershipStatus = async (hmsUrl, uhid) => {
+  const uhidClean = String(uhid || "").trim();
+  if (!uhidClean) return null;
+  const res = await apiRequest(
+    `${hmsUrl}op-patient/search/?search=1&uhid=${encodeURIComponent(uhidClean)}`,
+    "GET",
+  );
+  if (!res?.success) return null;
+  const raw = res.data || res;
+  const list = Array.isArray(raw?.data)
+    ? raw.data
+    : Array.isArray(raw?.results)
+      ? raw.results
+      : [];
+  const match =
+    list.find(
+      (p) =>
+        String(p.uhid || "").trim().toUpperCase() === uhidClean.toUpperCase(),
+    ) || list[0];
+  if (!match) return null;
+  return {
+    member: match.member === true,
+    admitted: resolveAdmittedFlag(match),
+  };
+};
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 const InvestigationBilling = () => {
@@ -731,6 +766,8 @@ const InvestigationBilling = () => {
     company_code: "",
     editRemarks: "",
     package_id: "",
+    admitted: false,
+    member: undefined,
   });
 
   const [doctors, setDoctors] = useState([]);
@@ -897,6 +934,11 @@ const InvestigationBilling = () => {
       calculatedAge: data.calculatedAge || String(data.age || ""),
       ageType: data.ageType || data.age_type || "",
       package_id: data.package_id || data.Package_id || data.packageNo || "",
+      admitted:
+        data.admitted !== undefined || data.is_admitted !== undefined
+          ? resolveAdmittedFlag(data)
+          : undefined,
+      member: data.member !== undefined ? Boolean(data.member) : undefined,
     });
 
     if (data.package_id || data.Package_id || data.packageNo) {
@@ -912,6 +954,34 @@ const InvestigationBilling = () => {
       setFormData((prev) => ({ ...prev, calculatedAge, ageType }));
     }
   }, [location.state]); // eslint-disable-line
+
+  useEffect(() => {
+    const pat = location.state?.patientData;
+    if (!pat) return;
+    const uhidVal = String(pat.uhid || "").trim();
+    if (!uhidVal) return;
+    if (pat.member !== undefined && pat.admitted !== undefined) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const status = await fetchPatientMembershipStatus(HMSURL, uhidVal);
+        if (!cancelled && status) {
+          setFormData((prev) => ({
+            ...prev,
+            member: status.member,
+            admitted: status.admitted,
+          }));
+        }
+      } catch (err) {
+        // ignore background lookup errors
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location.state, HMSURL]);
 
   useEffect(() => {
     if (!location.state?.patientData) return;
@@ -1347,6 +1417,9 @@ const InvestigationBilling = () => {
     const patientCompName = data.company_name || data.insuranceCompanyName || "";
     const patientCompCode = data.company_code || "";
     const patientRoomNo = data.roomNo || data.room_no || "";
+    const patientAdmitted = resolveAdmittedFlag(data);
+    const patientMember =
+      data.member !== undefined ? Boolean(data.member) : undefined;
 
     // For IP search: prioritize admittingDoctor; for UHID: prioritize doctorName
     const rawDoctor =
@@ -1355,6 +1428,17 @@ const InvestigationBilling = () => {
         : (data.doctorName || data.admittingDoctor || data.doctor || data.consultingDoctor || "");
 
     const matchedDoctor = resolveDoctorId(rawDoctor, doctors);
+
+    const effectiveIp = patientIp || formData.ipNumber;
+    const isCreditSelected =
+      String(formData.paymentMethod || "").trim().toLowerCase() === "credit";
+    const creditValid =
+      (Boolean(String(effectiveIp || "").trim()) && patientAdmitted) ||
+      patientMember === true;
+
+    if (isCreditSelected && !creditValid) {
+      toast.error("This UHID is not a valid member!");
+    }
 
     setFormData((prev) => ({
       ...prev,
@@ -1372,6 +1456,11 @@ const InvestigationBilling = () => {
       company_name: patientCompName,
       company_code: patientCompCode,
       roomNo: patientRoomNo,
+      admitted: patientAdmitted,
+      member: patientMember,
+      ...(isCreditSelected && !creditValid
+        ? { paymentMethod: "", paymentStatus: "Pending" }
+        : {}),
     }));
   };
 
@@ -1428,6 +1517,20 @@ const InvestigationBilling = () => {
       const pmSelect = document.querySelector('select[name="paymentMethod"]');
       if (pmSelect) pmSelect.focus();
       return false;
+    }
+    if (String(formData.paymentMethod || "").trim().toLowerCase() === "credit") {
+      const hasAdmittedIp =
+        Boolean(String(formData.ipNumber || "").trim()) &&
+        Boolean(formData.admitted);
+      const isOriginalEditCredit =
+        isEditMode &&
+        String(location.state?.patientData?.paymentMethod || "").trim().toLowerCase() === "credit";
+      if (!hasAdmittedIp && formData.member !== true && !isOriginalEditCredit) {
+        toast.error("This UHID is not a valid member!");
+        const pmSelect = document.querySelector('select[name="paymentMethod"]');
+        if (pmSelect) pmSelect.focus();
+        return false;
+      }
     }
     if (!productList?.length) {
       toast.warning("Please add at least one item!");
@@ -1657,8 +1760,40 @@ const InvestigationBilling = () => {
     }));
   }, [formData.total, formData.discountPercent]);
 
-  const handleInputChange = (e) => {
+  const handleInputChange = async (e) => {
     const { name, value, type, checked, files } = e.target;
+
+    if (
+      name === "paymentMethod" &&
+      String(value || "").trim().toLowerCase() === "credit"
+    ) {
+      const hasIp = Boolean(String(formData.ipNumber || "").trim());
+      let hasAdmittedIp = hasIp && Boolean(formData.admitted);
+      let isMember = formData.member === true;
+
+      if (!hasAdmittedIp && formData.member === undefined && formData.uhid?.trim()) {
+        try {
+          const status = await fetchPatientMembershipStatus(HMSURL, formData.uhid);
+          if (status) {
+            isMember = status.member;
+            hasAdmittedIp = hasIp && status.admitted;
+            setFormData((prev) => ({
+              ...prev,
+              member: status.member,
+              admitted: status.admitted,
+            }));
+          }
+        } catch (err) {
+          console.error("Failed to verify UHID member status:", err);
+        }
+      }
+
+      if (!hasAdmittedIp && !isMember) {
+        toast.error("This UHID is not a valid member!");
+        return;
+      }
+    }
+
     setFormData((prev) => {
       const updated = {
         ...prev,
@@ -1666,6 +1801,17 @@ const InvestigationBilling = () => {
           type === "file" ? files[0] : type === "checkbox" ? checked : value,
       };
       if (name === "paymentMethod") updated.paymentStatus = "Pending";
+      if (name === "uhid") {
+        updated.member = undefined;
+        updated.admitted = undefined;
+        if (String(prev.paymentMethod || "").trim().toLowerCase() === "credit") {
+          updated.paymentMethod = "";
+          updated.paymentStatus = "Pending";
+        }
+      }
+      if (name === "ipNumber") {
+        updated.admitted = undefined;
+      }
       return updated;
     });
   };

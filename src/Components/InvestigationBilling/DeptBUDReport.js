@@ -18,6 +18,12 @@ import {
   Td,
   Tr,
   TableWrapper,
+  ModalOverlay,
+  ModalContainer,
+  ModalHeader,
+  ModalTitle,
+  CloseButton,
+  ModalBody,
   colors,
 } from "../GlobalStyles";
 
@@ -26,6 +32,9 @@ import {
 const PageContainer = styled(PageWrapper)`
   background: #f0f2f5;
   padding: 12px;
+  @media (max-width: 640px) {
+    padding: 8px;
+  }
 `;
 
 const ContentCard = styled.div`
@@ -34,12 +43,17 @@ const ContentCard = styled.div`
   padding: 10px 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   margin-bottom: 8px;
+  @media (max-width: 640px) {
+    padding: 10px;
+  }
 `;
 
 const HeaderContainer = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
 `;
 
@@ -53,6 +67,9 @@ const PageTitle = styled.h1`
   gap: 6px;
   border-bottom: 2px solid ${colors.primary};
   padding-bottom: 6px;
+  @media (max-width: 640px) {
+    font-size: 0.92rem;
+  }
 `;
 
 const BackButton = styled(Button)`
@@ -71,6 +88,9 @@ const AuditTabNav = styled.div`
   gap: 8px;
   margin-bottom: 12px;
   flex-wrap: wrap;
+  @media (max-width: 640px) {
+    gap: 6px;
+  }
 `;
 
 const AuditTabBtn = styled.button`
@@ -81,9 +101,10 @@ const AuditTabBtn = styled.button`
   cursor: pointer;
   border: 1.5px solid ${(props) => (props.$active ? colors.primary : colors.border)};
   background: ${(props) => (props.$active ? colors.primary : "white")};
-  color: ${(props) => (props.$active ? "white" : colors.text)};
+  color: ${(props) => (props.$active ? "white" : colors.textMain)};
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   transition: all 0.2s ease;
   box-shadow: ${(props) =>
@@ -91,6 +112,11 @@ const AuditTabBtn = styled.button`
   &:hover {
     border-color: ${colors.primary};
     background: ${(props) => (props.$active ? colors.primaryDark : "#f8fafc")};
+  }
+  @media (max-width: 640px) {
+    flex: 1 1 auto;
+    padding: 7px 10px;
+    font-size: 0.76rem;
   }
 `;
 
@@ -100,6 +126,10 @@ const FilterBar = styled(FormRow)`
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   margin-bottom: 10px;
   align-items: flex-end;
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
 `;
 
 const StyledDatePicker = styled(DatePicker)`
@@ -128,6 +158,8 @@ const TableTopBar = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 8px;
 `;
 
@@ -356,25 +388,189 @@ const PlaceholderState = styled.div`
   }
 `;
 
+const DesktopTableView = styled.div`
+  @media (max-width: 768px) {
+    display: none;
+  }
+`;
+
+const MobileCardList = styled.div`
+  display: none;
+  @media (max-width: 768px) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+  }
+`;
+
+const MobileBillCard = styled.div`
+  border: 1px solid ${colors.border};
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+`;
+
+const MobileBillCardTop = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 12px;
+  background: ${colors.tabBg};
+  border-bottom: 1px solid ${colors.border};
+`;
+
+const MobileBillCardGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px;
+  font-size: 0.78rem;
+  @media (max-width: 380px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const MobileField = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  .m-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: ${colors.textMuted};
+  }
+  .m-val {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: ${colors.textMain};
+    word-break: break-word;
+  }
+`;
+
+const MobileCardFooter = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+`;
+
 const ExpandBtn = styled(Button)`
   font-size: 0.72rem;
-  padding: 3px 8px;
-  background: transparent;
+  padding: 4px 10px;
+  background: #f0fdfa;
   color: ${colors.primary};
   border: 1px solid ${colors.primary};
+  border-radius: 6px;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   &:hover {
     background: ${colors.primary};
     color: white;
   }
 `;
 
-// ─── Beautiful Audit Diff UI ──────────────────────────────────────────────────
+// ─── Responsive Audit Detail Modal & Diff UI ──────────────────────────────────
 
-const HistoryPanel = styled.div`
-  background: #f8fafc;
+const DetailModalBox = styled(ModalContainer)`
+  width: 94%;
+  max-width: 920px;
+  max-height: 88vh;
+  @media (max-width: 768px) {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+`;
+
+const DetailModalHeader = styled(ModalHeader)`
+  background: linear-gradient(135deg, ${colors.primaryDark}, ${colors.primary});
+  color: white;
+  border-bottom: none;
   padding: 12px 16px;
-  border-top: 1px solid ${colors.border};
+  gap: 10px;
+  @media (max-width: 640px) {
+    padding: 10px 12px;
+  }
+`;
+
+const DetailModalTitle = styled(ModalTitle)`
+  color: white;
+  font-size: 0.98rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  @media (max-width: 640px) {
+    font-size: 0.88rem;
+  }
+`;
+
+const DetailCloseBtn = styled(CloseButton)`
+  color: white;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  flex-shrink: 0;
+  &:hover {
+    background: rgba(255, 255, 255, 0.28);
+    color: white;
+  }
+`;
+
+const DetailModalBody = styled(ModalBody)`
+  background: #f8fafc;
+  padding: 14px 16px;
+  @media (max-width: 640px) {
+    padding: 10px;
+  }
+`;
+
+const BillSummaryStrip = styled.div`
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px 10px;
+    gap: 6px 10px;
+  }
+`;
+
+const SummaryItem = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  .s-label {
+    font-size: 0.67rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: ${colors.textMuted};
+  }
+  .s-value {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: ${colors.textMain};
+    word-break: break-word;
+  }
 `;
 
 const HistoryCard = styled.div`
@@ -390,15 +586,20 @@ const HistoryCard = styled.div`
 `;
 
 const HistoryCardHeader = styled.div`
-  background: #f8fafc;
+  background: #f1f5f9;
   border-bottom: 1px solid #e2e8f0;
-  padding: 8px 14px;
+  padding: 9px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.76rem;
+  color: ${colors.textMain};
+  @media (max-width: 640px) {
+    padding: 8px 10px;
+    font-size: 0.72rem;
+  }
 `;
 
 const EditNumBadge = styled.span`
@@ -411,31 +612,95 @@ const EditNumBadge = styled.span`
   font-size: 0.73rem;
 `;
 
-const RemarksPill = styled.span`
-  background: #fef3c7;
+const RemarksBanner = styled.div`
+  background: #fffbeb;
   color: #92400e;
-  border: 1px solid #fde68a;
-  border-radius: 4px;
-  padding: 3px 10px;
-  font-size: 0.73rem;
-  font-weight: 600;
+  border-bottom: 1px solid #fde68a;
+  padding: 7px 14px;
+  font-size: 0.76rem;
+  word-break: break-word;
+  @media (max-width: 640px) {
+    padding: 6px 10px;
+    font-size: 0.73rem;
+  }
+`;
+
+const DesktopChangesWrap = styled.div`
+  @media (max-width: 640px) {
+    display: none;
+  }
+`;
+
+const MobileChangesWrap = styled.div`
+  display: none;
+  @media (max-width: 640px) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+  }
+`;
+
+const MobileDiffCard = styled.div`
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+`;
+
+const MobileDiffField = styled.div`
+  background: #f8fafc;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: ${colors.textMain};
+  border-bottom: 1px solid #e2e8f0;
+`;
+
+const MobileDiffRow = styled.div`
+  padding: 7px 10px;
+  background: ${(props) => (props.$isNew ? "#f0fdf4" : "#fff1f2")};
+  border-bottom: ${(props) => (props.$isNew ? "none" : "1px solid #f1f5f9")};
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  .diff-tag {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: ${(props) => (props.$isNew ? "#166534" : "#9f1239")};
+  }
+`;
+
+const MobileRefundCard = styled.div`
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 9px 10px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 `;
 
 const ChangesTable = styled.table`
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.76rem;
   th {
-    padding: 8px 14px;
+    padding: 8px 12px;
     border-bottom: 1px solid #e2e8f0;
     text-align: left;
     font-weight: 600;
     font-size: 0.74rem;
   }
   td {
-    padding: 8px 14px;
+    padding: 8px 12px;
     border-bottom: 1px solid #f1f5f9;
     vertical-align: top;
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
   tr:last-child td {
     border-bottom: none;
@@ -443,9 +708,10 @@ const ChangesTable = styled.table`
 `;
 
 const DiffBox = styled.div`
-  display: inline-block;
+  display: block;
   width: 100%;
   line-height: 1.45;
+  word-break: break-word;
 `;
 
 const EmptyValSpan = styled.span`
@@ -462,9 +728,12 @@ const ItemsListWrap = styled.div`
 
 const ItemChip = styled.div`
   display: inline-block;
-  padding: 2px 7px;
+  max-width: 100%;
+  padding: 3px 7px;
   border-radius: 4px;
   font-size: 0.72rem;
+  white-space: normal;
+  word-break: break-word;
   background: ${(props) => (props.$isNew ? "#dcfce7" : "#fee2e2")};
   color: ${(props) => (props.$isNew ? "#166534" : "#991b1b")};
   border: 1px solid ${(props) => (props.$isNew ? "#bbf7d0" : "#fecaca")};
@@ -473,9 +742,12 @@ const ItemChip = styled.div`
 
 const ValueText = styled.span`
   display: inline-block;
+  max-width: 100%;
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 0.73rem;
+  white-space: normal;
+  word-break: break-word;
   background: ${(props) => (props.$isNew ? "#dcfce7" : "#fee2e2")};
   color: ${(props) => (props.$isNew ? "#166534" : "#991b1b")};
   border: 1px solid ${(props) => (props.$isNew ? "#bbf7d0" : "#fecaca")};
@@ -817,19 +1089,24 @@ const DeptBUDReport = () => {
   const [approvingId, setApprovingId] = useState(null);
   const navigate = useNavigate();
   const HMSURL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
-  const [expandedRows, setExpandedRows] = useState(new Set());
+  const [detailBill, setDetailBill] = useState(null);
   const allowedActions = JSON.parse(
     localStorage.getItem("allowedActions") || "[]",
   );
   const canApprove = allowedActions.includes("HMS-P-DBUDA-RW");
 
-  const toggleRow = (id) => {
-    setExpandedRows((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
+  useEffect(() => {
+    setDetailBill(null);
+  }, [reportType]);
+
+  useEffect(() => {
+    if (!detailBill) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setDetailBill(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [detailBill]);
 
   // ── Fetch whenever type, status or dates change ─────────────────────────────
   useEffect(() => {
@@ -915,10 +1192,9 @@ const DeptBUDReport = () => {
         toast.success(res.data?.message || `${actionLabel} approved successfully!`);
         const approverName = res.data?.approved_by_name || "Approved";
         const approvedAt = res.data?.approved_date || new Date().toISOString();
-        setBills((prev) =>
-          prev.map((b) =>
-            b._id === bill._id
-              ? {
+        const applyApproval = (b) =>
+          b._id === bill._id
+            ? {
                 ...b,
                 is_approved: true,
                 approved_by_name: approverName,
@@ -926,9 +1202,9 @@ const DeptBUDReport = () => {
                 approved_date: approvedAt,
                 approvedDate: approvedAt,
               }
-              : b,
-          ),
-        );
+            : b;
+        setBills((prev) => prev.map(applyApproval));
+        setDetailBill((prev) => (prev ? applyApproval(prev) : prev));
       } else {
         toast.error(res.error || res.data?.error || "Failed to approve request");
       }
@@ -945,6 +1221,494 @@ const DeptBUDReport = () => {
       : reportType === "refund"
         ? "💸 Department Bill — Refund Audit List"
         : "✏️ Department Bill — Edit Audit List";
+
+  const renderDetailsButton = (bill) => {
+    if (reportType === "edited") {
+      return bill.history?.length > 0 ? (
+        <ExpandBtn type="button" onClick={() => setDetailBill(bill)}>
+          📜 History ({bill.history.length})
+        </ExpandBtn>
+      ) : (
+        <span style={{ color: colors.textMuted, fontSize: "0.75rem" }}>—</span>
+      );
+    }
+    if (reportType === "deleted") {
+      return (
+        <ExpandBtn type="button" onClick={() => setDetailBill(bill)}>
+          📜 History ({bill.history?.length || 1})
+        </ExpandBtn>
+      );
+    }
+    if (reportType === "refund") {
+      return Array.isArray(bill.item) && bill.item.length > 0 ? (
+        <ExpandBtn type="button" onClick={() => setDetailBill(bill)}>
+          📦 Items ({bill.item.length})
+        </ExpandBtn>
+      ) : (
+        <span style={{ color: colors.textMuted, fontSize: "0.75rem" }}>—</span>
+      );
+    }
+    return null;
+  };
+
+  const renderHistoryModalContent = (bill) => {
+    const isCredit =
+      String(bill.paymentMethod || "").trim().toLowerCase() === "credit";
+    const historyEntries =
+      Array.isArray(bill.history) && bill.history.length > 0
+        ? [...bill.history].reverse()
+        : reportType === "deleted"
+          ? [
+              {
+                action: "delete",
+                paymentMethod: bill.paymentMethod,
+                is_approved: bill.is_approved,
+                modified_date: bill.deletedAt || bill.lastmodified_date,
+                modified_by_name: bill.deletedByName,
+                modified_by: bill.deletedBy,
+                deleteRemarks: bill.deleteRemarks,
+                changes: {},
+              },
+            ]
+          : [];
+
+    if (historyEntries.length === 0) {
+      return (
+        <EmptyState style={{ padding: "1.5rem" }}>
+          <p>No history details available for this record.</p>
+        </EmptyState>
+      );
+    }
+
+    return historyEntries.map((entry, i) => {
+      const entryRemarks =
+        entry.deleteRemarks || entry.editRemarks || bill.deleteRemarks;
+      const changeEntries = entry.changes ? Object.entries(entry.changes) : [];
+      const entryCredit =
+        isCredit ||
+        String(entry.paymentMethod || "").trim().toLowerCase() === "credit";
+      const totalCount = Array.isArray(bill.history) ? bill.history.length : 1;
+
+      return (
+        <HistoryCard key={i}>
+          <HistoryCardHeader>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <EditNumBadge
+                style={
+                  entry.action === "delete"
+                    ? {
+                        background: "#fee2e2",
+                        color: "#b91c1c",
+                        borderColor: "#fca5a5",
+                      }
+                    : {}
+                }
+              >
+                {entry.action === "delete"
+                  ? "🗑️ Delete Request"
+                  : `Edit #${totalCount - i}`}
+              </EditNumBadge>
+              <PaymentMethodBadge
+                $method={entry.paymentMethod || bill.paymentMethod}
+              >
+                {entry.paymentMethod || bill.paymentMethod || "—"}
+              </PaymentMethodBadge>
+              {entryCredit ? (
+                <span
+                  style={{
+                    padding: "2px 6px",
+                    fontSize: "0.68rem",
+                    background: "#e2e8f0",
+                    color: "#475569",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 4,
+                    fontWeight: 600,
+                  }}
+                >
+                  No Approval Needed
+                </span>
+              ) : entry.is_approved === true ? (
+                <ApprovedStatusBadge
+                  style={{ padding: "2px 6px", fontSize: "0.68rem" }}
+                >
+                  ✓ Approved
+                </ApprovedStatusBadge>
+              ) : entry.is_approved === false ? (
+                <PendingBadge
+                  style={{ padding: "2px 6px", fontSize: "0.68rem" }}
+                >
+                  ⏳ Approval Pending
+                </PendingBadge>
+              ) : null}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                flexWrap: "wrap",
+                color: colors.textMuted,
+              }}
+            >
+              <span>
+                🕒{" "}
+                <strong style={{ color: colors.textMain }}>
+                  {formatDateTime(
+                    entry.modified_date || entry.deletedAt || bill.deletedAt,
+                  )}
+                </strong>
+              </span>
+              <span>
+                👤 {entry.action === "delete" ? "Deleted by: " : "Edited by: "}
+                <strong style={{ color: colors.textMain }}>
+                  {entry.modified_by_name ||
+                    entry.modified_by ||
+                    bill.deletedByName ||
+                    bill.deletedBy ||
+                    "—"}
+                  {entry.modified_by_name &&
+                  entry.modified_by_name !== entry.modified_by
+                    ? ` (${entry.modified_by})`
+                    : ""}
+                </strong>
+              </span>
+            </div>
+          </HistoryCardHeader>
+
+          {entryRemarks && (
+            <RemarksBanner>
+              <strong>Remarks:</strong> {entryRemarks}
+            </RemarksBanner>
+          )}
+
+          {changeEntries.length === 0 ? (
+            <div
+              style={{
+                textAlign: "center",
+                color: "#64748b",
+                fontStyle: "italic",
+                padding: 14,
+                fontSize: "0.76rem",
+              }}
+            >
+              {entry.action === "delete"
+                ? `Delete request submitted. Remarks: "${entryRemarks || "—"}"`
+                : `No field values changed. Edit remarks: "${entry.editRemarks || "—"}"`}
+            </div>
+          ) : (
+            <>
+              <DesktopChangesWrap>
+                <ChangesTable>
+                  <thead>
+                    <tr>
+                      <th
+                        style={{
+                          width: "24%",
+                          background: "#f8fafc",
+                          color: colors.textMain,
+                        }}
+                      >
+                        Field / Attribute
+                      </th>
+                      <th
+                        style={{
+                          width: "38%",
+                          background: "#fff1f2",
+                          color: "#9f1239",
+                        }}
+                      >
+                        {entry.action === "delete"
+                          ? "Before Deletion"
+                          : "⏮️ Previous Value (Before Edit)"}
+                      </th>
+                      <th
+                        style={{
+                          width: "38%",
+                          background: "#f0fdf4",
+                          color: "#166534",
+                        }}
+                      >
+                        {entry.action === "delete"
+                          ? "Deletion Status"
+                          : "⏭️ Updated Value (After Edit)"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {changeEntries.map(([key, changeVal]) => {
+                      const isOldNewObj =
+                        changeVal &&
+                        typeof changeVal === "object" &&
+                        !Array.isArray(changeVal) &&
+                        ("old" in changeVal || "new" in changeVal);
+                      const oldVal = isOldNewObj ? changeVal.old : changeVal;
+                      const newVal = isOldNewObj ? changeVal.new : bill[key];
+                      return (
+                        <tr key={key}>
+                          <td
+                            style={{
+                              fontWeight: 600,
+                              color: colors.textMain,
+                            }}
+                          >
+                            {formatFieldName(key)}
+                          </td>
+                          <td style={{ background: "#fffafb" }}>
+                            <DiffBox>{renderVal(oldVal, false)}</DiffBox>
+                          </td>
+                          <td style={{ background: "#fcfdfc" }}>
+                            <DiffBox>{renderVal(newVal, true)}</DiffBox>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </ChangesTable>
+              </DesktopChangesWrap>
+
+              <MobileChangesWrap>
+                {changeEntries.map(([key, changeVal]) => {
+                  const isOldNewObj =
+                    changeVal &&
+                    typeof changeVal === "object" &&
+                    !Array.isArray(changeVal) &&
+                    ("old" in changeVal || "new" in changeVal);
+                  const oldVal = isOldNewObj ? changeVal.old : changeVal;
+                  const newVal = isOldNewObj ? changeVal.new : bill[key];
+                  return (
+                    <MobileDiffCard key={key}>
+                      <MobileDiffField>{formatFieldName(key)}</MobileDiffField>
+                      <MobileDiffRow $isNew={false}>
+                        <span className="diff-tag">
+                          {entry.action === "delete"
+                            ? "Before Deletion"
+                            : "Previous Value"}
+                        </span>
+                        <DiffBox>{renderVal(oldVal, false)}</DiffBox>
+                      </MobileDiffRow>
+                      <MobileDiffRow $isNew={true}>
+                        <span className="diff-tag">
+                          {entry.action === "delete"
+                            ? "Deletion Status"
+                            : "Updated Value"}
+                        </span>
+                        <DiffBox>{renderVal(newVal, true)}</DiffBox>
+                      </MobileDiffRow>
+                    </MobileDiffCard>
+                  );
+                })}
+              </MobileChangesWrap>
+            </>
+          )}
+
+          {entry.action === "delete" &&
+            Array.isArray(bill.item) &&
+            bill.item.length > 0 && (
+              <div
+                style={{
+                  margin: 10,
+                  padding: 10,
+                  background: "#f8fafc",
+                  borderRadius: 6,
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    color: colors.textMain,
+                    marginBottom: 6,
+                  }}
+                >
+                  🔬 Billed Investigations ({bill.item.length} item
+                  {bill.item.length > 1 ? "s" : ""}) — Total: ₹
+                  {parseFloat(bill.finalPrice || bill.total || 0).toFixed(2)}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {bill.item.map((it, idx) => (
+                    <span
+                      key={idx}
+                      style={{
+                        fontSize: "0.72rem",
+                        background: "#ffffff",
+                        padding: "3px 8px",
+                        borderRadius: 4,
+                        border: "1px solid #cbd5e1",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {it.itemName || it.test_name || it.name || "Test"}{" "}
+                      {it.price ? `(₹${parseFloat(it.price).toFixed(2)})` : ""}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+        </HistoryCard>
+      );
+    });
+  };
+
+  const renderRefundModalContent = (bill) => {
+    const items = Array.isArray(bill.item) ? bill.item : [];
+    return (
+      <HistoryCard>
+        <HistoryCardHeader>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span
+              style={{
+                background: "#e0f2fe",
+                color: "#0369a1",
+                padding: "2px 8px",
+                borderRadius: 4,
+                fontWeight: 700,
+                fontSize: "0.75rem",
+              }}
+            >
+              📦 Refunded Items
+            </span>
+            <span style={{ fontSize: "0.78rem", color: colors.textMuted }}>
+              Total <strong>{items.length}</strong> item(s) refunded
+            </span>
+          </div>
+          <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#0369a1" }}>
+            Refund Total: ₹ {parseFloat(bill.refund_finalPrice || 0).toFixed(2)}
+          </span>
+        </HistoryCardHeader>
+
+        {bill.refundRemarks && (
+          <RemarksBanner>
+            <strong>Remarks:</strong> {bill.refundRemarks}
+          </RemarksBanner>
+        )}
+
+        <DesktopChangesWrap>
+          <ChangesTable>
+            <thead>
+              <tr>
+                <th style={{ width: "7%", textAlign: "center", background: "#f8fafc" }}>
+                  #
+                </th>
+                <th style={{ width: "37%", background: "#f8fafc" }}>
+                  Item / Test Name
+                </th>
+                <th style={{ width: "18%", background: "#f8fafc" }}>
+                  Item Code / ID
+                </th>
+                <th style={{ width: "14%", textAlign: "right", background: "#f8fafc" }}>
+                  Price (₹)
+                </th>
+                <th style={{ width: "9%", textAlign: "center", background: "#f8fafc" }}>
+                  Qty
+                </th>
+                <th style={{ width: "15%", textAlign: "right", background: "#f8fafc" }}>
+                  Total (₹)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it, idx) => (
+                <tr key={idx}>
+                  <td style={{ textAlign: "center", color: colors.textMuted }}>
+                    {idx + 1}
+                  </td>
+                  <td style={{ fontWeight: 600, color: colors.textMain }}>
+                    {it.itemName || it.test_name || it.item_name || "—"}
+                  </td>
+                  <td style={{ color: colors.textMuted }}>
+                    {it.test_id || it.item_id || it.itemCode || "—"}
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    ₹ {parseFloat(it.price || 0).toFixed(2)}
+                  </td>
+                  <td style={{ textAlign: "center" }}>{it.quantity || 1}</td>
+                  <td
+                    style={{
+                      textAlign: "right",
+                      fontWeight: 700,
+                      color: "#0369a1",
+                    }}
+                  >
+                    ₹{" "}
+                    {(
+                      parseFloat(it.price || 0) *
+                      parseInt(it.quantity || 1, 10)
+                    ).toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </ChangesTable>
+        </DesktopChangesWrap>
+
+        <MobileChangesWrap>
+          {items.map((it, idx) => {
+            const qty = parseInt(it.quantity || 1, 10);
+            const price = parseFloat(it.price || 0);
+            return (
+              <MobileRefundCard key={idx}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 8,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: colors.textMain,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {idx + 1}. {it.itemName || it.test_name || it.item_name || "—"}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: "#0369a1",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    ₹ {(price * qty).toFixed(2)}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 6,
+                    fontSize: "0.72rem",
+                    color: colors.textMuted,
+                  }}
+                >
+                  <span>
+                    Code: {it.test_id || it.item_id || it.itemCode || "—"}
+                  </span>
+                  <span>
+                    Qty: {qty} × ₹ {price.toFixed(2)}
+                  </span>
+                </div>
+              </MobileRefundCard>
+            );
+          })}
+        </MobileChangesWrap>
+      </HistoryCard>
+    );
+  };
 
   return (
     <PageContainer>
@@ -1051,63 +1815,62 @@ const DeptBUDReport = () => {
               </PrintBtn>
             </TableTopBar>
 
-            <TableWrapper>
-              <Table>
-                <thead>
-                  <tr>
-                    <Th style={{ width: 45 }}>Sl.No</Th>
-                    {reportType === "refund" ? (
-                      <>
-                        <Th style={{ minWidth: 125 }}>Refund Bill No</Th>
-                        <Th style={{ minWidth: 125 }}>Original Bill No</Th>
-                      </>
-                    ) : (
-                      <Th style={{ minWidth: 125 }}>Bill No</Th>
-                    )}
-                    <Th style={{ minWidth: 105 }}>UHID</Th>
-                    <Th style={{ minWidth: 135 }}>Patient Name</Th>
-                    <Th style={{ minWidth: 100 }}>OUTLET</Th>
-                    <Th style={{ minWidth: 110 }}>Bill Type</Th>
-                    <Th style={{ minWidth: 110 }}>Payment Method</Th>
-                    {reportType === "refund" && (
-                      <Th style={{ minWidth: 110 }}>Refund Amount</Th>
-                    )}
-                    <Th style={{ minWidth: 110 }}>
-                      {reportType === "deleted"
-                        ? "Deleted By"
-                        : reportType === "refund"
-                          ? "Refunded By"
-                          : "Edited By"}
-                    </Th>
-                    <RemarksTh>
-                      {reportType === "deleted"
-                        ? "Delete Remarks"
-                        : reportType === "refund"
-                          ? "Refund Remarks"
-                          : "Edit Remarks"}
-                    </RemarksTh>
-                    <Th style={{ minWidth: 150 }}>
-                      {reportType === "deleted"
-                        ? "Deleted Date & Time"
-                        : reportType === "refund"
-                          ? "Refund Date & Time"
-                          : "Last Modified Date & Time"}
-                    </Th>
-                    <Th style={{ width: 85, textAlign: "center" }}>Details</Th>
-                    <Th style={{ minWidth: 130 }}>Approval Status</Th>
-                    <Th style={{ minWidth: 145 }}>Approved By</Th>
-                    <FrozenTh>Action</FrozenTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bills.map((bill, index) => {
-                    const isApproved = Boolean(bill.is_approved);
-                    const isCredit = String(bill.paymentMethod || "").trim().toLowerCase() === "credit";
-                    const billId = bill._id;
+            <DesktopTableView>
+              <TableWrapper>
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th style={{ width: 45 }}>Sl.No</Th>
+                      {reportType === "refund" ? (
+                        <>
+                          <Th style={{ minWidth: 125 }}>Refund Bill No</Th>
+                          <Th style={{ minWidth: 125 }}>Original Bill No</Th>
+                        </>
+                      ) : (
+                        <Th style={{ minWidth: 125 }}>Bill No</Th>
+                      )}
+                      <Th style={{ minWidth: 105 }}>UHID</Th>
+                      <Th style={{ minWidth: 135 }}>Patient Name</Th>
+                      <Th style={{ minWidth: 100 }}>OUTLET</Th>
+                      <Th style={{ minWidth: 110 }}>Bill Type</Th>
+                      <Th style={{ minWidth: 110 }}>Payment Method</Th>
+                      {reportType === "refund" && (
+                        <Th style={{ minWidth: 110 }}>Refund Amount</Th>
+                      )}
+                      <Th style={{ minWidth: 110 }}>
+                        {reportType === "deleted"
+                          ? "Deleted By"
+                          : reportType === "refund"
+                            ? "Refunded By"
+                            : "Edited By"}
+                      </Th>
+                      <RemarksTh>
+                        {reportType === "deleted"
+                          ? "Delete Remarks"
+                          : reportType === "refund"
+                            ? "Refund Remarks"
+                            : "Edit Remarks"}
+                      </RemarksTh>
+                      <Th style={{ minWidth: 150 }}>
+                        {reportType === "deleted"
+                          ? "Deleted Date & Time"
+                          : reportType === "refund"
+                            ? "Refund Date & Time"
+                            : "Last Modified Date & Time"}
+                      </Th>
+                      <Th style={{ width: 105, textAlign: "center" }}>Details</Th>
+                      <Th style={{ minWidth: 130 }}>Approval Status</Th>
+                      <Th style={{ minWidth: 145 }}>Approved By</Th>
+                      <FrozenTh>Action</FrozenTh>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bills.map((bill, index) => {
+                      const isApproved = Boolean(bill.is_approved);
+                      const billId = bill._id;
 
-                    return (
-                      <React.Fragment key={billId || index}>
-                        <StyledTr>
+                      return (
+                        <StyledTr key={billId || index}>
                           <Td>{index + 1}</Td>
                           {reportType === "refund" ? (
                             <>
@@ -1166,44 +1929,9 @@ const DeptBUDReport = () => {
                                   : bill.lastmodified_date,
                             )}
                           </Td>
-                          {reportType === "edited" && (
-                            <Td style={{ textAlign: "center" }}>
-                              {bill.history?.length > 0 ? (
-                                <ExpandBtn onClick={() => toggleRow(bill._id)}>
-                                  {expandedRows.has(bill._id)
-                                    ? "▲ Hide"
-                                    : "▼ History"}{" "}
-                                  ({bill.history.length})
-                                </ExpandBtn>
-                              ) : (
-                                <span style={{ color: colors.textMuted, fontSize: "0.75rem" }}>—</span>
-                              )}
-                            </Td>
-                          )}
-                          {reportType === "deleted" && (
-                            <Td style={{ textAlign: "center" }}>
-                              <ExpandBtn onClick={() => toggleRow(bill._id)}>
-                                {expandedRows.has(bill._id)
-                                  ? "▲ Hide"
-                                  : "▼ History"}{" "}
-                                ({bill.history?.length || 1})
-                              </ExpandBtn>
-                            </Td>
-                          )}
-                          {reportType === "refund" && (
-                            <Td style={{ textAlign: "center" }}>
-                              {Array.isArray(bill.item) && bill.item.length > 0 ? (
-                                <ExpandBtn onClick={() => toggleRow(bill._id)}>
-                                  {expandedRows.has(bill._id)
-                                    ? "▲ Hide"
-                                    : "▼ Items"}{" "}
-                                  ({bill.item.length})
-                                </ExpandBtn>
-                              ) : (
-                                <span style={{ color: colors.textMuted, fontSize: "0.75rem" }}>—</span>
-                              )}
-                            </Td>
-                          )}
+                          <Td style={{ textAlign: "center" }}>
+                            {renderDetailsButton(bill)}
+                          </Td>
                           <Td>
                             {isApproved ? (
                               <ApprovedStatusBadge>✓ Approved</ApprovedStatusBadge>
@@ -1251,375 +1979,143 @@ const DeptBUDReport = () => {
                             )}
                           </FrozenTd>
                         </StyledTr>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </TableWrapper>
+            </DesktopTableView>
 
-                        {/* ── Edit / Delete History Accordion ── */}
-                        {(reportType === "edited" || reportType === "deleted") && expandedRows.has(bill._id) && (
-                          <tr>
-                            <td colSpan={16} style={{ padding: 0 }}>
-                              <HistoryPanel>
-                                {[...(bill.history || [])].reverse().map((entry, i) => (
-                                  <HistoryCard key={i}>
-                                    <HistoryCardHeader>
-                                      <div
-                                        style={{
-                                          display: "flex",
-                                          alignItems: "center",
-                                          gap: 10,
-                                          flexWrap: "wrap",
-                                        }}
-                                      >
-                                        <EditNumBadge
-                                          style={
-                                            entry.action === "delete"
-                                              ? {
-                                                  background: "#fee2e2",
-                                                  color: "#b91c1c",
-                                                  borderColor: "#fca5a5",
-                                                }
-                                              : {}
-                                          }
-                                        >
-                                          {entry.action === "delete"
-                                            ? "🗑️ Delete Request"
-                                            : `Edit #${bill.history.length - i}`}
-                                        </EditNumBadge>
-                                        <PaymentMethodBadge
-                                          $method={entry.paymentMethod || bill.paymentMethod}
-                                        >
-                                          {entry.paymentMethod || bill.paymentMethod || "—"}
-                                        </PaymentMethodBadge>
-                                        {isCredit || String(entry.paymentMethod || "").trim().toLowerCase() === "credit" ? (
-                                          <span
-                                            style={{
-                                              padding: "2px 6px",
-                                              fontSize: "0.68rem",
-                                              background: "#f1f5f9",
-                                              color: "#475569",
-                                              border: "1px solid #cbd5e1",
-                                              borderRadius: 4,
-                                              fontWeight: 600,
-                                            }}
-                                          >
-                                            No Approval Needed
-                                          </span>
-                                        ) : entry.is_approved === true ? (
-                                          <ApprovedStatusBadge style={{ padding: "2px 6px", fontSize: "0.68rem" }}>
-                                            ✓ Approved
-                                          </ApprovedStatusBadge>
-                                        ) : entry.is_approved === false ? (
-                                          <PendingBadge style={{ padding: "2px 6px", fontSize: "0.68rem" }}>
-                                            ⏳ Approval Pending
-                                          </PendingBadge>
-                                        ) : null}
-                                        <span>
-                                          🕒{" "}
-                                          <strong>
-                                            {formatDateTime(entry.modified_date || entry.deletedAt || bill.deletedAt)}
-                                          </strong>
-                                        </span>
-                                        <span>
-                                          👤 {entry.action === "delete" ? "Deleted by: " : "Edited by: "}
-                                          <strong>
-                                            {entry.modified_by_name ||
-                                              entry.modified_by ||
-                                              bill.deletedByName ||
-                                              bill.deletedBy ||
-                                              "—"}
-                                            {entry.modified_by_name &&
-                                              entry.modified_by_name !==
-                                              entry.modified_by
-                                              ? ` (${entry.modified_by})`
-                                              : ""}
-                                          </strong>
-                                        </span>
-                                      </div>
-                                      {(entry.deleteRemarks || entry.editRemarks || bill.deleteRemarks) && (
-                                        <RemarksPill>
-                                          Remarks: <strong>{entry.deleteRemarks || entry.editRemarks || bill.deleteRemarks}</strong>
-                                        </RemarksPill>
-                                      )}
-                                    </HistoryCardHeader>
-                                    <ChangesTable>
-                                      <thead>
-                                        <tr>
-                                          <th
-                                            style={{
-                                              width: "22%",
-                                              minWidth: 160,
-                                              background: "#f8fafc",
-                                              color: colors.text,
-                                            }}
-                                          >
-                                            Field / Attribute
-                                          </th>
-                                          <th
-                                            style={{
-                                              width: "39%",
-                                              background: "#fff1f2",
-                                              color: "#9f1239",
-                                            }}
-                                          >
-                                            {entry.action === "delete" ? "Before Deletion" : "⏮️ Previous Value (Before Edit)"}
-                                          </th>
-                                          <th
-                                            style={{
-                                              width: "39%",
-                                              background: "#f0fdf4",
-                                              color: "#166534",
-                                            }}
-                                          >
-                                            {entry.action === "delete" ? "Deletion Status" : "⏭️ Updated Value (After Edit)"}
-                                          </th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {!entry.changes || Object.keys(entry.changes).length === 0 ? (
-                                          <tr>
-                                            <td
-                                              colSpan={3}
-                                              style={{
-                                                textAlign: "center",
-                                                color: "#64748b",
-                                                fontStyle: "italic",
-                                                padding: 12,
-                                              }}
-                                            >
-                                              {entry.action === "delete"
-                                                ? `Delete request submitted. Remarks: "${entry.deleteRemarks || entry.editRemarks || bill.deleteRemarks || "—"}"`
-                                                : `No field values changed. Edit remarks: "${entry.editRemarks || "—"}"`}
-                                            </td>
-                                          </tr>
-                                        ) : (
-                                          Object.entries(entry.changes).map(([key, changeVal]) => {
-                                            const isOldNewObj =
-                                              changeVal &&
-                                              typeof changeVal === "object" &&
-                                              !Array.isArray(changeVal) &&
-                                              ("old" in changeVal || "new" in changeVal);
-                                            const oldVal = isOldNewObj ? changeVal.old : changeVal;
-                                            const newVal = isOldNewObj ? changeVal.new : bill[key];
-                                            return (
-                                              <tr key={key}>
-                                                <td
-                                                  style={{
-                                                    fontWeight: 600,
-                                                    color: colors.text,
-                                                  }}
-                                                >
-                                                  {formatFieldName(key)}
-                                                </td>
-                                                <td
-                                                  style={{
-                                                    background: "#fffafb",
-                                                  }}
-                                                >
-                                                  <DiffBox>
-                                                    {renderVal(oldVal, false)}
-                                                  </DiffBox>
-                                                </td>
-                                                <td
-                                                  style={{
-                                                    background: "#fcfdfc",
-                                                  }}
-                                                >
-                                                  <DiffBox>
-                                                    {renderVal(newVal, true)}
-                                                  </DiffBox>
-                                                </td>
-                                              </tr>
-                                            );
-                                          })
-                                        )}
-                                      </tbody>
-                                    </ChangesTable>
-                                    {entry.action === "delete" && Array.isArray(bill.item) && bill.item.length > 0 && (
-                                      <div style={{ marginTop: 10, padding: 8, background: "#fff", borderRadius: 6, border: "1px solid #e2e8f0" }}>
-                                        <div style={{ fontSize: "0.75rem", fontWeight: 700, color: colors.textMain, marginBottom: 6 }}>
-                                          🔬 Billed Investigations ({bill.item.length} item{bill.item.length > 1 ? "s" : ""}) — Total: ₹{parseFloat(bill.finalPrice || bill.total || 0).toFixed(2)}
-                                        </div>
-                                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                                          {bill.item.map((it, idx) => (
-                                            <span key={idx} style={{ fontSize: "0.72rem", background: "#f1f5f9", padding: "2px 8px", borderRadius: 4, border: "1px solid #cbd5e1" }}>
-                                              {it.itemName || it.test_name || it.name || "Test"} {it.price ? `(₹${parseFloat(it.price).toFixed(2)})` : ""}
-                                            </span>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    )}
-                                  </HistoryCard>
-                                ))}
-                              </HistoryPanel>
-                            </td>
-                          </tr>
-                        )}
+            <MobileCardList>
+              {bills.map((bill, index) => {
+                const isApproved = Boolean(bill.is_approved);
+                const actorName =
+                  reportType === "deleted"
+                    ? bill.deletedByName || bill.deletedBy || "—"
+                    : reportType === "refund"
+                      ? bill.created_by_name || bill.created_by || "—"
+                      : bill.lastmodified_by_name || bill.lastmodified_by || "—";
+                const actionDate = formatDateTime(
+                  reportType === "deleted"
+                    ? bill.deletedAt || bill.lastmodified_date
+                    : reportType === "refund"
+                      ? bill.refundBillDate || bill.created_date
+                      : bill.lastmodified_date,
+                );
+                const remarksText = getRemarks(bill, reportType);
 
-                        {/* ── Refund Items Accordion ── */}
-                        {reportType === "refund" && expandedRows.has(bill._id) && (
-                          <tr>
-                            <td colSpan={15} style={{ padding: 0 }}>
-                              <HistoryPanel>
-                                <HistoryCard>
-                                  <HistoryCardHeader>
-                                    <div
-                                      style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 8,
-                                      }}
-                                    >
-                                      <span
-                                        style={{
-                                          background: "#e0f2fe",
-                                          color: "#0369a1",
-                                          padding: "2px 8px",
-                                          borderRadius: 4,
-                                          fontWeight: 700,
-                                          fontSize: "0.75rem",
-                                        }}
-                                      >
-                                        📦 Refunded Items
-                                      </span>
-                                      <span
-                                        style={{
-                                          fontSize: "0.78rem",
-                                          color: colors.textMuted,
-                                        }}
-                                      >
-                                        Total{" "}
-                                        {Array.isArray(bill.item)
-                                          ? bill.item.length
-                                          : 0}{" "}
-                                        item(s) refunded
-                                      </span>
-                                    </div>
-                                    {bill.refundRemarks && (
-                                      <RemarksPill>
-                                        Remarks: <strong>{bill.refundRemarks}</strong>
-                                      </RemarksPill>
-                                    )}
-                                  </HistoryCardHeader>
-                                  <ChangesTable>
-                                    <thead>
-                                      <tr>
-                                        <th
-                                          style={{
-                                            width: 45,
-                                            textAlign: "center",
-                                            background: "#f8fafc",
-                                          }}
-                                        >
-                                          #
-                                        </th>
-                                        <th style={{ background: "#f8fafc" }}>
-                                          Item / Test Name
-                                        </th>
-                                        <th
-                                          style={{
-                                            width: 140,
-                                            background: "#f8fafc",
-                                          }}
-                                        >
-                                          Item Code / ID
-                                        </th>
-                                        <th
-                                          style={{
-                                            width: 120,
-                                            textAlign: "right",
-                                            background: "#f8fafc",
-                                          }}
-                                        >
-                                          Price (₹)
-                                        </th>
-                                        <th
-                                          style={{
-                                            width: 80,
-                                            textAlign: "center",
-                                            background: "#f8fafc",
-                                          }}
-                                        >
-                                          Quantity
-                                        </th>
-                                        <th
-                                          style={{
-                                            width: 130,
-                                            textAlign: "right",
-                                            background: "#f8fafc",
-                                          }}
-                                        >
-                                          Total (₹)
-                                        </th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {Array.isArray(bill.item) &&
-                                        bill.item.map((it, idx) => (
-                                          <tr key={idx}>
-                                            <td
-                                              style={{
-                                                textAlign: "center",
-                                                color: colors.textMuted,
-                                              }}
-                                            >
-                                              {idx + 1}
-                                            </td>
-                                            <td
-                                              style={{
-                                                fontWeight: 600,
-                                                color: colors.text,
-                                              }}
-                                            >
-                                              {it.itemName ||
-                                                it.test_name ||
-                                                it.item_name ||
-                                                "—"}
-                                            </td>
-                                            <td
-                                              style={{
-                                                color: colors.textMuted,
-                                              }}
-                                            >
-                                              {it.test_id ||
-                                                it.item_id ||
-                                                it.itemCode ||
-                                                "—"}
-                                            </td>
-                                            <td style={{ textAlign: "right" }}>
-                                              ₹{" "}
-                                              {parseFloat(
-                                                it.price || 0,
-                                              ).toFixed(2)}
-                                            </td>
-                                            <td style={{ textAlign: "center" }}>
-                                              {it.quantity || 1}
-                                            </td>
-                                            <td
-                                              style={{
-                                                textAlign: "right",
-                                                fontWeight: 700,
-                                                color: "#0369a1",
-                                              }}
-                                            >
-                                              ₹{" "}
-                                              {(
-                                                parseFloat(it.price || 0) *
-                                                parseInt(it.quantity || 1, 10)
-                                              ).toFixed(2)}
-                                            </td>
-                                          </tr>
-                                        ))}
-                                    </tbody>
-                                  </ChangesTable>
-                                </HistoryCard>
-                              </HistoryPanel>
-                            </td>
-                          </tr>
+                return (
+                  <MobileBillCard key={bill._id || index}>
+                    <MobileBillCardTop>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.72rem", fontWeight: 700, color: colors.textMuted }}>
+                          #{index + 1}
+                        </span>
+                        <span style={{ fontSize: "0.84rem", fontWeight: 700, color: colors.textMain }}>
+                          {reportType === "refund"
+                            ? bill.refundBillNo || "—"
+                            : bill.investBillNo || bill.EstBillNo || "—"}
+                        </span>
+                        <PaymentMethodBadge $method={bill.paymentMethod}>
+                          {bill.paymentMethod || "—"}
+                        </PaymentMethodBadge>
+                      </div>
+                      {isApproved ? (
+                        <ApprovedStatusBadge>✓ Approved</ApprovedStatusBadge>
+                      ) : (
+                        <PendingBadge>⏳ Pending Approval</PendingBadge>
+                      )}
+                    </MobileBillCardTop>
+
+                    <MobileBillCardGrid>
+                      <MobileField>
+                        <span className="m-label">Patient</span>
+                        <span className="m-val">{bill.patientName || "—"}</span>
+                      </MobileField>
+                      <MobileField>
+                        <span className="m-label">UHID</span>
+                        <span className="m-val">{bill.uhid || "—"}</span>
+                      </MobileField>
+                      {reportType === "refund" && (
+                        <>
+                          <MobileField>
+                            <span className="m-label">Original Bill No</span>
+                            <span className="m-val">{bill.investBillNo || "—"}</span>
+                          </MobileField>
+                          <MobileField>
+                            <span className="m-label">Refund Amount</span>
+                            <span className="m-val" style={{ color: "#0369a1", fontWeight: 700 }}>
+                              ₹ {parseFloat(bill.refund_finalPrice || 0).toFixed(2)}
+                            </span>
+                          </MobileField>
+                        </>
+                      )}
+                      <MobileField>
+                        <span className="m-label">Outlet</span>
+                        <span className="m-val">{bill.outlet_name || "—"}</span>
+                      </MobileField>
+                      <MobileField>
+                        <span className="m-label">Bill Type</span>
+                        <span className="m-val">{bill.bill_name || bill.bill_type || "—"}</span>
+                      </MobileField>
+                      <MobileField>
+                        <span className="m-label">
+                          {reportType === "deleted"
+                            ? "Deleted By"
+                            : reportType === "refund"
+                              ? "Refunded By"
+                              : "Edited By"}
+                        </span>
+                        <span className="m-val">{actorName}</span>
+                      </MobileField>
+                      <MobileField>
+                        <span className="m-label">Date & Time</span>
+                        <span className="m-val">{actionDate}</span>
+                      </MobileField>
+                      {remarksText && remarksText !== "—" && (
+                        <MobileField style={{ gridColumn: "1 / -1" }}>
+                          <span className="m-label">Remarks</span>
+                          <span className="m-val" style={{ color: colors.textMuted }}>
+                            {remarksText}
+                          </span>
+                        </MobileField>
+                      )}
+                      {isApproved && (
+                        <MobileField style={{ gridColumn: "1 / -1" }}>
+                          <span className="m-label">Approved By</span>
+                          <span className="m-val" style={{ color: "#166534" }}>
+                            {bill.approved_by_name || bill.approvedByName || bill.approved_by || "—"} •{" "}
+                            {formatDateTime(bill.approved_date || bill.approvedDate)}
+                          </span>
+                        </MobileField>
+                      )}
+                    </MobileBillCardGrid>
+
+                    <MobileCardFooter>
+                      <div>{renderDetailsButton(bill)}</div>
+                      <div>
+                        {isApproved ? (
+                          <span style={{ color: "#166534", fontWeight: 700, fontSize: "0.75rem" }}>
+                            ✓ Approved
+                          </span>
+                        ) : (
+                          <ApproveBtn
+                            type="button"
+                            disabled={!canApprove || approvingId === bill._id}
+                            title={
+                              canApprove ? "Approve this request" : "You don't have approve permission"
+                            }
+                            onClick={() => handleApprove(bill)}
+                          >
+                            {approvingId === bill._id ? "Approving..." : "✓ Approve"}
+                          </ApproveBtn>
                         )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </Table>
-            </TableWrapper>
+                      </div>
+                    </MobileCardFooter>
+                  </MobileBillCard>
+                );
+              })}
+            </MobileCardList>
 
             <div
               style={{
@@ -1635,6 +2131,106 @@ const DeptBUDReport = () => {
           </>
         )}
       </ContentCard>
+
+      {detailBill && (
+        <ModalOverlay onClick={() => setDetailBill(null)}>
+          <DetailModalBox onClick={(e) => e.stopPropagation()}>
+            <DetailModalHeader>
+              <DetailModalTitle>
+                <span>
+                  {reportType === "refund"
+                    ? "📦 Refunded Items"
+                    : reportType === "deleted"
+                      ? "🗑️ Delete History"
+                      : "📜 Edit History"}
+                </span>
+                <span
+                  style={{
+                    background: "rgba(255,255,255,0.2)",
+                    padding: "2px 8px",
+                    borderRadius: 4,
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  {detailBill.refundBillNo ||
+                    detailBill.investBillNo ||
+                    detailBill.EstBillNo ||
+                    "—"}
+                </span>
+              </DetailModalTitle>
+              <DetailCloseBtn
+                type="button"
+                aria-label="Close"
+                onClick={() => setDetailBill(null)}
+              >
+                ×
+              </DetailCloseBtn>
+            </DetailModalHeader>
+
+            <DetailModalBody>
+              <BillSummaryStrip>
+                <SummaryItem>
+                  <span className="s-label">Patient</span>
+                  <span className="s-value">{detailBill.patientName || "—"}</span>
+                </SummaryItem>
+                <SummaryItem>
+                  <span className="s-label">UHID</span>
+                  <span className="s-value">{detailBill.uhid || "—"}</span>
+                </SummaryItem>
+                <SummaryItem>
+                  <span className="s-label">Outlet</span>
+                  <span className="s-value">{detailBill.outlet_name || "—"}</span>
+                </SummaryItem>
+                <SummaryItem>
+                  <span className="s-label">Bill Type</span>
+                  <span className="s-value">
+                    {detailBill.bill_name || detailBill.bill_type || "—"}
+                  </span>
+                </SummaryItem>
+                <SummaryItem>
+                  <span className="s-label">Payment</span>
+                  <span className="s-value">
+                    <PaymentMethodBadge $method={detailBill.paymentMethod}>
+                      {detailBill.paymentMethod || "—"}
+                    </PaymentMethodBadge>
+                  </span>
+                </SummaryItem>
+                <SummaryItem>
+                  <span className="s-label">Approval Status</span>
+                  <span
+                    className="s-value"
+                    style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+                  >
+                    {detailBill.is_approved ? (
+                      <ApprovedStatusBadge>✓ Approved</ApprovedStatusBadge>
+                    ) : (
+                      <>
+                        <PendingBadge>⏳ Pending</PendingBadge>
+                        {canApprove && (
+                          <ApproveBtn
+                            type="button"
+                            style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+                            disabled={approvingId === detailBill._id}
+                            onClick={() => handleApprove(detailBill)}
+                          >
+                            {approvingId === detailBill._id
+                              ? "Approving..."
+                              : "✓ Approve"}
+                          </ApproveBtn>
+                        )}
+                      </>
+                    )}
+                  </span>
+                </SummaryItem>
+              </BillSummaryStrip>
+
+              {reportType === "refund"
+                ? renderRefundModalContent(detailBill)
+                : renderHistoryModalContent(detailBill)}
+            </DetailModalBody>
+          </DetailModalBox>
+        </ModalOverlay>
+      )}
     </PageContainer>
   );
 };

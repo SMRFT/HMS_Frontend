@@ -1118,6 +1118,55 @@ const formatDoaDodWithExtras = (existingVal, doa, doaTime, dod, dodTime, defVal 
   return autoText;
 };
 
+const calculateNextReviewDate = (dodValue, interval) => {
+  if (!dodValue || !interval) return "";
+  const raw = String(dodValue).trim();
+  let year;
+  let monthIdx;
+  let day;
+
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dmyMatch = raw.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
+
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    monthIdx = Number(isoMatch[2]) - 1;
+    day = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    day = Number(dmyMatch[1]);
+    monthIdx = Number(dmyMatch[2]) - 1;
+    year = Number(dmyMatch[3]);
+  } else {
+    const parsed = new Date(raw);
+    if (isNaN(parsed.getTime())) return "";
+    year = parsed.getFullYear();
+    monthIdx = parsed.getMonth();
+    day = parsed.getDate();
+  }
+
+  const dt = new Date(year, monthIdx, day);
+  if (isNaN(dt.getTime())) return "";
+
+  if (interval === "1W") {
+    dt.setDate(dt.getDate() + 7);
+  } else if (interval === "2W") {
+    dt.setDate(dt.getDate() + 14);
+  } else if (interval === "1M") {
+    const origDay = dt.getDate();
+    dt.setDate(1);
+    dt.setMonth(dt.getMonth() + 1);
+    const maxDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+    dt.setDate(Math.min(origDay, maxDay));
+  } else {
+    return "";
+  }
+
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 /* ─── Render Formatted/Bold Text Helper ──────────────────────────────────── */
 const renderFormattedText = (text) => {
   if (text == null || text === "" || !String(text).trim()) return "\u00A0";
@@ -1500,6 +1549,7 @@ const Summary = () => {
   };
 
   const [formData, setFormData] = useState(emptyForm);
+  const [reviewInterval, setReviewInterval] = useState("");
   const [notesTab, setNotesTab] = useState("edit");
   const notesRef = useRef(null);
   const [isListening, setIsListening] = useState(false);
@@ -2503,6 +2553,10 @@ const Summary = () => {
         const nextDod = name === "dod" ? finalVal : prev.dod;
         const nextDodTime = name === "dodTime" ? finalVal : prev.dodTime;
 
+        if (name === "dod" && reviewInterval) {
+          nextForm.nextReviewDate = calculateNextReviewDate(finalVal, reviewInterval);
+        }
+
         const curDoaDod = getFieldValue(prev.fieldsData, "DOA AND DOD");
         const defVal = getPredefinedValueForField("DOA AND DOD");
         const autoText = formatDoaDodWithExtras(curDoaDod, nextDoa, nextDoaTime, nextDod, nextDodTime, defVal);
@@ -2518,6 +2572,35 @@ const Summary = () => {
 
       return nextForm;
     });
+
+    if (name === "nextReviewDate") {
+      const matched =
+        ["1W", "2W", "1M"].find(
+          (opt) => calculateNextReviewDate(formData.dod, opt) === finalVal
+        ) || "";
+      setReviewInterval(matched);
+    }
+  };
+
+  const handleReviewIntervalChange = (interval) => {
+    if (!formData.dod || !String(formData.dod).trim()) {
+      Swal.fire(
+        "Validation Error",
+        "Please select Date of Discharge (D.O.D) before selecting a review interval.",
+        "warning"
+      );
+      return;
+    }
+    const computedDate = calculateNextReviewDate(formData.dod, interval);
+    if (!computedDate) {
+      Swal.fire("Validation Error", "Invalid D.O.D date value.", "warning");
+      return;
+    }
+    setReviewInterval(interval);
+    setFormData((prev) => ({
+      ...prev,
+      nextReviewDate: computedDate,
+    }));
   };
 
   const handleToggleBold = () => {
@@ -3128,22 +3211,26 @@ const Summary = () => {
     };
   };
 
-  const handleSubmit = async () => {
+  const validateSummaryForm = () => {
     if (!formData.ipNo || !String(formData.ipNo).trim()) {
       Swal.fire("Validation Error", "IP Number is mandatory.", "warning");
-      return;
+      return false;
     }
     if (!formData.uhid || !String(formData.uhid).trim()) {
       Swal.fire("Validation Error", "UHID is mandatory.", "warning");
-      return;
+      return false;
     }
     if (!formData.doa || !String(formData.doa).trim()) {
       Swal.fire("Validation Error", "Date of Admission (D.O.A) is mandatory.", "warning");
-      return;
+      return false;
     }
     if (!formData.dod || !String(formData.dod).trim()) {
       Swal.fire("Validation Error", "Date of Discharge (D.O.D) is mandatory.", "warning");
-      return;
+      return false;
+    }
+    if (!formData.nextReviewDate || !String(formData.nextReviewDate).trim()) {
+      Swal.fire("Validation Error", "Next Review Date is mandatory.", "warning");
+      return false;
     }
     const isValidDoctor = doctors.some(
       (d) => (d.employeeName || "").trim().toUpperCase() === String(formData.doctor || "").trim().toUpperCase()
@@ -3154,12 +3241,25 @@ const Summary = () => {
         "Please select a valid Consultant Doctor from the dropdown list.",
         "warning"
       );
-      return;
+      return false;
     }
     if (!formData.summaryNo && !(formData.summaryType && String(formData.summaryType).trim())) {
       Swal.fire("Validation Error", "Summary Type is mandatory.", "warning");
-      return;
+      return false;
     }
+    if (!Array.isArray(selectedDiseases) || selectedDiseases.length === 0) {
+      Swal.fire(
+        "Validation Error",
+        "ICD-11 Diagnoses is mandatory. Please select at least one diagnosis.",
+        "warning"
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const handleSubmit = async () => {
+    if (!validateSummaryForm()) return;
 
     let fds = formData.fieldsData || [];
     if (formData.currentField && formData.notes) {
@@ -3207,37 +3307,7 @@ const Summary = () => {
   };
 
   const handleUpdate = async () => {
-    if (!formData.ipNo || !String(formData.ipNo).trim()) {
-      Swal.fire("Validation Error", "IP Number is mandatory.", "warning");
-      return;
-    }
-    if (!formData.uhid || !String(formData.uhid).trim()) {
-      Swal.fire("Validation Error", "UHID is mandatory.", "warning");
-      return;
-    }
-    if (!formData.doa || !String(formData.doa).trim()) {
-      Swal.fire("Validation Error", "Date of Admission (D.O.A) is mandatory.", "warning");
-      return;
-    }
-    if (!formData.dod || !String(formData.dod).trim()) {
-      Swal.fire("Validation Error", "Date of Discharge (D.O.D) is mandatory.", "warning");
-      return;
-    }
-    const isValidDoctor = doctors.some(
-      (d) => (d.employeeName || "").trim().toUpperCase() === String(formData.doctor || "").trim().toUpperCase()
-    );
-    if (!formData.doctor || !isValidDoctor) {
-      Swal.fire(
-        "Validation Error",
-        "Please select a valid Consultant Doctor from the dropdown list.",
-        "warning"
-      );
-      return;
-    }
-    if (!formData.summaryNo && !(formData.summaryType && String(formData.summaryType).trim())) {
-      Swal.fire("Validation Error", "Summary Type is mandatory.", "warning");
-      return;
-    }
+    if (!validateSummaryForm()) return;
 
     const fd = setFieldValue(
       formData.fieldsData,
@@ -3288,6 +3358,7 @@ const Summary = () => {
 
   const resetForm = () => {
     setFormData(emptyForm);
+    setReviewInterval("");
     setSelectedField("");
     setIsEditMode(false);
     setEditingIpNo(null);
@@ -3373,6 +3444,12 @@ const Summary = () => {
         currentField: "",
       });
       setSelectedDiseases(parsedDiseases);
+      const savedReviewDate = d.nextReviewDate ? String(d.nextReviewDate).slice(0, 10) : "";
+      const matchedInterval =
+        ["1W", "2W", "1M"].find(
+          (opt) => calculateNextReviewDate(d.dod, opt) === savedReviewDate
+        ) || "";
+      setReviewInterval(matchedInterval);
       setIsEditMode(true);
       setEditingIpNo(ipNo);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3941,13 +4018,67 @@ const Summary = () => {
                 />
               </Fld>
 
-              <Fld label="Next Review" className="sum-col-review">
+              <Fld label={<>Next Review Date <span style={{ color: "#ef4444" }}>*</span></>} className="sum-col-review">
                 <CInp
                   type="date"
                   name="nextReviewDate"
                   value={formData.nextReviewDate || ""}
                   onChange={handleChange}
+                  required
                 />
+                <div
+                  role="radiogroup"
+                  aria-label="Next Review Date Quick Interval"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    marginTop: 6,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {[
+                    { value: "1W", label: "1W" },
+                    { value: "2W", label: "2W" },
+                    { value: "1M", label: "1M" },
+                  ].map((opt) => {
+                    const active = reviewInterval === opt.value;
+                    return (
+                      <label
+                        key={opt.value}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          padding: "3px 8px",
+                          borderRadius: 6,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          border: `1px solid ${active ? T.teal : "#cbd5e1"}`,
+                          background: active ? T.tealLt : "#f8fafc",
+                          color: active ? T.tealDk : "#475569",
+                          userSelect: "none",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="nextReviewInterval"
+                          value={opt.value}
+                          checked={active}
+                          onChange={() => handleReviewIntervalChange(opt.value)}
+                          style={{
+                            accentColor: T.teal,
+                            margin: 0,
+                            cursor: "pointer",
+                          }}
+                        />
+                        {opt.label}
+                      </label>
+                    );
+                  })}
+                </div>
               </Fld>
 
               {/* Row 3: Assignment & Metadata */}
@@ -4126,7 +4257,7 @@ const Summary = () => {
                   }}
                 >
                   <Stethoscope size={15} color="#0d9488" />
-                  ICD‑11 Diagnoses:
+                  ICD‑11 Diagnoses: <span style={{ color: "#ef4444" }}>*</span>
                 </span>
                 <div style={{ flex: 1, minWidth: 260 }}>
                   <ICD11SearchComponent
