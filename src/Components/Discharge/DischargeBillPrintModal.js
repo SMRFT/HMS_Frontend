@@ -529,6 +529,19 @@ const HeadBtn = styled.button`
 // ═════════════════════════════════════════════════════════════════════════════
 // ── NORMAL BILL SHEET (EXACT REPLICA OF ATTACHED REFERENCE CASH & CREDIT BILLS)
 // ═════════════════════════════════════════════════════════════════════════════
+const isLabItem = (it) => {
+  if (!it || typeof it !== "object") return false;
+  const nameU = String(it.itemName || it.name || "").trim().toUpperCase();
+  const btype = String(it.billTypeNo || "").trim().toUpperCase();
+  const bnum = String(it.bill_type ?? "").trim();
+  const nabh = String(it.nabh_code || "").trim().toUpperCase();
+  if (nameU === "LAB CHARGES" || nameU === "LABORATORY CHARGES" || nameU === "LAB INVESTIGATIONS") return true;
+  if (btype.startsWith("LAB")) return true;
+  if (["6", "16", "33", "61"].includes(bnum)) return true;
+  if (nabh.startsWith("LB")) return true;
+  return false;
+};
+
 const NormalBillSheet = ({
   bill,
   withHeader = true,
@@ -584,13 +597,24 @@ const NormalBillSheet = ({
     0
   );
   const effectiveMedAmt = medAmt > 0 ? medAmt : totalMedsSum;
+  const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
 
   // Build items list
   const displayItems = [];
+  let consolidatedLabAmt = 0;
   rawItems.forEach(it => {
     let name = String(it.itemName || it.name || "SERVICE / PROCEDURE").toUpperCase();
     // In BREAKDOWN mode: when itemized medicines exist, do not show generic summary row "MEDICINE CHARGES"
     if (isBreakdown && pharmacyMedicines.length > 0 && (name.startsWith("MEDICINE CHARGES") || name.startsWith("PHARMACY CHARGES") || name === "MEDICINES")) {
+      return;
+    }
+    // In BREAKDOWN mode: when itemized lab investigations exist, do not show generic summary row "LAB CHARGES"
+    if (isBreakdown && labInvestigations.length > 0 && (name === "LAB CHARGES" || name === "LABORATORY CHARGES" || name === "LAB INVESTIGATIONS")) {
+      return;
+    }
+    // In STANDARD mode: consolidate all lab items into a single LAB CHARGES row
+    if (!isBreakdown && isLabItem(it)) {
+      consolidatedLabAmt += parseFloat(it.amount) || 0;
       return;
     }
     let sub = "";
@@ -634,7 +658,7 @@ const NormalBillSheet = ({
         ).toUpperCase();
         displayItems.push({
           name: medName,
-          subDesc: med.item_description || (med.batch_number ? `BATCH: ${med.batch_number}` : ""),
+          subDesc: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
           qty: parseFloat(med.quantity || med.qty || 1),
           amount: parseFloat(med.amount || med.calculated_price || 0),
         });
@@ -647,6 +671,18 @@ const NormalBillSheet = ({
         amount: effectiveMedAmt,
       });
     }
+    if (labInvestigations.length > 0) {
+      labInvestigations.forEach(lab => {
+        const labName = String(lab.itemName || lab.name || "LAB TEST").toUpperCase();
+        const labNabh = lab.nabh_code ? `NABH: ${String(lab.nabh_code).toUpperCase()}` : "";
+        displayItems.push({
+          name: labName,
+          subDesc: lab.item_description || labNabh,
+          qty: parseFloat(lab.quantity || 1),
+          amount: parseFloat(lab.amount || 0),
+        });
+      });
+    }
   } else {
     // In STANDARD mode: show consolidated MEDICINE CHARGES row (do not list individual pharmacy items)
     if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
@@ -655,6 +691,15 @@ const NormalBillSheet = ({
         subDesc: "",
         qty: 1,
         amount: effectiveMedAmt,
+      });
+    }
+    // In STANDARD mode: show consolidated LAB CHARGES row
+    if (consolidatedLabAmt > 0) {
+      displayItems.push({
+        name: "LAB CHARGES",
+        subDesc: "",
+        qty: 1,
+        amount: consolidatedLabAmt,
       });
     }
   }
@@ -1145,7 +1190,7 @@ const InsuranceClaimSheet = ({
         med.description ||
         "PHARMACY MEDICINE"
       ).toUpperCase(),
-      item_description: med.item_description || (med.batch_number ? `BATCH: ${med.batch_number}` : ""),
+      item_description: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
       nabh_code: med.nabh_code || "-",
       doctor: "",
       amount: parseFloat(med.amount || med.calculated_price || 0),
@@ -1173,6 +1218,44 @@ const InsuranceClaimSheet = ({
         amount: totalMedForIns,
         quantity: 1,
         rate: totalMedForIns,
+      });
+    }
+  }
+
+  const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
+  if (isInsBreakdown && labInvestigations.length > 0) {
+    const nonLabInvest = (groups["INVESTIGATIONS / LABORATORY CHARGES"] || []).filter(it => {
+      const n = String(it.itemName || it.name || "").trim().toUpperCase();
+      return n !== "LAB CHARGES" && n !== "LABORATORY CHARGES" && n !== "LAB INVESTIGATIONS";
+    });
+    const itemizedLab = labInvestigations.map(lab => ({
+      itemName: String(lab.itemName || lab.name || "LAB TEST").toUpperCase(),
+      item_description: lab.item_description || "",
+      nabh_code: lab.nabh_code || "-",
+      doctor: lab.doctor || "",
+      amount: parseFloat(lab.amount || 0),
+      quantity: parseFloat(lab.quantity || 1),
+      rate: parseFloat(lab.rate || lab.price || 0),
+    }));
+    groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest, ...itemizedLab];
+  } else if (!isInsBreakdown) {
+    const currentInvest = groups["INVESTIGATIONS / LABORATORY CHARGES"] || [];
+    const nonLabInvest = currentInvest.filter(it => !isLabItem(it));
+    const labSumFromItems = currentInvest
+      .filter(it => isLabItem(it))
+      .reduce((s, it) => s + (parseFloat(it.amount) || 0), 0);
+    const totalLabForIns = labSumFromItems > 0
+      ? labSumFromItems
+      : labInvestigations.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0);
+    groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest];
+    if (totalLabForIns > 0) {
+      groups["INVESTIGATIONS / LABORATORY CHARGES"].push({
+        itemName: "LAB CHARGES",
+        nabh_code: "-",
+        doctor: "",
+        amount: totalLabForIns,
+        quantity: 1,
+        rate: totalLabForIns,
       });
     }
   }
