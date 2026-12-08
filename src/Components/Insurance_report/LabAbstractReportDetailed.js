@@ -332,6 +332,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                 'Sl No': r.slno,
                 'Bill Date': r.bill_date,
                 'Bill Number': r.bill_number,
+                'NABH Code': r.nabh_code || '',
                 'Item Name': r.itemname,
                 'Qty': r.qty,
                 'Item Cost': r.item_cost,
@@ -483,6 +484,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                                 <th style={{ width: '40px' }} className="text-center">Slno</th>
                                 <th style={{ width: '90px' }}>Bill Date</th>
                                 <th style={{ width: '100px' }}>Bill Number</th>
+                                <th style={{ width: '85px' }}>NABH Code</th>
                                 <th>Itemname</th>
                                 <th style={{ width: '50px' }} className="text-center">Qty</th>
                                 <th style={{ width: '90px' }} className="text-right">Item Cost</th>
@@ -492,7 +494,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                         <tbody>
                             {(!Array.isArray(items) || items.length === 0) ? (
                                 <tr>
-                                    <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+                                    <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                         No record found
                                     </td>
                                 </tr>
@@ -501,6 +503,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                                     <td className="text-center" style={{ fontWeight: 'bold' }}>{it.slno || idx + 1}</td>
                                     <td>{it.bill_date}</td>
                                     <td>{it.bill_number}</td>
+                                    <td>{it.nabh_code || '-'}</td>
                                     <td>{it.itemname}</td>
                                     <td className="text-center">{it.qty}</td>
                                     <td className="text-right">{Number(it.item_cost || 0).toFixed(2)}</td>
@@ -510,7 +513,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
 
                             {Array.isArray(items) && items.length > 0 && (
                                 <tr className="total-row">
-                                    <td colSpan={6} className="text-center" style={{ textAlign: 'center' }}>Total</td>
+                                    <td colSpan={7} className="text-center" style={{ textAlign: 'center' }}>Total</td>
                                     <td className="text-right">{Number(totalAmount).toFixed(2)}</td>
                                 </tr>
                             )}
