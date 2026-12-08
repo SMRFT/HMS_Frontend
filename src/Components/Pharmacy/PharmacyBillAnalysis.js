@@ -1232,12 +1232,15 @@ export default function PharmacyBillAnalysis() {
     return () => clearTimeout(timer);
   }, [itemSearchInput]);
 
-  // Initial load when item_patient tab is active
+  const hasLoadedItemTabRef = React.useRef(false);
+
+  // Initial load when item_patient tab is active (only once, not on every keystroke)
   useEffect(() => {
-    if (activeModuleTab === "item_patient" && itemAnalysisData.length === 0) {
+    if (activeModuleTab === "item_patient" && !hasLoadedItemTabRef.current) {
+      hasLoadedItemTabRef.current = true;
       fetchItemAnalysis();
     }
-  }, [activeModuleTab, fetchItemAnalysis, itemAnalysisData.length]);
+  }, [activeModuleTab, fetchItemAnalysis]);
 
   const handleSelectItemSuggestion = (item) => {
     setItemSearchInput(item.item_name);
@@ -2050,6 +2053,7 @@ export default function PharmacyBillAnalysis() {
                   value={itemSearchInput}
                   onChange={(e) => {
                     setItemSearchInput(e.target.value);
+                    if (selectedItemObj) setSelectedItemObj(null);
                     setIsSuggestionsOpen(true);
                   }}
                   onFocus={() => {
