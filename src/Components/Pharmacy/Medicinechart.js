@@ -2493,7 +2493,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     return () => clearInterval(interval);
   }, [activeTab, fetchMedicineChart]);
 
-  // --------- Fast search-as-you-type stock lookup for substitute modal (>= 2 chars) ------
+  // --------- Fast search-as-you-type batch-wise stock lookup for substitute modal (>= 2 chars) ------
   const fetchMedicines = useCallback(async (query) => {
     const q = (query || "").trim();
     if (!HmsBaseUrl || q.length < 2) {
@@ -2503,67 +2503,75 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     }
     try {
       setSubstLoading(true);
-      const outlet = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "OLET001";
-      const branch = localStorage.getItem("selected_branch") || localStorage.getItem("branch_code") || "SHB001";
-      const hospital = localStorage.getItem("selected_hospital") || localStorage.getItem("hospital_code") || "SH001";
       const response = await apiRequest(`${HmsBaseUrl}get_pharmacy_stock/`, "POST", {
         search: q,
-        "auth-hospital-code": hospital,
-        "auth-branch-code": branch,
-        "outlet_code": outlet,
         include_zero_stock: true,
       });
-      const medicineArray = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data) ? response.data.data : [];
-      if (response.success && medicineArray.length > 0) {
-        // Group by item_id to aggregate total available stock across all batches
-        const map = new Map();
-        for (const item of medicineArray) {
-          const id = item.item_id;
-          if (!id) continue;
-          const name = item.item_name || `${item.item_first_name || ""} ${item.item_last_name || ""}`.trim();
-          const stock = item.available_stock != null ? Number(item.available_stock) : Number(item.total_stock ?? 0);
-          const mrpVal = parseFloat(item.mrp ?? 0);
-          const priceVal = mrpVal;
-          const batchNum = item.batch_number || "N/A";
-          const expDate = item.expiry_date || "N/A";
 
-          if (!map.has(id)) {
-            map.set(id, {
-              name,
-              item_id: id,
+      const backendItems = Array.isArray(response.data?.items) ? response.data.items : null;
+      let batchRows = [];
+      if (backendItems) {
+        for (const item of backendItems) {
+          const itemBatches = Array.isArray(item.batches) ? item.batches : [];
+          for (const b of itemBatches) {
+            const stock = b.available_stock != null ? Number(b.available_stock) : Number(b.total_stock ?? 0);
+            const mrpVal = parseFloat(b.mrp ?? item.mrp ?? 0);
+            const batchNum = b.batch_number || b.batch_name || "N/A";
+            batchRows.push({
+              name: item.item_name || b.item_name || "",
+              item_id: item.item_id ?? b.item_id,
+              batch_id: b.batch_id ?? b.stock_id ?? null,
+              stock_id: b.stock_id ?? b.batch_id ?? null,
               batch_number: batchNum,
-              expiry_date: expDate,
+              batch_name: batchNum,
+              expiry_date: b.expiry_date || "N/A",
               mrp: mrpVal,
-              price: priceVal,
+              price: mrpVal,
               available_stock: stock,
-              category: item.category || "",
-              has_stock_batch: stock > 0,
-              batches: [item],
+              overall_available_stock: item.available_stock != null ? Number(item.available_stock) : stock,
+              category: item.category || b.category || "",
+              is_expired: Boolean(b.is_expired),
             });
-          } else {
-            const existing = map.get(id);
-            existing.available_stock += stock;
-            existing.batches.push(item);
-            // If the existing batch had 0 stock, but this batch has available stock > 0, prefer this batch!
-            if (!existing.has_stock_batch && stock > 0) {
-              existing.batch_number = batchNum;
-              existing.expiry_date = expDate;
-              if (mrpVal > 0) existing.mrp = mrpVal;
-              if (priceVal > 0) existing.price = priceVal;
-              existing.has_stock_batch = true;
-            }
           }
         }
-        const grouped = Array.from(map.values());
-        // Sort items: items with available stock > 0 first, then alphabetically
-        grouped.sort((a, b) => {
+      } else {
+        const medicineArray = Array.isArray(response.data)
+          ? response.data
+          : Array.isArray(response.data?.data) ? response.data.data : [];
+        batchRows = medicineArray
+          .filter((item) => item && item.item_id)
+          .map((item) => {
+            const stock = item.available_stock != null ? Number(item.available_stock) : Number(item.total_stock ?? 0);
+            const mrpVal = parseFloat(item.mrp ?? 0);
+            const batchNum = item.batch_number || item.batch_name || "N/A";
+            return {
+              name: item.item_name || `${item.item_first_name || ""} ${item.item_last_name || ""}`.trim(),
+              item_id: item.item_id,
+              batch_id: item.batch_id ?? item.stock_id ?? null,
+              stock_id: item.stock_id ?? item.batch_id ?? null,
+              batch_number: batchNum,
+              batch_name: batchNum,
+              expiry_date: item.expiry_date || "N/A",
+              mrp: mrpVal,
+              price: mrpVal,
+              available_stock: stock,
+              overall_available_stock: item.overall_available_stock != null ? Number(item.overall_available_stock) : stock,
+              category: item.category || "",
+              is_expired: Boolean(item.is_expired),
+            };
+          });
+      }
+
+      if (response.success && batchRows.length > 0) {
+        // Keep each batch as an individual entry (never combine batch stocks into one value)
+        batchRows.sort((a, b) => {
           if (a.available_stock > 0 && b.available_stock <= 0) return -1;
           if (a.available_stock <= 0 && b.available_stock > 0) return 1;
-          return a.name.localeCompare(b.name);
+          const cmp = a.name.localeCompare(b.name);
+          if (cmp !== 0) return cmp;
+          return String(a.batch_number || "").localeCompare(String(b.batch_number || ""));
         });
-        setMedicines(grouped);
+        setMedicines(batchRows);
       } else {
         setMedicines([]);
       }
@@ -2964,6 +2972,13 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         toast.error(`Enter a valid substitute quantity for ${sub.name}.`, { autoClose: 3500 });
         return;
       }
+      if (sub.available_stock != null && q > Number(sub.available_stock)) {
+        toast.error(
+          `Quantity (${q}) for ${sub.name} (Batch: ${sub.batch_number || "N/A"}) exceeds batch available stock (${sub.available_stock}).`,
+          { autoClose: 4000 }
+        );
+        return;
+      }
       totalSubQty += q;
     }
     if (totalSubQty > allowedMax) {
@@ -2977,6 +2992,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         item_id:         sub.item_id,
         item_name:       sub.name,
         medicine_name:   sub.name,
+        batch_id:        sub.batch_id ?? sub.stock_id ?? null,
+        batch_number:    sub.batch_number || "",
+        expiry_date:     sub.expiry_date || "",
+        mrp:             sub.mrp ?? 0,
         substitute_for:  originalItemId,
         qty:             q,
         requested_qty:   q,
@@ -2997,6 +3016,8 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         ward_request_id: billId,
         items: substitutePayloads.map((p) => ({
           item_id:        p.item_id,
+          batch_id:       p.batch_id,
+          batch_number:   p.batch_number,
           substitute_for: originalItemId,
           requested_qty:  p.requested_qty,
         })),
@@ -4797,17 +4818,23 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     ) : substSuggestions.length > 0 ? (
                       substSuggestions.map((med, idx) => (
                         <DropdownItem
-                          key={`${med.item_id}-${idx}`}
+                          key={`${med.item_id}-${med.batch_number || idx}-${idx}`}
                           onMouseDown={e => e.preventDefault()}
                           onClick={() => {
+                            const batchStock = Number(med.available_stock || 0);
+                            if (batchStock <= 0) {
+                              toast.error(`${med.name} (Batch: ${med.batch_number || "N/A"}) has 0 available stock.`, { autoClose: 3000 });
+                              return;
+                            }
                             setSubstItems((prev) => {
-                              if (prev.some((x) => String(x.item_id) === String(med.item_id))) {
-                                toast.info(`${med.name} is already added.`);
+                              if (prev.some((x) => String(x.item_id) === String(med.item_id) && String(x.batch_number || "") === String(med.batch_number || ""))) {
+                                toast.info(`${med.name} (Batch: ${med.batch_number || "N/A"}) is already added.`);
                                 return prev;
                               }
                               const used = prev.reduce((s, x) => s + (Number(x.qty) || 0), 0);
                               const maxP = Number(substituteModal.maxPending || 1);
-                              const defaultQ = Math.max(1, maxP - used);
+                              const remNeed = Math.max(1, maxP - used);
+                              const defaultQ = Math.min(remNeed, batchStock);
                               return [...prev, { ...med, qty: defaultQ }];
                             });
                             setSubstSelected(med);
@@ -4815,7 +4842,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             setSubstDropOpen(false);
                           }}
                         >
-                          <span style={{ fontWeight: 600 }}>{med.name}</span>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                            <span style={{ fontWeight: 600 }}>{med.name}</span>
+                            <span style={{
+                              fontFamily: "'JetBrains Mono', monospace",
+                              fontSize: "0.72rem",
+                              background: "#f1f5f9",
+                              color: "#334155",
+                              padding: "1px 6px",
+                              borderRadius: 4,
+                              fontWeight: 600,
+                            }}>
+                              Batch: {med.batch_number || "N/A"}
+                            </span>
+                          </div>
                           <span style={{
                             fontFamily: "'JetBrains Mono', monospace",
                             fontSize: "0.75rem",
@@ -4869,7 +4909,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             <Pill size={15} />
                             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub.name}</span>
                             <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.73rem", color: T.slateMuted, whiteSpace: "nowrap" }}>
-                              (₹{sub.mrp} • Stock {sub.available_stock})
+                              (Batch {sub.batch_number || "N/A"} • ₹{sub.mrp} • Stock {sub.available_stock})
                             </span>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -4877,7 +4917,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             <input
                               type="number"
                               min={1}
-                              max={maxP}
+                              max={sub.available_stock != null && Number(sub.available_stock) > 0 ? Math.min(maxP, Number(sub.available_stock)) : maxP}
                               step="any"
                               value={sub.qty}
                               onChange={(e) => {

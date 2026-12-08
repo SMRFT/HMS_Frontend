@@ -1545,6 +1545,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const [billTypes, setBillTypes] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [addedMedicines, setAddedMedicines] = useState([]);
+  const addedMedicinesRef = useRef([]);
+  addedMedicinesRef.current = addedMedicines;
   const [deletedMedicines, setDeletedMedicines] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -1609,10 +1611,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
 
 
-  // Group raw stock items by item_id (or name) so each unique medicine appears only once in the search modal,
-  // and consolidate identical batch numbers within each item (summing stock) so identical batches don't repeat.
+  // Backend returns item-grouped entries (`items`) with overall `available_stock` and consolidated `batches`.
+  // Keep direct passthrough when already grouped by backend, with fallback grouping for flat rows.
   const groupedMedicines = useMemo(() => {
     if (!medicines || medicines.length === 0) return [];
+    if (medicines.every((m) => m.is_backend_grouped && Array.isArray(m.batches))) {
+      return medicines;
+    }
     const map = new Map();
     for (const m of medicines) {
       const groupKey = String(m.item_id || m.name || "").trim().toLowerCase();
@@ -2635,6 +2640,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       billNo: lastBilled.bill_no || "",
       billTypeName: lastBilled.bill_name || ""
     }));
+    addedMedicinesRef.current = [];
     setAddedMedicines([]);
     setDeletedMedicines([]);
     focusMedicineSearch();
@@ -2764,65 +2770,123 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     if (!HmsBaseUrl) return [];
     try {
       setStockLoading(true);
-      const activeOutlet = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "";
       const payload = {
         include_zero_stock: true,
-        ...(activeOutlet ? { outlet_code: activeOutlet } : {}),
         ...(query ? { search: query } : {}),
       };
       const response = await apiRequest(`${HmsBaseUrl}get_pharmacy_stock/`, "POST", payload);
-      const medicineArray = Array.isArray(response.data)
-        ? response.data
-        : Array.isArray(response.data?.data)
-          ? response.data.data
-          : [];
+
+      const mapBatchEntry = (itemMeta, batch) => {
+        const mrpVal = Number(batch.mrp !== undefined ? batch.mrp : (batch.MRP ?? itemMeta?.mrp ?? 0)) || 0;
+        const expStatus = getExpiryStatus(batch.expiry_date);
+        const batchAvail = batch.available_stock != null ? Number(batch.available_stock) : Number(batch.total_stock ?? 0);
+        const batchName = batch.batch_number || batch.batch_name || "N/A";
+        return {
+          name: itemMeta?.item_name || batch.item_name || `${batch.item_first_name || ""} ${batch.item_last_name || ""}`.trim(),
+          item_id: itemMeta?.item_id ?? batch.item_id,
+          batch_id: batch.batch_id ?? batch.stock_id ?? null,
+          stock_id: batch.stock_id ?? batch.batch_id ?? null,
+          batch_number: batchName,
+          batch_name: batchName,
+          grn_number: batch.grn_number || "",
+          expiry_date: batch.expiry_date || "N/A",
+          is_expired: typeof batch.is_expired === "boolean" ? batch.is_expired : expStatus.isExpired,
+          is_expiring_soon: typeof batch.is_expiring_soon === "boolean" ? batch.is_expiring_soon : expStatus.isExpiringSoon,
+          days_to_expiry: batch.days_to_expiry ?? expStatus.daysLeft,
+          expiry_text: expStatus.text,
+          mrp: mrpVal,
+          hsn_code: batch.hsn_code || itemMeta?.hsn_code || "—",
+          cgst_rate: Number(batch.CGST_Percentage || 0),
+          cgst_amount: Number(batch.CGST_Amt || 0),
+          sgst_rate: Number(batch.SGST_Percentage || 0),
+          sgst_amount: Number(batch.SGST_Amt || 0),
+          CGST_Percentage: Number(batch.CGST_Percentage || 0),
+          SGST_Percentage: Number(batch.SGST_Percentage || 0),
+          CGST_Amt: Number(batch.CGST_Amt || 0),
+          SGST_Amt: Number(batch.SGST_Amt || 0),
+          unit_cgst_amt: Number(batch.CGST_Amt || 0),
+          unit_sgst_amt: Number(batch.SGST_Amt || 0),
+          category: batch.category || itemMeta?.category || "",
+          reorder_level: batch.reorder_level ?? itemMeta?.reorder_level ?? 0,
+          total_stock: Number(batch.total_stock ?? 0),
+          available_stock: batchAvail,
+          is_low_stock: batch.is_low_stock === true,
+          is_nil_stock: batch.is_nil_stock === true || batchAvail <= 0,
+          high_risk: (batch.high_risk ?? itemMeta?.high_risk) === true,
+          look_alike: (batch.look_alike ?? itemMeta?.look_alike) === true,
+          sound_alike: (batch.sound_alike ?? itemMeta?.sound_alike) === true,
+          chemical_composition: batch.chemical_composition || itemMeta?.chemical_composition || "—",
+          composition_name: batch.composition_name || itemMeta?.composition_name || "—",
+          shelf_no: batch.shelf_no || itemMeta?.shelf_no || "—",
+          rack_no: batch.rack_no || itemMeta?.rack_no || "—",
+          quantity: 1,
+          total: mrpVal,
+        };
+      };
 
       if (response.success) {
-        const formattedMedicines = medicineArray.map((item) => {
-          // Get MRP directly from hospital_pharmacystock without calculation
-          const mrpVal = Number(item.mrp !== undefined ? item.mrp : (item.MRP ?? 0)) || 0;
+        const backendItems = Array.isArray(response.data?.items) ? response.data.items : null;
+        if (backendItems) {
+          const formattedItems = backendItems.map((item) => {
+            const batches = Array.isArray(item.batches) ? item.batches.map((b) => mapBatchEntry(item, b)) : [];
+            const inStockBatches = batches.filter((b) => !b.is_nil_stock && Number(b.available_stock) > 0);
+            const overallAvail = Number(item.available_stock ?? 0);
+            const primaryBatch = inStockBatches[0] || batches[0] || {};
+            const directMrp = Number(item.mrp ?? primaryBatch.mrp ?? 0) || 0;
+            const itemName = item.item_name || primaryBatch.name || "";
+            const isNil = item.is_nil_stock === true || overallAvail <= 0;
 
-          const expStatus = getExpiryStatus(item.expiry_date);
+            return {
+              is_backend_grouped: true,
+              groupKey: String(item.item_id ?? itemName ?? "").trim().toLowerCase(),
+              name: itemName,
+              item_id: item.item_id,
+              batch_number: primaryBatch.batch_number || "N/A",
+              batch_id: primaryBatch.batch_id ?? null,
+              expiry_date: primaryBatch.expiry_date || "N/A",
+              mrp: directMrp,
+              mrp_display: `₹${directMrp.toFixed(2)}`,
+              hsn_code: item.hsn_code || "—",
+              cgst_rate: Number(item.CGST_Percentage ?? primaryBatch.cgst_rate ?? 0),
+              cgst_amount: Number(item.CGST_Amt ?? primaryBatch.cgst_amount ?? 0),
+              sgst_rate: Number(item.SGST_Percentage ?? primaryBatch.sgst_rate ?? 0),
+              sgst_amount: Number(item.SGST_Amt ?? primaryBatch.sgst_amount ?? 0),
+              CGST_Percentage: Number(item.CGST_Percentage ?? primaryBatch.CGST_Percentage ?? 0),
+              SGST_Percentage: Number(item.SGST_Percentage ?? primaryBatch.SGST_Percentage ?? 0),
+              CGST_Amt: Number(item.CGST_Amt ?? primaryBatch.CGST_Amt ?? 0),
+              SGST_Amt: Number(item.SGST_Amt ?? primaryBatch.SGST_Amt ?? 0),
+              unit_cgst_amt: Number(item.CGST_Amt ?? primaryBatch.unit_cgst_amt ?? 0),
+              unit_sgst_amt: Number(item.SGST_Amt ?? primaryBatch.unit_sgst_amt ?? 0),
+              category: item.category || "",
+              reorder_level: item.reorder_level || 0,
+              total_stock: Number(item.total_stock ?? 0),
+              available_stock: overallAvail,
+              overall_available_stock: overallAvail,
+              is_low_stock: item.is_low_stock === true,
+              is_nil_stock: isNil,
+              high_risk: item.high_risk === true,
+              look_alike: item.look_alike === true,
+              sound_alike: item.sound_alike === true,
+              chemical_composition: item.chemical_composition || "—",
+              composition_name: item.composition_name || "—",
+              shelf_no: item.shelf_no || "—",
+              rack_no: item.rack_no || "—",
+              batches,
+              batch_count: isNil ? batches.length : inStockBatches.length,
+              quantity: 1,
+              total: directMrp,
+            };
+          });
+          setMedicines(formattedItems);
+          return formattedItems;
+        }
 
-          return {
-            name: item.item_name || `${item.item_first_name || ""} ${item.item_last_name || ""}`.trim(),
-            item_id: item.item_id,
-            batch_number: item.batch_number || "N/A",
-            grn_number: item.grn_number || "",
-            expiry_date: item.expiry_date || "N/A",
-            is_expired: expStatus.isExpired,
-            is_expiring_soon: expStatus.isExpiringSoon,
-            days_to_expiry: expStatus.daysLeft,
-            expiry_text: expStatus.text,
-            mrp: mrpVal,
-            hsn_code: item.hsn_code || "—",
-            cgst_rate: Number(item.CGST_Percentage || 0),
-            cgst_amount: Number(item.CGST_Amt || 0),
-            sgst_rate: Number(item.SGST_Percentage || 0),
-            sgst_amount: Number(item.SGST_Amt || 0),
-            CGST_Percentage: Number(item.CGST_Percentage || 0),
-            SGST_Percentage: Number(item.SGST_Percentage || 0),
-            CGST_Amt: Number(item.CGST_Amt || 0),
-            SGST_Amt: Number(item.SGST_Amt || 0),
-            unit_cgst_amt: Number(item.CGST_Amt || 0),
-            unit_sgst_amt: Number(item.SGST_Amt || 0),
-            category: item.category || "",
-            reorder_level: item.reorder_level || 0,
-            total_stock: Number(item.total_stock ?? 0),
-            available_stock: item.available_stock != null ? Number(item.available_stock) : Number(item.total_stock ?? 0),
-            is_low_stock: item.is_low_stock === true,
-            is_nil_stock: (item.available_stock != null ? Number(item.available_stock) : Number(item.total_stock ?? 0)) <= 0,
-            high_risk: item.high_risk === true,
-            look_alike: item.look_alike === true,
-            sound_alike: item.sound_alike === true,
-            chemical_composition: item.chemical_composition || "—",
-            composition_name: item.composition_name || "—",
-            shelf_no: item.shelf_no || "—",
-            rack_no: item.rack_no || "—",
-            quantity: 1,
-            total: mrpVal,
-          };
-        });
+        const medicineArray = Array.isArray(response.data)
+          ? response.data
+          : Array.isArray(response.data?.data)
+            ? response.data.data
+            : [];
+        const formattedMedicines = medicineArray.map((item) => mapBatchEntry(null, item));
         setMedicines(formattedMedicines);
         return formattedMedicines;
       } else {
@@ -2839,8 +2903,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
 
 
-  // Unique key per medicine row
-  const getMedicineKey = (m) => `${m.item_id}_${m.batch_number}`;
+  // Unique key per medicine row (allows multiple DIFFERENT batches for the same item_id, blocks same batch twice)
+  const getMedicineKey = (m) => {
+    const iid = String(m?.item_id ?? "").trim();
+    let bno = String(m?.batch_number ?? m?.batch_no ?? m?.batch ?? "").trim();
+    if (["none", "null", "n/a", "undefined", "—", "-"].includes(bno.toLowerCase())) bno = "";
+    return `${iid}_${bno.toUpperCase()}`;
+  };
 
   const handleMedicineInput = (e) => {
     setSearchTerm(e.target.value);
@@ -2913,9 +2982,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   const handleMedicineSelect = (medicine) => {
     const key = getMedicineKey(medicine);
 
-    const alreadyInBill = addedMedicines.some((m) => getMedicineKey(m) === key);
+    const alreadyInBill = (addedMedicinesRef.current || addedMedicines).some((m) => getMedicineKey(m) === key);
     if (alreadyInBill) {
-      toast.warning(`"${medicine.name}" is already added to the bill!`, { autoClose: 2000 });
+      toast.warning(`"${medicine.name || medicine.item_name || "Medicine"}" (Batch: ${medicine.batch_number || "N/A"}) is already added to the bill!`, { autoClose: 2000 });
       return;
     }
 
@@ -2927,17 +2996,50 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     }
   };
 
-  // Helper to add a list of medicines to the bill and trigger cursor focus on Quantity field
+  // Helper to add a list of medicines (resolved to individual batches) to the bill and trigger cursor focus on Quantity field
   const addMedicinesToBill = useCallback((meds) => {
     if (!meds || meds.length === 0) return;
 
-    const medicinesToAdd = meds.filter(
-      (medicine) => !addedMedicines.some((m) => getMedicineKey(m) === getMedicineKey(medicine))
-    );
+    const resolvedMeds = meds.map((medicine) => {
+      if (medicine.is_backend_grouped && Array.isArray(medicine.batches) && medicine.batches.length > 0) {
+        return medicine.batches.find((b) => Number(b.available_stock ?? 0) > 0) || medicine.batches[0];
+      }
+      return medicine;
+    });
+
+    const currentMeds = addedMedicinesRef.current || [];
+    const existingKeys = new Set(currentMeds.map(getMedicineKey));
+    const seenNewKeys = new Set();
+    const medicinesToAdd = [];
+    const skippedDuplicates = [];
+
+    for (const medicine of resolvedMeds) {
+      const k = getMedicineKey(medicine);
+      if (existingKeys.has(k) || seenNewKeys.has(k)) {
+        skippedDuplicates.push(medicine);
+      } else {
+        seenNewKeys.add(k);
+        medicinesToAdd.push(medicine);
+      }
+    }
 
     if (medicinesToAdd.length === 0) {
-      toast.warning("Selected medicine(s) are already added to the bill!", { autoClose: 2000 });
+      const firstDup = skippedDuplicates[0] || resolvedMeds[0];
+      toast.warning(
+        skippedDuplicates.length === 1 && firstDup
+          ? `"${firstDup.name || firstDup.item_name || "Medicine"}" (Batch: ${firstDup.batch_number || "N/A"}) is already added to the bill!`
+          : "Selected medicine batch(es) are already added to the bill!",
+        { autoClose: 2000 }
+      );
       return;
+    }
+
+    if (skippedDuplicates.length > 0) {
+      const firstDup = skippedDuplicates[0];
+      toast.warning(
+        `"${firstDup.name || firstDup.item_name || "Medicine"}" (Batch: ${firstDup.batch_number || "N/A"}) is already added to the bill!`,
+        { autoClose: 2000 }
+      );
     }
 
     const medicinesWithQuantity = medicinesToAdd.map((medicine) => {
@@ -2970,15 +3072,21 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       };
     });
 
-    const targetFocusIndex = addedMedicines.length;
+    const targetFocusIndex = currentMeds.length;
     pendingFocusIndexRef.current = targetFocusIndex;
 
-    setAddedMedicines((prev) => [...prev, ...medicinesWithQuantity]);
+    // Update ref synchronously so rapid double-clicks / Enter presses cannot re-add the same batch before re-render
+    addedMedicinesRef.current = [...currentMeds, ...medicinesWithQuantity];
+    setAddedMedicines((prev) => {
+      const prevKeys = new Set(prev.map(getMedicineKey));
+      const uniqueNew = medicinesWithQuantity.filter((m) => !prevKeys.has(getMedicineKey(m)));
+      return uniqueNew.length > 0 ? [...prev, ...uniqueNew] : prev;
+    });
     setSearchTerm("");
     setShowModal(false);
     setSelectedMedicines([]);
     setModalSearch("");
-  }, [addedMedicines]);
+  }, []);
 
   // Select single medicine and advance to quantity
   const handleSelectMedicineAndClose = useCallback((medicine) => {
@@ -2987,13 +3095,13 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       toast.info(`"${medicine.name}" has 0 stock (NIL).`, { autoClose: 2000 });
     }
     const key = getMedicineKey(medicine);
-    const alreadyInBill = addedMedicines.some((m) => getMedicineKey(m) === key);
+    const alreadyInBill = (addedMedicinesRef.current || []).some((m) => getMedicineKey(m) === key);
     if (alreadyInBill) {
-      toast.warning(`"${medicine.name}" (Batch: ${medicine.batch_number || "N/A"}) is already added to the bill!`, { autoClose: 2000 });
+      toast.warning(`"${medicine.name || medicine.item_name || "Medicine"}" (Batch: ${medicine.batch_number || "N/A"}) is already added to the bill!`, { autoClose: 2000 });
       return;
     }
     addMedicinesToBill([medicine]);
-  }, [addedMedicines, addMedicinesToBill]);
+  }, [addMedicinesToBill]);
 
   // Pick medicine: If it has multiple batches, open "Select Batch" modal. If 1 batch, add directly.
   const handlePickMedicine = useCallback((medicine) => {
@@ -3061,9 +3169,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       return;
     }
     const key = getMedicineKey(batch);
-    const isAlreadyInBill = addedMedicines.some((m) => getMedicineKey(m) === key);
+    const isAlreadyInBill = (addedMedicinesRef.current || addedMedicines).some((m) => getMedicineKey(m) === key);
     if (isAlreadyInBill) {
-      toast.warning(`"${batch.name}" (Batch: ${batch.batch_number || "N/A"}) is already added to the bill!`, { autoClose: 2000 });
+      toast.warning(`"${batch.name || batch.item_name || "Medicine"}" (Batch: ${batch.batch_number || "N/A"}) is already added to the bill!`, { autoClose: 2000 });
       return;
     }
     setSelectedBatches((prev) => {
@@ -3100,11 +3208,18 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     }
     if (!toAdd || toAdd.length === 0) return;
 
+    const currentMeds = addedMedicinesRef.current || addedMedicines;
     const notYetAdded = toAdd.filter(
-      (b) => !addedMedicines.some((m) => getMedicineKey(m) === getMedicineKey(b))
+      (b) => !currentMeds.some((m) => getMedicineKey(m) === getMedicineKey(b))
     );
     if (notYetAdded.length === 0) {
-      toast.warning("Selected batch(es) are already added to the bill!", { autoClose: 2000 });
+      const firstB = toAdd[0];
+      toast.warning(
+        toAdd.length === 1 && firstB
+          ? `"${firstB.name || firstB.item_name || "Medicine"}" (Batch: ${firstB.batch_number || "N/A"}) is already added to the bill!`
+          : "Selected batch(es) are already added to the bill!",
+        { autoClose: 2000 }
+      );
       return;
     }
 
@@ -3314,18 +3429,22 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
   const handleQuantityChange = (index, value) => {
     const updatedMedicines = [...addedMedicines];
-    const quantity = Math.max(0, parseInt(value, 10) || 0);
+    let quantity = Math.max(0, parseInt(value, 10) || 0);
     const medicine = updatedMedicines[index];
+    const isWardCtx = Boolean(isWardRequest || wardRequestToLoad?.is_ward_request || wardRequestToLoad?.Bill_id || recordId);
 
     if (
       medicine.available_stock !== 9999 &&
       medicine.available_stock != null &&
-      quantity > medicine.available_stock
+      quantity > Number(medicine.available_stock)
     ) {
       toast.warning(
-        `"${medicine.name}" has only ${medicine.available_stock} units in stock. Please enter ${medicine.available_stock} or less.`,
+        `"${medicine.name}" (Batch: ${medicine.batch_number || "N/A"}) has only ${medicine.available_stock} units in stock. Please enter ${medicine.available_stock} or less.`,
         { toastId: `stock-excess-${index}`, autoClose: 2000 }
       );
+      if (!isWardCtx && Number(medicine.available_stock) > 0) {
+        quantity = Number(medicine.available_stock);
+      }
     }
 
     // ✅ Recalculate row total whenever qty changes using reverse GST pricing
@@ -3383,6 +3502,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       dob: "",
       cashier_id: localStorage.getItem("employeeId") || "",
     });
+    addedMedicinesRef.current = [];
     setAddedMedicines([]);
     setDeletedMedicines([]);
     setSearchTerm("");
@@ -3943,6 +4063,29 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
               deductionMap[key] = (deductionMap[key] || 0) + Number(it.quantity || it.qty || 0);
             });
             return prevMeds.map((med) => {
+              if (Array.isArray(med.batches) && med.batches.length > 0) {
+                let changed = false;
+                const updatedBatches = med.batches.map((b) => {
+                  const bKey = `${b.item_id ?? med.item_id}_${b.batch_number}`;
+                  if (deductionMap[bKey]) {
+                    changed = true;
+                    const newAvail = Math.max(0, (Number(b.available_stock) || 0) - deductionMap[bKey]);
+                    return { ...b, available_stock: newAvail, is_nil_stock: newAvail <= 0 };
+                  }
+                  return b;
+                });
+                if (!changed) return med;
+                const inStock = updatedBatches.filter((b) => Number(b.available_stock || 0) > 0);
+                const newOverall = inStock.reduce((sum, b) => sum + Number(b.available_stock || 0), 0);
+                return {
+                  ...med,
+                  batches: updatedBatches,
+                  available_stock: newOverall,
+                  overall_available_stock: newOverall,
+                  batch_count: newOverall > 0 ? inStock.length : updatedBatches.length,
+                  is_nil_stock: newOverall <= 0,
+                };
+              }
               const key = `${med.item_id}_${med.batch_number}`;
               if (deductionMap[key]) {
                 const newAvail = Math.max(0, (Number(med.available_stock) || 0) - deductionMap[key]);
@@ -5473,7 +5616,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
           }
         ]);
       }
-      return prev.filter((m) => getMedicineKey(m) !== key);
+      const next = prev.filter((m) => getMedicineKey(m) !== key);
+      addedMedicinesRef.current = next;
+      return next;
     });
   };
 
@@ -6588,9 +6733,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                             }}
                             onClick={() => {
                               setHighlightedModalIndex(index);
-                              handlePickMedicine(medicine);
-                            }}
-                            onDoubleClick={() => {
                               handlePickMedicine(medicine);
                             }}
                             onMouseEnter={() => setHighlightedModalIndex(index)}
