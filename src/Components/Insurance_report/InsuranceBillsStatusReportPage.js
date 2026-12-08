@@ -308,6 +308,13 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
     const [pageSize, setPageSize] = useState(50);
     const [sortBy, setSortBy] = useState('bill_no');
     const [sortOrder, setSortOrder] = useState('asc');
+    const [withBillPrefix, setWithBillPrefix] = useState(true);
+
+    const formatBillId = (billId) => {
+        const raw = String(billId || '').trim();
+        if (!raw || withBillPrefix) return raw;
+        return raw.replace(/^[A-Za-z][A-Za-z0-9\s.&/]*-\s*/, '');
+    };
 
     useEffect(() => {
         setCurrentPage(1);
@@ -373,7 +380,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                         'Bill Date': r.bill_date,
                         'OP Number': r.op_number,
                         'IP Number': r.ip_number,
-                        'Bill ID': r.bill_id,
+                        'Bill ID': formatBillId(r.bill_id),
                         'Patient Name': r.patient_name,
                         'Admission Date': r.admission_date || '-',
                         'Discharge Date': r.discharge_date || '-',
@@ -552,6 +559,34 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                         <option value="desc">Descending</option>
                     </select>
 
+                    <label
+                        title="Toggle insurance type prefix in Bill ID (checked = with prefix, unchecked = without prefix)"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            height: '36px',
+                            padding: '0 10px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '8px',
+                            background: '#ffffff',
+                            color: '#1e293b',
+                            fontSize: '0.84rem',
+                            fontWeight: 500,
+                            cursor: 'pointer',
+                            userSelect: 'none',
+                            whiteSpace: 'nowrap'
+                        }}
+                    >
+                        <input
+                            type="checkbox"
+                            checked={withBillPrefix}
+                            onChange={(e) => setWithBillPrefix(e.target.checked)}
+                            style={{ cursor: 'pointer', accentColor: '#2563eb' }}
+                        />
+                        <span>Bill ID Prefix</span>
+                    </label>
+
                     <input
                         type="text"
                         placeholder="Search patient, IP, OP, bill, company..."
@@ -648,7 +683,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                             <td>{r.bill_date}</td>
                                             <td>{r.op_number}</td>
                                             <td>{r.ip_number}</td>
-                                            <td>{r.bill_id}</td>
+                                            <td>{formatBillId(r.bill_id)}</td>
                                             <td>{r.patient_name}</td>
                                             <td>{r.admission_date || '-'}</td>
                                             <td>{r.discharge_date || '-'}</td>
@@ -752,7 +787,7 @@ const InsuranceBillsStatusReportPage = ({ embedded = false, startDate, endDate, 
                                                 <td>{r.bill_date}</td>
                                                 <td>{r.op_number}</td>
                                                 <td>{r.ip_number}</td>
-                                                <td>{r.bill_id}</td>
+                                                <td>{formatBillId(r.bill_id)}</td>
                                                 <td>{r.patient_name}</td>
                                                 <td>{r.admission_date || '-'}</td>
                                                 <td>{r.discharge_date || '-'}</td>
