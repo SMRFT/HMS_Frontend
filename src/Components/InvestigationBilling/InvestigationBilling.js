@@ -705,13 +705,15 @@ const resolveAdmittedFlag = (data) => {
   return false;
 };
 
-const fetchPatientMembershipStatus = async (hmsUrl, uhid) => {
+const fetchPatientMembershipStatus = async (hmsUrl, uhid, ipNumber = "") => {
   const uhidClean = String(uhid || "").trim();
-  if (!uhidClean) return null;
-  const res = await apiRequest(
-    `${hmsUrl}op-patient/search/?search=1&uhid=${encodeURIComponent(uhidClean)}`,
-    "GET",
-  );
+  const ipClean = String(ipNumber || "").trim();
+  if (!uhidClean && !ipClean) return null;
+
+  const url = uhidClean
+    ? `${hmsUrl}op-patient/search/?search=1&uhid=${encodeURIComponent(uhidClean)}`
+    : `${hmsUrl}ip-patient/search/?search=1&ip_number=${encodeURIComponent(ipClean)}`;
+  const res = await apiRequest(url, "GET");
   if (!res?.success) return null;
   const raw = res.data || res;
   const list = Array.isArray(raw?.data)
@@ -719,11 +721,16 @@ const fetchPatientMembershipStatus = async (hmsUrl, uhid) => {
     : Array.isArray(raw?.results)
       ? raw.results
       : [];
-  const match =
-    list.find(
-      (p) =>
-        String(p.uhid || "").trim().toUpperCase() === uhidClean.toUpperCase(),
-    ) || list[0];
+  const match = uhidClean
+    ? list.find(
+        (p) =>
+          String(p.uhid || "").trim().toUpperCase() === uhidClean.toUpperCase(),
+      ) || list[0]
+    : list.find(
+        (p) =>
+          String(p.ipNumber || p.ip_number || "").trim().toUpperCase() ===
+          ipClean.toUpperCase(),
+      ) || list[0];
   if (!match) return null;
   return {
     member: match.member === true,
@@ -1771,9 +1778,17 @@ const InvestigationBilling = () => {
       let hasAdmittedIp = hasIp && Boolean(formData.admitted);
       let isMember = formData.member === true;
 
-      if (!hasAdmittedIp && formData.member === undefined && formData.uhid?.trim()) {
+      if (
+        !hasAdmittedIp &&
+        ((formData.member === undefined && formData.uhid?.trim()) ||
+          (formData.admitted === undefined && hasIp))
+      ) {
         try {
-          const status = await fetchPatientMembershipStatus(HMSURL, formData.uhid);
+          const status = await fetchPatientMembershipStatus(
+            HMSURL,
+            formData.uhid,
+            formData.ipNumber,
+          );
           if (status) {
             isMember = status.member;
             hasAdmittedIp = hasIp && status.admitted;
