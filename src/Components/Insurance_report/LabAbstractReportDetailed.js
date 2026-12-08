@@ -305,6 +305,9 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
             uhid: patient.uhid || patient.op_number,
             ip_number: patient.ip_number || ipNumber,
             patient_name: patient.patient_name,
+            age_gender: patient.age_gender || patient.age || '-',
+            admitted_date: patient.admitted_date || patient.admission_date || '-',
+            discharge_date: patient.discharge_date || '-',
             doctor: patient.doctor_name || patient.doctor,
             company: patient.company || patient.insurance_company || patient.company_name || '-'
         },

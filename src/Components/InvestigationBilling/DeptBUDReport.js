@@ -824,6 +824,25 @@ const getRemarks = (bill, reportType) => {
   return "—";
 };
 
+const getEditedBy = (bill) => {
+  if (Array.isArray(bill?.history) && bill.history.length > 0) {
+    for (let i = bill.history.length - 1; i >= 0; i--) {
+      const entry = bill.history[i];
+      const name = entry?.modified_by_name || entry?.modified_by;
+      if (name && String(name).trim()) {
+        return {
+          name: String(name).trim(),
+          id: entry?.modified_by || "",
+        };
+      }
+    }
+  }
+  return {
+    name: bill?.lastmodified_by_name || bill?.lastmodified_by || "—",
+    id: bill?.lastmodified_by || "",
+  };
+};
+
 const renderVal = (v, isNew) => {
   if (
     v === null ||
@@ -1031,7 +1050,7 @@ const printTable = (rows, reportType, fromDate, toDate) => {
           <td>${bill.outlet_name || "—"}</td>
           <td>${bill.bill_name || bill.bill_type || "—"}</td>
           <td style="font-weight: 600;">${bill.paymentMethod || "—"}</td>
-          <td>${bill.lastmodified_by_name || bill.lastmodified_by || "—"}</td>
+          <td>${getEditedBy(bill).name}</td>
           <td>${getRemarks(bill, reportType)}</td>
           <td>${formatDateTime(bill.lastmodified_date)}</td>
           <td>${bill.is_approved ? '<span style="color:#166534;font-weight:bold;">Approved</span>' : '<span style="color:#b45309;font-weight:bold;">Pending</span>'}</td>
@@ -1910,11 +1929,14 @@ const DeptBUDReport = () => {
                                 {bill.created_by_name || bill.created_by || "—"}
                               </RefundBadge>
                             ) : (
-                              <EditedBadge title={bill.lastmodified_by}>
-                                {bill.lastmodified_by_name ||
-                                  bill.lastmodified_by ||
-                                  "—"}
-                              </EditedBadge>
+                              (() => {
+                                const editedBy = getEditedBy(bill);
+                                return (
+                                  <EditedBadge title={editedBy.id}>
+                                    {editedBy.name}
+                                  </EditedBadge>
+                                );
+                              })()
                             )}
                           </Td>
                           <RemarksTd>
@@ -1994,7 +2016,7 @@ const DeptBUDReport = () => {
                     ? bill.deletedByName || bill.deletedBy || "—"
                     : reportType === "refund"
                       ? bill.created_by_name || bill.created_by || "—"
-                      : bill.lastmodified_by_name || bill.lastmodified_by || "—";
+                      : getEditedBy(bill).name;
                 const actionDate = formatDateTime(
                   reportType === "deleted"
                     ? bill.deletedAt || bill.lastmodified_date

@@ -1413,7 +1413,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
   const isPaid = (bill) => {
     if (!bill) return false;
     const s = (bill.billing_status || "").trim().toLowerCase();
-    if (s === "paid") return true;
+    if (s === "paid" || s === "completed") return true;
     if (s === "billed" || s === "estimate" || s === "cancelled" || s === "deleted") return false;
     if (bill.payment_details) {
       if (typeof bill.payment_details === "object" && Number(bill.payment_details.Paid_amount || 0) > 0) return true;
@@ -1780,11 +1780,13 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
   });
 
   const isDeleted = (bill) => (bill?.billing_status || "").toLowerCase() === "deleted" || bill?.is_deleted === true;
-  const isPartiallyBilled = (bill) => !isDeleted(bill) && (String(bill?.billing_status || "").toLowerCase().includes("processing") || String(bill?.billing_status || "").toLowerCase().includes("partially"));
+  const isCancelled = (bill) => !isDeleted(bill) && (bill?.billing_status || "").toLowerCase() === "cancelled";
+  const isPartiallyBilled = (bill) => !isDeleted(bill) && !isCancelled(bill) && (String(bill?.billing_status || "").toLowerCase().includes("processing") || String(bill?.billing_status || "").toLowerCase().includes("partially"));
 
   const paidCount         = dateFiltered.filter((b) => isPaid(b)).length;
   const partiallyBilledCount = dateFiltered.filter(isPartiallyBilled).length;
-  const billedCount       = dateFiltered.filter((b) => !isPaid(b) && !isDeleted(b) && !isPartiallyBilled(b)).length;
+  const billedCount       = dateFiltered.filter((b) => !isPaid(b) && !isDeleted(b) && !isCancelled(b) && !isPartiallyBilled(b)).length;
+  const cancelledCount    = dateFiltered.filter((b) => isCancelled(b)).length;
   const deletedCount      = dateFiltered.filter((b) => isDeleted(b)).length;
   const salesReturnCount  = dateFiltered.filter((b) => b.has_sales_return).length;
 
@@ -1822,6 +1824,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
             {partiallyBilledCount > 0 && (
               <StatPill color="#7e22ce" bg="#f3e8ff" border="#d8b4fe">⏳ Partially Billed: {partiallyBilledCount}</StatPill>
             )}
+            <StatPill color="#991b1b" bg="#fee2e2" border="#fca5a5">❌ Cancelled: {cancelledCount}</StatPill>
             <StatPill color="#991b1b" bg="#fee2e2" border="#fca5a5">🗑️ Deleted: {deletedCount}</StatPill>
             <StatPill color="#5b21b6" bg="#ede9fe" border="#c4b5fd">🔄 Sales Returned: {salesReturnCount}</StatPill>
             <StatPill color="#2b6cb0" bg="#ebf8ff" border="#bee3f8">📋 Total: {dateFiltered.length}</StatPill>
@@ -1956,16 +1959,19 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                               <div style={{ display:"flex", flexWrap:"wrap", gap:4, alignItems:"center" }}>
                                 <Badge variant={
                                   isDeleted(bill)         ? "deleted"    :
+                                  isCancelled(bill)       ? "deleted"    :
                                   isPaidBill              ? "paid"       :
                                   isPartiallyBilled(bill) ? "processing" : "billed"
                                 }>
                                   {isDeleted(bill)
                                     ? "🗑️ Deleted"
-                                    : isPaidBill
-                                      ? "Paid"
-                                      : isPartiallyBilled(bill)
-                                        ? "⏳ Partially Billed"
-                                        : bill.billing_status || "—"}
+                                    : isCancelled(bill)
+                                      ? "❌ Cancelled"
+                                      : isPaidBill
+                                        ? "Paid"
+                                        : isPartiallyBilled(bill)
+                                          ? "⏳ Partially Billed"
+                                          : bill.billing_status || "—"}
                                 </Badge>
                                 {bill.has_sales_return && (
                                   <Badge variant="sales-returned">🔄 Sales Returned</Badge>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
-    Table, Button, Select, Input, Space, message, Row, Col, Card, Checkbox
+    Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty
 } from "antd";
 import {
     FaSearch, FaShieldAlt, FaCheck, FaSync, FaPrint, FaSave, FaUserMd, FaEdit
@@ -68,6 +68,24 @@ const DoctorBreakdownBox = styled.div`
     margin-bottom: 8px;
 `;
 
+const MobilePatientCard = styled.div`
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+`;
+
+const MobileSectionLabel = styled.div`
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 10px 0 6px 0;
+`;
+
 const DoctorFeeCuts = () => {
     const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
@@ -77,6 +95,22 @@ const DoctorFeeCuts = () => {
     const [loading, setLoading] = useState(false);
     const [savingIp, setSavingIp] = useState(null);
     const [approvingIp, setApprovingIp] = useState(null);
+    const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 992 : false));
+    const [mobilePage, setMobilePage] = useState(1);
+    const [mobilePageSize, setMobilePageSize] = useState(10);
+
+    useEffect(() => {
+        const handleResize = () => setIsMobile(window.innerWidth < 992);
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
+
+    useEffect(() => {
+        const maxPage = Math.max(1, Math.ceil(admittedPatients.length / mobilePageSize));
+        if (mobilePage > maxPage) {
+            setMobilePage(maxPage);
+        }
+    }, [admittedPatients.length, mobilePage, mobilePageSize]);
 
     // Filters
     const [fromDate, setFromDate] = useState(dayjs().format("YYYY-MM-DD"));
@@ -135,6 +169,7 @@ const DoctorFeeCuts = () => {
                 return { ...p, same_as_requested: same };
             });
             setAdmittedPatients(mapped);
+            setMobilePage(1);
         } catch (error) {
             if (currentSeq === requestSeqRef.current) {
                 message.error("Failed to fetch admitted patients");
@@ -446,297 +481,341 @@ const DoctorFeeCuts = () => {
         allowedActions.includes("HMS-P-DFCE-R") ||
         allowedActions.some(a => typeof a === 'string' && a.startsWith("HMS-P-DFCE"));
 
+    const renderPatientDetails = (record) => (
+        <div>
+            <div style={{ fontWeight: 700, color: colors.primary, fontSize: '0.92rem' }}>
+                {record.patient_name || "N/A"}
+            </div>
+            <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
+                UHID: <strong>{record.uhid}</strong>
+            </div>
+            <div style={{ fontSize: '0.8rem', color: colors.textMain }}>
+                IP No: <strong>{record.ipNumber}</strong>
+            </div>
+            {record.company_name ? (
+                <div style={{ fontSize: '0.78rem', color: '#0369a1', fontWeight: 600, marginTop: 2 }}>
+                    🏢 {record.company_name}
+                </div>
+            ) : record.customer_type ? (
+                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
+                    {record.customer_type}
+                </div>
+            ) : null}
+            {(record.bill_date || record.scheduled_date || record.admission_date) && (
+                <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 2 }}>
+                    Date: {dayjs(record.bill_date || record.scheduled_date || record.admission_date).format('DD/MM/YYYY')}
+                </div>
+            )}
+            {record.surgery_name ? (
+                <div style={{ fontSize: '0.78rem', color: '#0f766e', marginTop: 3, lineHeight: 1.3 }}>
+                    <span style={{ fontWeight: 600 }}>🩺 Surgery:</span> {record.surgery_name}
+                </div>
+            ) : null}
+            {record.diagnosis ? (
+                <div style={{ fontSize: '0.78rem', color: '#b45309', marginTop: 2, lineHeight: 1.3 }}>
+                    <span style={{ fontWeight: 600 }}>📋 Diagnosis:</span> {record.diagnosis}
+                </div>
+            ) : null}
+        </div>
+    );
+
+    const renderBillingExpenses = (record) => {
+        const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
+        const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
+        return (
+            <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                    <span style={{ color: colors.textMuted }}>Total Bill:</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>₹{parseFloat(record.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                    <span style={{ color: colors.textMuted }}>Discount:</span>
+                    <span style={{ fontWeight: 600, color: '#dc2626', textAlign: 'right' }}>₹{parseFloat(record.discount_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, background: '#f5f3ff', padding: '2px 6px', borderRadius: 4 }}>
+                    <span style={{ color: '#6d28d9', fontWeight: 600 }}>💊 Medicines:</span>
+                    <span style={{ fontWeight: 700, color: '#6d28d9', textAlign: 'right' }}>₹{parseFloat(record.medicines_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, background: '#fffbeb', padding: '2px 6px', borderRadius: 4 }}>
+                    <span style={{ color: '#b45309', fontWeight: 600 }}>⚙️ Implants:</span>
+                    <span style={{ fontWeight: 700, color: '#b45309', textAlign: 'right' }}>₹{parseFloat(record.implant_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: '1px dashed #cbd5e1' }}>
+                    <span style={{ fontWeight: 700, color: colors.textMain }}>Net Bill:</span>
+                    <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{netBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+
+                {record.discharge_doctor_fees && record.discharge_doctor_fees.length > 0 && (
+                    <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0f766e', marginBottom: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span><FaUserMd color="#0f766e" /> Billed Doctor Fees:</span>
+                            <strong style={{ color: '#0f766e', fontSize: '0.76rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Total: ₹{totalBilledDoctorFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                        </div>
+                        {record.discharge_doctor_fees.map((doc, idx) => (
+                            <div key={idx} style={{ fontSize: '0.73rem', color: '#334155', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 3, gap: 8 }}>
+                                <span style={{ flex: 1, paddingRight: 4 }}>{doc.doctor_name} <span style={{ color: '#94a3b8', fontSize: '0.68rem' }}>({doc.role})</span></span>
+                                <strong style={{ color: '#0f766e', textAlign: 'right', whiteSpace: 'nowrap' }}>₹{parseFloat(doc.doctor_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    const renderRequestedFee = (record) => (
+        <div>
+            {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
+                <DoctorBreakdownBox style={{ borderColor: '#bae6fd', background: '#f0f9ff' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0284c7', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <FaUserMd color="#0284c7" /> Per-Doctor Requested Fees:
+                    </div>
+                    {record.doctor_breakdown.map((doc, idx) => (
+                        <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bae6fd' }}>
+                            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2 }}>
+                                <span style={{ wordBreak: 'break-word' }}>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
+                                {parseFloat(doc.doctor_fee || 0) > 0 ? (
+                                    <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>Bill: ₹{parseFloat(doc.doctor_fee).toFixed(0)}</span>
+                                ) : (
+                                    <span style={{ color: '#64748b', fontSize: '0.68rem', fontWeight: 600, whiteSpace: 'nowrap' }}>Surgery Schedule</span>
+                                )}
+                            </div>
+                            <Input
+                                type="number"
+                                prefix={<span style={{ color: '#0284c7', fontWeight: 700 }}>₹</span>}
+                                min={0}
+                                placeholder="0.00"
+                                disabled={!canEdit || record.status === "Approved"}
+                                value={doc.requested_amount !== undefined ? doc.requested_amount : ""}
+                                onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "requested_amount", e.target.value)}
+                                style={{
+                                    borderRadius: 4,
+                                    height: 32,
+                                    fontSize: '0.88rem',
+                                    fontWeight: 700,
+                                    color: '#0284c7',
+                                    WebkitTextFillColor: '#0284c7',
+                                    opacity: 1,
+                                    background: '#f0f9ff',
+                                    borderColor: '#93c5fd'
+                                }}
+                            />
+                        </div>
+                    ))}
+                </DoctorBreakdownBox>
+            ) : (
+                <Input
+                    type="number"
+                    prefix={<span style={{ color: '#0284c7', fontWeight: 700 }}>₹</span>}
+                    min={0}
+                    placeholder="0.00"
+                    disabled={!canEdit || record.status === "Approved"}
+                    value={record.doctor_fee_requested !== undefined ? record.doctor_fee_requested : ""}
+                    onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_requested", e.target.value)}
+                    style={{
+                        borderRadius: 6,
+                        fontWeight: 700,
+                        marginBottom: 6,
+                        color: '#0284c7',
+                        WebkitTextFillColor: '#0284c7',
+                        opacity: 1,
+                        background: '#f0f9ff',
+                        borderColor: '#93c5fd'
+                    }}
+                />
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0284c7' }}>
+                    Total Req: ₹{parseFloat(record.doctor_fee_requested || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                {canEdit && (
+                    record.status === "Approved" ? (
+                        <Button
+                            disabled
+                            icon={<FaEdit />}
+                            style={{
+                                borderRadius: 6,
+                                background: '#e2e8f0',
+                                borderColor: '#cbd5e1',
+                                color: '#94a3b8',
+                                fontWeight: 600,
+                                height: 32
+                            }}
+                        >
+                            Edit
+                        </Button>
+                    ) : record.status === "Requested" ? (
+                        <Button
+                            icon={<FaEdit />}
+                            loading={savingIp === record.ipNumber}
+                            onClick={() => handleSaveRequested(record)}
+                            style={{
+                                borderRadius: 6,
+                                background: '#d97706',
+                                borderColor: '#d97706',
+                                color: '#fff',
+                                fontWeight: 600,
+                                height: 32
+                            }}
+                        >
+                            Edit
+                        </Button>
+                    ) : (
+                        <Button
+                            icon={<FaSave />}
+                            loading={savingIp === record.ipNumber}
+                            onClick={() => handleSaveRequested(record)}
+                            style={{
+                                borderRadius: 6,
+                                background: '#0284c7',
+                                borderColor: '#0284c7',
+                                color: '#fff',
+                                fontWeight: 600,
+                                height: 32
+                            }}
+                        >
+                            Save
+                        </Button>
+                    )
+                )}
+            </div>
+        </div>
+    );
+
+    const renderApprovedFee = (record) => (
+        <div>
+            <div style={{ marginBottom: 6 }}>
+                <Checkbox
+                    checked={record.same_as_requested}
+                    onChange={e => handleSameAsRequestedToggle(record.ipNumber, e.target.checked)}
+                    style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}
+                >
+                    Sanction Same as Requested
+                </Checkbox>
+            </div>
+
+            {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
+                <DoctorBreakdownBox style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <FaUserMd color="#15803d" /> Per-Doctor Approved Fees:
+                    </div>
+                    {record.doctor_breakdown.map((doc, idx) => (
+                        <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
+                            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2 }}>
+                                <span style={{ wordBreak: 'break-word' }}>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
+                                <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>Req: ₹{parseFloat(doc.requested_amount || 0).toFixed(0)}</span>
+                            </div>
+                            <Input
+                                type="number"
+                                prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
+                                min={0}
+                                placeholder="0.00"
+                                disabled={record.same_as_requested}
+                                value={doc.approved_amount !== undefined ? doc.approved_amount : ""}
+                                onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "approved_amount", e.target.value)}
+                                style={{
+                                    borderRadius: 4,
+                                    height: 32,
+                                    fontSize: '0.88rem',
+                                    fontWeight: 700,
+                                    color: '#15803d',
+                                    WebkitTextFillColor: '#15803d',
+                                    opacity: 1,
+                                    background: '#f0fdf4',
+                                    borderColor: '#86efac'
+                                }}
+                            />
+                        </div>
+                    ))}
+                </DoctorBreakdownBox>
+            ) : (
+                <Input
+                    type="number"
+                    prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
+                    min={0}
+                    placeholder="0.00"
+                    disabled={record.same_as_requested}
+                    value={record.doctor_fee_approved !== undefined ? record.doctor_fee_approved : ""}
+                    onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_approved", e.target.value)}
+                    style={{
+                        borderRadius: 6,
+                        fontWeight: 700,
+                        color: '#15803d',
+                        WebkitTextFillColor: '#15803d',
+                        opacity: 1,
+                        background: '#f0fdf4',
+                        borderColor: '#86efac'
+                    }}
+                />
+            )}
+
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', marginTop: 4 }}>
+                Total Approved: ₹{parseFloat(record.doctor_fee_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+        </div>
+    );
+
+    const renderActionButtons = (record, fullWidth = false) => (
+        <div style={{ display: 'flex', gap: 8, width: fullWidth ? '100%' : 'auto', justifyContent: 'center' }}>
+            {canApprove && (
+                <Button
+                    type="primary"
+                    icon={<FaCheck />}
+                    loading={approvingIp === record.ipNumber}
+                    onClick={() => handleApprove(record)}
+                    style={{
+                        flex: fullWidth ? 1 : undefined,
+                        height: fullWidth ? 38 : undefined,
+                        background: record.status === "Approved" ? '#16a34a' : colors.primary,
+                        borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
+                        borderRadius: 6,
+                        fontWeight: 600
+                    }}
+                >
+                    {record.status === "Approved" ? "Approved" : "Approve"}
+                </Button>
+            )}
+            <Button
+                icon={<FaPrint />}
+                onClick={() => handlePrint(record)}
+                style={{
+                    height: fullWidth ? 38 : undefined,
+                    minWidth: fullWidth ? 44 : undefined,
+                    borderRadius: 6,
+                    color: '#64748b'
+                }}
+                title="Print Summary"
+            >
+                {fullWidth ? "Print" : null}
+            </Button>
+        </div>
+    );
+
     const columns = [
         {
             title: "Patient Details",
             key: "patient",
             width: 220,
-            render: (text, record) => (
-                <div>
-                    <div style={{ fontWeight: 700, color: colors.primary, fontSize: '0.92rem' }}>
-                        {record.patient_name || "N/A"}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                        UHID: <strong>{record.uhid}</strong>
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: colors.textMain }}>
-                        IP No: <strong>{record.ipNumber}</strong>
-                    </div>
-                    {record.company_name ? (
-                        <div style={{ fontSize: '0.78rem', color: '#0369a1', fontWeight: 600, marginTop: 2 }}>
-                            🏢 {record.company_name}
-                        </div>
-                    ) : record.customer_type ? (
-                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
-                            {record.customer_type}
-                        </div>
-                    ) : null}
-                    {(record.bill_date || record.scheduled_date || record.admission_date) && (
-                        <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 2 }}>
-                            Date: {dayjs(record.bill_date || record.scheduled_date || record.admission_date).format('DD/MM/YYYY')}
-                        </div>
-                    )}
-                    {record.surgery_name ? (
-                        <div style={{ fontSize: '0.78rem', color: '#0f766e', marginTop: 3, lineHeight: 1.3 }}>
-                            <span style={{ fontWeight: 600 }}>🩺 Surgery:</span> {record.surgery_name}
-                        </div>
-                    ) : null}
-                    {record.diagnosis ? (
-                        <div style={{ fontSize: '0.78rem', color: '#b45309', marginTop: 2, lineHeight: 1.3 }}>
-                            <span style={{ fontWeight: 600 }}>📋 Diagnosis:</span> {record.diagnosis}
-                        </div>
-                    ) : null}
-                </div>
-            )
+            render: (text, record) => renderPatientDetails(record)
         },
         {
             title: "Billing & Expense Details",
             key: "billing_expenses",
             width: 270,
-            render: (text, record) => {
-                const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
-                const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
-                return (
-                    <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                            <span style={{ color: colors.textMuted }}>Total Bill:</span>
-                            <span style={{ fontWeight: 600, textAlign: 'right' }}>₹{parseFloat(record.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                            <span style={{ color: colors.textMuted }}>Discount:</span>
-                            <span style={{ fontWeight: 600, color: '#dc2626', textAlign: 'right' }}>₹{parseFloat(record.discount_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, background: '#f5f3ff', padding: '2px 6px', borderRadius: 4 }}>
-                            <span style={{ color: '#6d28d9', fontWeight: 600 }}>💊 Medicines:</span>
-                            <span style={{ fontWeight: 700, color: '#6d28d9', textAlign: 'right' }}>₹{parseFloat(record.medicines_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, background: '#fffbeb', padding: '2px 6px', borderRadius: 4 }}>
-                            <span style={{ color: '#b45309', fontWeight: 600 }}>⚙️ Implants:</span>
-                            <span style={{ fontWeight: 700, color: '#b45309', textAlign: 'right' }}>₹{parseFloat(record.implant_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, paddingTop: 4, borderTop: '1px dashed #cbd5e1' }}>
-                            <span style={{ fontWeight: 700, color: colors.textMain }}>Net Bill:</span>
-                            <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{netBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                        </div>
-
-                        {record.discharge_doctor_fees && record.discharge_doctor_fees.length > 0 && (
-                            <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }}>
-                                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0f766e', marginBottom: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span><FaUserMd color="#0f766e" /> Billed Doctor Fees:</span>
-                                    <strong style={{ color: '#0f766e', fontSize: '0.76rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Total: ₹{totalBilledDoctorFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
-                                </div>
-                                {record.discharge_doctor_fees.map((doc, idx) => (
-                                    <div key={idx} style={{ fontSize: '0.73rem', color: '#334155', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 3, gap: 8 }}>
-                                        <span style={{ flex: 1, paddingRight: 4 }}>{doc.doctor_name} <span style={{ color: '#94a3b8', fontSize: '0.68rem' }}>({doc.role})</span></span>
-                                        <strong style={{ color: '#0f766e', textAlign: 'right', whiteSpace: 'nowrap' }}>₹{parseFloat(doc.doctor_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                );
-            }
+            render: (text, record) => renderBillingExpenses(record)
         },
         {
             title: "Doctor Fee Requested (₹)",
             key: "doctor_fee_requested",
             width: 320,
-            render: (text, record) => (
-                <div>
-                    {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
-                        <DoctorBreakdownBox style={{ borderColor: '#bae6fd', background: '#f0f9ff' }}>
-                            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0284c7', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <FaUserMd color="#0284c7" /> Per-Doctor Requested Fees:
-                            </div>
-                            {record.doctor_breakdown.map((doc, idx) => (
-                                <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bae6fd' }}>
-                                    <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                                        <span>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
-                                        {parseFloat(doc.doctor_fee || 0) > 0 ? (
-                                            <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Bill: ₹{parseFloat(doc.doctor_fee).toFixed(0)}</span>
-                                        ) : (
-                                            <span style={{ color: '#64748b', fontSize: '0.68rem', fontWeight: 600 }}>Surgery Schedule</span>
-                                        )}
-                                    </div>
-                                    <Input
-                                        type="number"
-                                        prefix={<span style={{ color: '#0284c7', fontWeight: 700 }}>₹</span>}
-                                        min={0}
-                                        placeholder="0.00"
-                                        disabled={!canEdit || record.status === "Approved"}
-                                        value={doc.requested_amount !== undefined ? doc.requested_amount : ""}
-                                        onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "requested_amount", e.target.value)}
-                                        style={{
-                                            borderRadius: 4,
-                                            height: 32,
-                                            fontSize: '0.88rem',
-                                            fontWeight: 700,
-                                            color: '#0284c7',
-                                            WebkitTextFillColor: '#0284c7',
-                                            opacity: 1,
-                                            background: '#f0f9ff',
-                                            borderColor: '#93c5fd'
-                                        }}
-                                    />
-                                </div>
-                            ))}
-                        </DoctorBreakdownBox>
-                    ) : (
-                        <Input
-                            type="number"
-                            prefix={<span style={{ color: '#0284c7', fontWeight: 700 }}>₹</span>}
-                            min={0}
-                            placeholder="0.00"
-                            disabled={!canEdit || record.status === "Approved"}
-                            value={record.doctor_fee_requested !== undefined ? record.doctor_fee_requested : ""}
-                            onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_requested", e.target.value)}
-                            style={{
-                                borderRadius: 6,
-                                fontWeight: 700,
-                                marginBottom: 6,
-                                color: '#0284c7',
-                                WebkitTextFillColor: '#0284c7',
-                                opacity: 1,
-                                background: '#f0f9ff',
-                                borderColor: '#93c5fd'
-                            }}
-                        />
-                    )}
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0284c7' }}>
-                            Total Req: ₹{parseFloat(record.doctor_fee_requested || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                        {canEdit && (
-                            record.status === "Approved" ? (
-                                <Button
-                                    disabled
-                                    icon={<FaEdit />}
-                                    style={{
-                                        borderRadius: 6,
-                                        background: '#e2e8f0',
-                                        borderColor: '#cbd5e1',
-                                        color: '#94a3b8',
-                                        fontWeight: 600,
-                                        height: 32
-                                    }}
-                                >
-                                    Edit
-                                </Button>
-                            ) : record.status === "Requested" ? (
-                                <Button
-                                    icon={<FaEdit />}
-                                    loading={savingIp === record.ipNumber}
-                                    onClick={() => handleSaveRequested(record)}
-                                    style={{
-                                        borderRadius: 6,
-                                        background: '#d97706',
-                                        borderColor: '#d97706',
-                                        color: '#fff',
-                                        fontWeight: 600,
-                                        height: 32
-                                    }}
-                                >
-                                    Edit
-                                </Button>
-                            ) : (
-                                <Button
-                                    icon={<FaSave />}
-                                    loading={savingIp === record.ipNumber}
-                                    onClick={() => handleSaveRequested(record)}
-                                    style={{
-                                        borderRadius: 6,
-                                        background: '#0284c7',
-                                        borderColor: '#0284c7',
-                                        color: '#fff',
-                                        fontWeight: 600,
-                                        height: 32
-                                    }}
-                                >
-                                    Save
-                                </Button>
-                            )
-                        )}
-                    </div>
-                </div>
-            )
+            render: (text, record) => renderRequestedFee(record)
         },
         ...(canApprove ? [{
             title: "Doctor Fee Approved (₹)",
             key: "doctor_fee_approved",
             width: 320,
-            render: (text, record) => (
-                <div>
-                    <div style={{ marginBottom: 6 }}>
-                        <Checkbox
-                            checked={record.same_as_requested}
-                            onChange={e => handleSameAsRequestedToggle(record.ipNumber, e.target.checked)}
-                            style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}
-                        >
-                            Sanction Same as Requested
-                        </Checkbox>
-                    </div>
-
-                    {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
-                        <DoctorBreakdownBox style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
-                            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <FaUserMd color="#15803d" /> Per-Doctor Approved Fees:
-                            </div>
-                            {record.doctor_breakdown.map((doc, idx) => (
-                                <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
-                                    <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                                        <span>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
-                                        <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700 }}>Req: ₹{parseFloat(doc.requested_amount || 0).toFixed(0)}</span>
-                                    </div>
-                                    <Input
-                                        type="number"
-                                        prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
-                                        min={0}
-                                        placeholder="0.00"
-                                        disabled={record.same_as_requested}
-                                        value={doc.approved_amount !== undefined ? doc.approved_amount : ""}
-                                        onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "approved_amount", e.target.value)}
-                                        style={{
-                                            borderRadius: 4,
-                                            height: 32,
-                                            fontSize: '0.88rem',
-                                            fontWeight: 700,
-                                            color: '#15803d',
-                                            WebkitTextFillColor: '#15803d',
-                                            opacity: 1,
-                                            background: '#f0fdf4',
-                                            borderColor: '#86efac'
-                                        }}
-                                    />
-                                </div>
-                            ))}
-                        </DoctorBreakdownBox>
-                    ) : (
-                        <Input
-                            type="number"
-                            prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
-                            min={0}
-                            placeholder="0.00"
-                            disabled={record.same_as_requested}
-                            value={record.doctor_fee_approved !== undefined ? record.doctor_fee_approved : ""}
-                            onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_approved", e.target.value)}
-                            style={{
-                                borderRadius: 6,
-                                fontWeight: 700,
-                                color: '#15803d',
-                                WebkitTextFillColor: '#15803d',
-                                opacity: 1,
-                                background: '#f0fdf4',
-                                borderColor: '#86efac'
-                            }}
-                        />
-                    )}
-
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', marginTop: 4 }}>
-                        Total Approved: ₹{parseFloat(record.doctor_fee_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
-                </div>
-            )
+            render: (text, record) => renderApprovedFee(record)
         }] : []),
         {
             title: "Status",
@@ -753,36 +832,16 @@ const DoctorFeeCuts = () => {
             title: "Action",
             key: "action",
             align: 'center',
-            fixed: 'right',
+            fixed: isMobile ? undefined : 'right',
             width: 160,
-            render: (text, record) => (
-                <Space>
-                    {canApprove && (
-                        <Button
-                            type="primary"
-                            icon={<FaCheck />}
-                            loading={approvingIp === record.ipNumber}
-                            onClick={() => handleApprove(record)}
-                            style={{
-                                background: record.status === "Approved" ? '#16a34a' : colors.primary,
-                                borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
-                                borderRadius: 6,
-                                fontWeight: 600
-                            }}
-                        >
-                            {record.status === "Approved" ? "Approved" : "Approve"}
-                        </Button>
-                    )}
-                    <Button
-                        icon={<FaPrint />}
-                        onClick={() => handlePrint(record)}
-                        style={{ borderRadius: 6, color: '#64748b' }}
-                        title="Print Summary"
-                    />
-                </Space>
-            )
+            render: (text, record) => renderActionButtons(record, false)
         }
     ];
+
+    const pagedMobilePatients = admittedPatients.slice(
+        (mobilePage - 1) * mobilePageSize,
+        mobilePage * mobilePageSize
+    );
 
     return (
         <PageWrapper>
@@ -898,21 +957,77 @@ const DoctorFeeCuts = () => {
                     </Row>
                 </FilterSection>
 
-                {/* Admitted Patients Table */}
-                <Card style={{ borderRadius: 12, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
+                {/* Admitted Patients Table / Mobile Cards */}
+                <Card
+                    style={{ borderRadius: 12, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
+                    styles={{ body: { padding: isMobile ? 12 : 24 } }}
+                >
                     <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700, fontSize: '1rem', color: colors.textMain }}>
                             Admitted Patients List ({admittedPatients.length})
                         </span>
                     </div>
-                    <Table
-                        dataSource={admittedPatients}
-                        columns={columns}
-                        rowKey="ipNumber"
-                        loading={loading}
-                        pagination={{ pageSize: 10, showSizeChanger: true }}
-                        scroll={{ x: 1550 }}
-                    />
+                    {isMobile ? (
+                        <Spin spinning={loading}>
+                            {admittedPatients.length === 0 ? (
+                                <Empty description="No matching patients found" style={{ padding: '24px 0' }} />
+                            ) : (
+                                <>
+                                    {pagedMobilePatients.map(record => (
+                                        <MobilePatientCard key={record.ipNumber}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                                                <div style={{ flex: 1, minWidth: 0 }}>
+                                                    {renderPatientDetails(record)}
+                                                </div>
+                                                <StatusBadge $status={record.status} style={{ flexShrink: 0 }}>
+                                                    {record.status || "Pending"}
+                                                </StatusBadge>
+                                            </div>
+
+                                            <MobileSectionLabel>Billing &amp; Expense Details</MobileSectionLabel>
+                                            {renderBillingExpenses(record)}
+
+                                            <MobileSectionLabel>Doctor Fee Requested (₹)</MobileSectionLabel>
+                                            {renderRequestedFee(record)}
+
+                                            {canApprove && (
+                                                <>
+                                                    <MobileSectionLabel>Doctor Fee Approved (₹)</MobileSectionLabel>
+                                                    {renderApprovedFee(record)}
+                                                </>
+                                            )}
+
+                                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+                                                {renderActionButtons(record, true)}
+                                            </div>
+                                        </MobilePatientCard>
+                                    ))}
+                                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+                                        <Pagination
+                                            current={mobilePage}
+                                            pageSize={mobilePageSize}
+                                            total={admittedPatients.length}
+                                            size="small"
+                                            showSizeChanger
+                                            onChange={(page, size) => {
+                                                setMobilePage(page);
+                                                setMobilePageSize(size);
+                                            }}
+                                        />
+                                    </div>
+                                </>
+                            )}
+                        </Spin>
+                    ) : (
+                        <Table
+                            dataSource={admittedPatients}
+                            columns={columns}
+                            rowKey="ipNumber"
+                            loading={loading}
+                            pagination={{ pageSize: 10, showSizeChanger: true }}
+                            scroll={{ x: 1550 }}
+                        />
+                    )}
                 </Card>
             </Container>
         </PageWrapper>
