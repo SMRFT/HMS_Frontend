@@ -1789,6 +1789,7 @@ const DischargeBilling = () => {
   const [newItem, setNewItem] = useState(EMPTY_ITEM);
   const [form, setFormRaw] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [editingEst, setEditingEst] = useState(null);
   const [printBillModal, setPrintBillModal] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -2539,77 +2540,7 @@ const DischargeBilling = () => {
         const res = raw?.success && raw?.data?.success ? raw.data.data : (raw?.success ? raw.data : raw);
         const p = res?.patient;
         if (p) {
-          const isPIssue = Boolean(
-            (p.customer_type && String(p.customer_type).trim().toUpperCase().includes("INSURANCE")) ||
-            (p.patient_type && String(p.patient_type).trim().toUpperCase().includes("INSURANCE"))
-          );
-          setPatient(prev => ({
-            ...prev,
-            ...p,
-            patient_name: p.patient_name || prev?.patient_name,
-            doctor: p.doctor || prev?.doctor,
-            admission_date: p.admission_date || prev?.admission_date,
-            room_no: p.room_no || prev?.room_no,
-            total_days: p.total_days ?? prev?.total_days,
-            mobile: p.mobile || prev?.mobile,
-            customer_type: p.customer_type || prev?.customer_type,
-            patient_type: p.customer_type || p.patient_type || prev?.patient_type,
-            company: isPIssue ? (p.company || prev?.company) : "",
-            address: p.address || prev?.address,
-            guardian: p.guardian || prev?.guardian,
-          }));
-          setInsuranceData({
-            isInsuranceBill: isPIssue,
-            claimNumber: isPIssue ? (p.claim_number || p.referral_number || "") : "",
-            idCardNumber: isPIssue ? (p.id_card_number || p.card_no || "") : "",
-            insuranceBillNumber: isPIssue ? (p.insurance_bill_number || "") : "",
-            companyName: isPIssue ? (p.company || p.company_code || p.insurance_company || "") : "",
-          });
-          const liveMedAmt = parseFloat(p.medicines_amount) || 0;
-          if (liveMedAmt > 0) {
-            setFormRaw(f => ({ ...f, medicines: String(liveMedAmt) }));
-            setItems(prevItems => {
-              let foundMed = false;
-              const updated = prevItems.map(it => {
-                const iname = String(it.itemName || it.name || "").trim().toUpperCase();
-                if (iname === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling") {
-                  foundMed = true;
-                  return {
-                    ...it,
-                    rate: String(liveMedAmt),
-                    price: liveMedAmt,
-                    amount: liveMedAmt,
-                    _baseRate: liveMedAmt,
-                  };
-                }
-                return it;
-              });
-              if (!foundMed) {
-                updated.push({
-                  ...EMPTY_ITEM,
-                  itemName: "MEDICINE CHARGES",
-                  name: "MEDICINE CHARGES",
-                  code: "04009",
-                  price: liveMedAmt,
-                  rate: String(liveMedAmt),
-                  quantity: 1,
-                  discount: 0,
-                  amount: liveMedAmt,
-                  ward: "SEMI-PRIVATE WARD",
-                  billTypeNo: "PHARM01",
-                  bill_type: 13,
-                  doctor: p.doctor || "",
-                  payment_status: "Billed",
-                  package_name: "",
-                  source: "hospital_pharmacybilling",
-                  category: "MEDICINE / PHARMACY CHARGES",
-                  _baseRate: liveMedAmt,
-                  _key: `live_med_${Date.now()}`,
-                });
-              }
-              return updated;
-            });
-          }
+          mergeLivePendingData(res, { silentToast: true });
         }
       } catch (err) {
         console.error("Failed to fetch full patient details on edit:", err);
@@ -2619,6 +2550,202 @@ const DischargeBilling = () => {
     const refStr = est.bill_no || est.estimate_number || "";
     showToast(`✏️ Record ${refStr} loaded — edit & save`);
   }, []);
+
+  const mergeLivePendingData = useCallback((res, { silentToast = false } = {}) => {
+    const p = res?.patient;
+    if (!p) return;
+
+    const isPIssue = Boolean(
+      (p.customer_type && String(p.customer_type).trim().toUpperCase().includes("INSURANCE")) ||
+      (p.patient_type && String(p.patient_type).trim().toUpperCase().includes("INSURANCE"))
+    );
+    const liveMeds = res?.pharmacy_medicines || p.pharmacy_medicines || [];
+    const liveLabs = res?.lab_investigations || p.lab_investigations || [];
+
+    setPatient(prev => ({
+      ...prev,
+      ...p,
+      patient_name: p.patient_name || prev?.patient_name,
+      doctor: p.doctor || prev?.doctor,
+      admission_date: p.admission_date || prev?.admission_date,
+      room_no: p.room_no || prev?.room_no,
+      total_days: p.total_days ?? prev?.total_days,
+      mobile: p.mobile || prev?.mobile,
+      customer_type: p.customer_type || prev?.customer_type,
+      patient_type: p.customer_type || p.patient_type || prev?.patient_type,
+      company: isPIssue ? (p.company || prev?.company) : "",
+      address: p.address || prev?.address,
+      guardian: p.guardian || prev?.guardian,
+      pharmacy_medicines: liveMeds.length > 0 ? liveMeds : (prev?.pharmacy_medicines || []),
+      lab_investigations: liveLabs.length > 0 ? liveLabs : (prev?.lab_investigations || []),
+    }));
+    setInsuranceData(prev => ({
+      isInsuranceBill: isPIssue,
+      claimNumber: isPIssue ? (prev.claimNumber || p.claim_number || p.referral_number || "") : "",
+      idCardNumber: isPIssue ? (prev.idCardNumber || p.id_card_number || p.card_no || "") : "",
+      insuranceBillNumber: isPIssue ? (prev.insuranceBillNumber || p.insurance_bill_number || "") : "",
+      companyName: isPIssue ? (prev.companyName || p.company || p.company_code || p.insurance_company || "") : "",
+    }));
+
+    const liveMedAmt = parseFloat(p.medicines_amount) || 0;
+    const liveAdvAmt = p.advance_amount != null ? parseFloat(p.advance_amount) : null;
+    const liveRetAmt = p.sales_return != null ? parseFloat(p.sales_return) : null;
+    const liveImpAmt = p.implant_amount != null ? parseFloat(p.implant_amount) : null;
+
+    setFormRaw(f => ({
+      ...f,
+      ...(liveMedAmt > 0 ? { medicines: String(liveMedAmt) } : {}),
+      ...(liveAdvAmt != null && !isNaN(liveAdvAmt) ? { advance_amount: String(liveAdvAmt) } : {}),
+      ...(liveRetAmt != null && !isNaN(liveRetAmt) ? { sales_return: String(liveRetAmt) } : {}),
+      ...(liveImpAmt != null && liveImpAmt > 0 ? { implant_amount: String(liveImpAmt) } : {}),
+    }));
+
+    const liveInvest = Array.isArray(res?.invest_items) ? res.invest_items : [];
+    let addedCount = 0;
+    let updatedCount = 0;
+
+    setItems(prevItems => {
+      const next = [...prevItems];
+      const isMedRow = it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling";
+      };
+      const isLabSummaryRow = it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n === "LAB CHARGES" || n === "LABORATORY CHARGES";
+      };
+      const isRoomSrvRow = it =>
+        it.source === "hospital_room_services" || String(it.invest_bill_no || "").startsWith("ROOM-");
+
+      liveInvest.forEach((inv, idx) => {
+        const invNameU = String(inv.itemName || inv.name || "").trim().toUpperCase();
+        const invAmt = parseFloat(inv.amount) || 0;
+        const invQty = parseFloat(inv.quantity) || 1;
+        const invRate = parseFloat(inv.rate != null ? inv.rate : (inv.price || 0)) || 0;
+
+        if (isMedRow(inv)) {
+          const existingIdx = next.findIndex(isMedRow);
+          if (existingIdx >= 0) {
+            if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                rate: String(invAmt),
+                price: invAmt,
+                amount: invAmt,
+                _baseRate: invAmt,
+              };
+              updatedCount++;
+            }
+          } else if (invAmt > 0) {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        if (isLabSummaryRow(inv)) {
+          const existingIdx = next.findIndex(isLabSummaryRow);
+          if (existingIdx >= 0) {
+            if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                rate: String(invAmt),
+                price: invAmt,
+                amount: invAmt,
+                _baseRate: invAmt,
+              };
+              updatedCount++;
+            }
+          } else if (invAmt > 0) {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        if (isRoomSrvRow(inv)) {
+          const existingIdx = next.findIndex(
+            it => isRoomSrvRow(it) && String(it.itemName || it.name || "").trim().toUpperCase() === invNameU
+          );
+          if (existingIdx >= 0) {
+            const cur = next[existingIdx];
+            if (
+              Math.abs((parseFloat(cur.amount) || 0) - invAmt) > 0.01 ||
+              (parseFloat(cur.quantity) || 1) !== invQty ||
+              String(cur.item_description || "") !== String(inv.item_description || "")
+            ) {
+              next[existingIdx] = {
+                ...cur,
+                quantity: invQty,
+                rate: invRate,
+                price: invRate,
+                amount: invAmt,
+                _baseRate: invRate,
+                item_description: inv.item_description || cur.item_description || "",
+                invest_bill_no: inv.invest_bill_no || cur.invest_bill_no || "",
+              };
+              updatedCount++;
+            }
+          } else {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        // Other pending investigations / procedures / laundry / kits / consultations
+        const invBillNo = String(inv.invest_bill_no || "").trim();
+        const exists = next.some(it => {
+          const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
+          if (itNameU !== invNameU) return false;
+          const itBillNo = String(it.invest_bill_no || "").trim();
+          if (invBillNo && itBillNo && invBillNo === itBillNo) return true;
+          return Math.abs((parseFloat(it.amount) || 0) - invAmt) < 0.01;
+        });
+        if (!exists) {
+          next.push(investToRow(inv, idx, patientWard));
+          addedCount++;
+        }
+      });
+
+      return next;
+    });
+
+    if (!silentToast) {
+      if (addedCount > 0 || updatedCount > 0) {
+        const parts = [];
+        if (addedCount > 0) parts.push(`${addedCount} new item(s) added`);
+        if (updatedCount > 0) parts.push(`${updatedCount} item(s) updated`);
+        showToast(`✓ Rechecked — ${parts.join(", ")}`);
+      } else {
+        showToast("✓ Rechecked — all medicines, lab, returns & room charges are up to date");
+      }
+    }
+  }, [investToRow, patientWard]);
+
+  const handleRecheckPending = async () => {
+    if (!patient) { showToast("Search a patient first", true); return; }
+    const ipVal = String(patient.ip_number || patient.ipNumber || ipNumber || "").trim();
+    const uhidVal = String(patient.uhid || uhid || "").trim();
+    if (!ipVal && !uhidVal) { showToast("Missing UHID / IP Number", true); return; }
+    setRechecking(true);
+    try {
+      const qs = new URLSearchParams();
+      if (ipVal) qs.set("ipNumber", ipVal);
+      if (uhidVal) qs.set("uhid", uhidVal);
+      const raw = await apiRequest(`${BASE}search-discharge-patient/?${qs.toString()}`, "GET");
+      const res = raw?.success && raw?.data?.success ? raw.data.data : (raw?.success ? raw.data : raw);
+      if (res?.patient) {
+        mergeLivePendingData(res, { silentToast: false });
+      } else {
+        showToast("Could not recheck live pending items", true);
+      }
+    } catch {
+      showToast("Recheck failed — check network", true);
+    } finally {
+      setRechecking(false);
+    }
+  };
 
   const isAlreadyBilled = Boolean(
     editingEst?.status === "Billed" ||
@@ -3206,6 +3333,18 @@ const DischargeBilling = () => {
                     {items.length} item{items.length !== 1 ? "s" : ""}
                     {items.filter(i => i._fromInvest).length > 0 && ` · ${items.filter(i => i._fromInvest).length} from investigation`}
                   </span>
+                )}
+                {patient && (
+                  <Btn
+                    $outline
+                    type="button"
+                    onClick={handleRecheckPending}
+                    disabled={rechecking || saving}
+                    title="Recheck latest medicines, lab investigations, returns & room charges without clearing entered items"
+                    style={{ padding: "4px 10px", fontSize: "0.73rem" }}
+                  >
+                    {rechecking ? <Spinner /> : "🔄"} Recheck
+                  </Btn>
                 )}
               </div>
             </CardHead>
