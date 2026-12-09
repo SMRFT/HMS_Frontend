@@ -269,6 +269,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
     const [dateRange, setDateRange] = useState([dayjs(initialFrom), dayjs(initialTo)]);
     const [loading, setLoading] = useState(false);
     const [payload, setPayload] = useState(null);
+    const [withNabh, setWithNabh] = useState(true);
 
     const loadData = useCallback(async (targetIp = ipNumber, dates = dateRange) => {
         try {
@@ -331,16 +332,21 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
         }
 
         try {
-            const rows = exportList.map(r => ({
-                'Sl No': r.slno,
-                'Bill Date': r.bill_date,
-                'Bill Number': r.bill_number,
-                'NABH Code': r.nabh_code || '',
-                'Item Name': r.itemname,
-                'Qty': r.qty,
-                'Item Cost': r.item_cost,
-                'Bill Amount': r.bill_amount
-            }));
+            const rows = exportList.map(r => {
+                const row = {
+                    'Sl No': r.slno,
+                    'Bill Date': r.bill_date,
+                    'Bill Number': r.bill_number,
+                };
+                if (withNabh) {
+                    row['NABH Code'] = r.nabh_code || '';
+                }
+                row['Item Name'] = withNabh ? r.itemname : (r.billing_itemname || r.itemname);
+                row['Qty'] = r.qty;
+                row['Item Cost'] = r.item_cost;
+                row['Bill Amount'] = r.bill_amount;
+                return row;
+            });
 
             const ws = XLSX.utils.json_to_sheet(rows);
             const wb = XLSX.utils.book_new();
@@ -421,6 +427,34 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                             style={{ height: '36px', borderRadius: '8px' }}
                         />
 
+                        <label
+                            title="Checked: show NABH Code & NABH test name. Unchecked: show billing item name without NABH Code."
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                height: '36px',
+                                padding: '0 10px',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '8px',
+                                background: '#ffffff',
+                                color: '#1e293b',
+                                fontSize: '0.84rem',
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                userSelect: 'none',
+                                whiteSpace: 'nowrap'
+                            }}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={withNabh}
+                                onChange={(e) => setWithNabh(e.target.checked)}
+                                style={{ cursor: 'pointer', accentColor: '#2563eb' }}
+                            />
+                            <span>With NABH</span>
+                        </label>
+
                         <button className="btn-query" onClick={() => loadData()}>
                             <Search size={15} /> Search
                         </button>
@@ -487,7 +521,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                                 <th style={{ width: '40px' }} className="text-center">Slno</th>
                                 <th style={{ width: '90px' }}>Bill Date</th>
                                 <th style={{ width: '100px' }}>Bill Number</th>
-                                <th style={{ width: '85px' }}>NABH Code</th>
+                                {withNabh && <th style={{ width: '85px' }}>NABH Code</th>}
                                 <th>Itemname</th>
                                 <th style={{ width: '50px' }} className="text-center">Qty</th>
                                 <th style={{ width: '90px' }} className="text-right">Item Cost</th>
@@ -497,7 +531,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                         <tbody>
                             {(!Array.isArray(items) || items.length === 0) ? (
                                 <tr>
-                                    <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
+                                    <td colSpan={withNabh ? 8 : 7} style={{ textAlign: 'center', padding: '40px', color: '#64748b', fontSize: '14px', fontWeight: 600 }}>
                                         No record found
                                     </td>
                                 </tr>
@@ -506,8 +540,8 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
                                     <td className="text-center" style={{ fontWeight: 'bold' }}>{it.slno || idx + 1}</td>
                                     <td>{it.bill_date}</td>
                                     <td>{it.bill_number}</td>
-                                    <td>{it.nabh_code || '-'}</td>
-                                    <td>{it.itemname}</td>
+                                    {withNabh && <td>{it.nabh_code || '-'}</td>}
+                                    <td>{withNabh ? it.itemname : (it.billing_itemname || it.itemname)}</td>
                                     <td className="text-center">{it.qty}</td>
                                     <td className="text-right">{Number(it.item_cost || 0).toFixed(2)}</td>
                                     <td className="text-right">{Number(it.bill_amount || 0).toFixed(2)}</td>
@@ -516,7 +550,7 @@ const LabAbstractReportDetailed = ({ embedded = false }) => {
 
                             {Array.isArray(items) && items.length > 0 && (
                                 <tr className="total-row">
-                                    <td colSpan={7} className="text-center" style={{ textAlign: 'center' }}>Total</td>
+                                    <td colSpan={withNabh ? 7 : 6} className="text-center" style={{ textAlign: 'center' }}>Total</td>
                                     <td className="text-right">{Number(totalAmount).toFixed(2)}</td>
                                 </tr>
                             )}
