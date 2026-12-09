@@ -1813,6 +1813,10 @@ const DischargeBilling = () => {
 
   const handleConvertToInsuranceBill = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
+    if (patient.has_pending_advance) {
+      showToast(`Advance payment is Pending (₹${Number(patient.pending_advance_amount || 0).toFixed(2)}). Cannot make discharge billing until Paid.`, true);
+      return;
+    }
     if (!isInsurancePatient) {
       showToast("Convert to Insurance Bill is only available for Insurance patients", true);
       return;
@@ -2635,6 +2639,10 @@ const DischargeBilling = () => {
   // ── Save as Final Bill / Update Bill / Convert Estimate ────────────────────
   const handleSaveBill = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
+    if (patient.has_pending_advance) {
+      showToast(`Advance payment is Pending (₹${Number(patient.pending_advance_amount || 0).toFixed(2)}). Cannot make discharge billing until Paid.`, true);
+      return;
+    }
     if (isInsurancePatient) {
       showToast("Save as Final Bill is only available for Non-Insurance patients", true);
       return;
@@ -3000,6 +3008,19 @@ const DischargeBilling = () => {
                   <Badge $v={editingEst ? "converting" : "billed"}>
                     {editingEst ? `✏️ Editing ${editingEst.bill_no || editingEst.estimate_number || "Record"}` : "✓ Active Admission"}
                   </Badge>
+                  {patient.has_pending_advance && (
+                    <span style={{
+                      fontSize: "0.72rem", fontWeight: 700, padding: "3px 10px",
+                      borderRadius: "12px", background: "#fee2e2", color: "#b91c1c",
+                      border: "1px solid #fecaca"
+                    }}>
+                      ⚠️ Advance Pending: ₹{Number(patient.pending_advance_amount || 0).toFixed(2)}
+                      {Array.isArray(patient.pending_advance_bills) && patient.pending_advance_bills.length > 0
+                        ? ` (${patient.pending_advance_bills.join(", ")})`
+                        : ""}
+                      {" "}— Clear before billing
+                    </span>
+                  )}
                 </div>
               ) : (
                 <span style={{ fontSize: "0.74rem", color: T.textMuted }}>Enter UHID or IP to search</span>
@@ -3290,18 +3311,20 @@ const DischargeBilling = () => {
               <Btn
                 $primary
                 onClick={handleConvertToInsuranceBill}
-                disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || !isInsurancePatient}
+                disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || !isInsurancePatient || Boolean(patient?.has_pending_advance)}
                 style={{
-                  background: !isInsurancePatient
+                  background: (!isInsurancePatient || patient?.has_pending_advance)
                     ? "#94a3b8"
                     : "linear-gradient(135deg, #0f766e 0%, #0d9488 100%)",
-                  boxShadow: !isInsurancePatient ? "none" : "0 2px 6px rgba(15,118,110,0.3)",
-                  cursor: !isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                  opacity: !isInsurancePatient ? 0.55 : 1
+                  boxShadow: (!isInsurancePatient || patient?.has_pending_advance) ? "none" : "0 2px 6px rgba(15,118,110,0.3)",
+                  cursor: !isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                  opacity: (!isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                 }}
                 title={
                   !patient
                     ? "Search a patient first"
+                    : patient.has_pending_advance
+                    ? "Disabled — Advance payment is Pending"
                     : !isInsurancePatient
                     ? "Only available for Insurance patients"
                     : patient.ward_status !== "Sent for billing"
@@ -3315,16 +3338,18 @@ const DischargeBilling = () => {
                 <Btn
                   $purple
                   onClick={handleSaveBill}
-                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient}
+                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient || Boolean(patient?.has_pending_advance)}
                   style={{
-                    background: isInsurancePatient ? "#94a3b8" : undefined,
-                    boxShadow: isInsurancePatient ? "none" : undefined,
-                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                    opacity: isInsurancePatient ? 0.55 : 1
+                    background: (isInsurancePatient || patient?.has_pending_advance) ? "#94a3b8" : undefined,
+                    boxShadow: (isInsurancePatient || patient?.has_pending_advance) ? "none" : undefined,
+                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                    opacity: (isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                   }}
                   title={
                     !patient
                       ? "Search a patient first"
+                      : patient.has_pending_advance
+                      ? "Disabled — Advance payment is Pending"
                       : isInsurancePatient
                       ? "Only available for Non-Insurance patients"
                       : patient.ward_status !== "Sent for billing"
@@ -3338,16 +3363,18 @@ const DischargeBilling = () => {
                 <Btn
                   $primary
                   onClick={handleSaveBill}
-                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient}
+                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient || Boolean(patient?.has_pending_advance)}
                   style={{
-                    background: isInsurancePatient ? "#94a3b8" : undefined,
-                    boxShadow: isInsurancePatient ? "none" : undefined,
-                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                    opacity: isInsurancePatient ? 0.55 : 1
+                    background: (isInsurancePatient || patient?.has_pending_advance) ? "#94a3b8" : undefined,
+                    boxShadow: (isInsurancePatient || patient?.has_pending_advance) ? "none" : undefined,
+                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                    opacity: (isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                   }}
                   title={
                     !patient
                       ? "Search a patient first"
+                      : patient.has_pending_advance
+                      ? "Disabled — Advance payment is Pending"
                       : isInsurancePatient
                       ? "Only available for Non-Insurance patients"
                       : patient.ward_status !== "Sent for billing"
