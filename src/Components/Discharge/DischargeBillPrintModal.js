@@ -612,8 +612,12 @@ const NormalBillSheet = ({
     if (isBreakdown && labInvestigations.length > 0 && (name === "LAB CHARGES" || name === "LABORATORY CHARGES" || name === "LAB INVESTIGATIONS")) {
       return;
     }
-    // In STANDARD mode: consolidate all lab items into a single LAB CHARGES row
-    if (!isBreakdown && isLabItem(it)) {
+    // In STANDARD mode: consolidate all lab items into a single LAB CHARGES row (non-insurance only)
+    const isInsCustomer = Boolean(
+      bill.is_insurance_bill ||
+      String(bill.customer_type || pd.customer_type || "").toUpperCase().includes("INSURANCE")
+    );
+    if (!isBreakdown && !isInsCustomer && isLabItem(it)) {
       consolidatedLabAmt += parseFloat(it.amount) || 0;
       return;
     }
@@ -1223,7 +1227,7 @@ const InsuranceClaimSheet = ({
   }
 
   const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
-  if (isInsBreakdown && labInvestigations.length > 0) {
+  if (labInvestigations.length > 0) {
     const nonLabInvest = (groups["INVESTIGATIONS / LABORATORY CHARGES"] || []).filter(it => {
       const n = String(it.itemName || it.name || "").trim().toUpperCase();
       return n !== "LAB CHARGES" && n !== "LABORATORY CHARGES" && n !== "LAB INVESTIGATIONS";
@@ -1238,26 +1242,6 @@ const InsuranceClaimSheet = ({
       rate: parseFloat(lab.rate || lab.price || 0),
     }));
     groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest, ...itemizedLab];
-  } else if (!isInsBreakdown) {
-    const currentInvest = groups["INVESTIGATIONS / LABORATORY CHARGES"] || [];
-    const nonLabInvest = currentInvest.filter(it => !isLabItem(it));
-    const labSumFromItems = currentInvest
-      .filter(it => isLabItem(it))
-      .reduce((s, it) => s + (parseFloat(it.amount) || 0), 0);
-    const totalLabForIns = labSumFromItems > 0
-      ? labSumFromItems
-      : labInvestigations.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0);
-    groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest];
-    if (totalLabForIns > 0) {
-      groups["INVESTIGATIONS / LABORATORY CHARGES"].push({
-        itemName: "LAB CHARGES",
-        nabh_code: "-",
-        doctor: "",
-        amount: totalLabForIns,
-        quantity: 1,
-        rate: totalLabForIns,
-      });
-    }
   }
 
   const impAmt = parseFloat(bill.implant_amount) || 0;
