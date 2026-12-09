@@ -1248,6 +1248,54 @@ const EditImpressionTitle = styled.div`
     content: "📝";
   }
 `;
+const HeadingBox = styled.div`
+  background: linear-gradient(135deg, #f8fffe 0%, #e8f5e9 100%);
+  border: 1.5px solid #b2dfdb;
+  border-left: 4px solid #00897b;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+`;
+const HeadingHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+`;
+const HeadingBadge = styled.span`
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 20px;
+  background: ${(p) => (p.edited ? "#fff3e0" : "#e0f2f1")};
+  color: ${(p) => (p.edited ? "#e65100" : "#00695c")};
+  border: 1px solid ${(p) => (p.edited ? "#ffcc80" : "#b2dfdb")};
+`;
+const HeadingDisplay = styled.div`
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #004d40;
+  word-break: break-word;
+`;
+const HeadingInput = styled.input`
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid #00897b;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #004d40;
+  background: white;
+  box-sizing: border-box;
+  &:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 137, 123, 0.14);
+  }
+`;
 const SectionsHeader = styled.div`
   display: flex;
   align-items: center;
@@ -2140,6 +2188,14 @@ const TableEditor = ({ entry, onChange }) => {
 // ─── buildSectionsFromValueDetails ───────────────────────────────────────────
 
 // This function already does this correctly — verify the tableNameMap logic:
+const getEffectiveHeading = (row) => {
+  const editedHeading = row?.report?.heading;
+  if (editedHeading && String(editedHeading).trim()) {
+    return String(editedHeading).trim();
+  }
+  return String(row?.radiology_format?.heading || "").trim();
+};
+
 const buildSectionsFromValueDetails = (
   valuedetails,
   titleMap = null,
@@ -2614,7 +2670,12 @@ const handlePrintReport = async (row, withLetterpad = true) => {
 
     const centerX = leftMargin + contentWidth / 2;
     const department = row.department ? row.department.toUpperCase() : "";
-    const headingStr = row.heading ? row.heading.toUpperCase() : "";
+    const resolvedHeading =
+      (row.report?.heading && String(row.report.heading).trim()) ||
+      row.heading ||
+      row.radiology_format?.heading ||
+      "";
+    const headingStr = resolvedHeading ? resolvedHeading.toUpperCase() : "";
     const subHeading = row.sub_heading || "";
 
     // ── Heading block: department / PNA / heading / sub-heading ───────────────
@@ -3295,6 +3356,21 @@ const Modal = ({ row, onClose }) => {
               </InfoChip>
             )}
           </InfoBanner>
+          {getEffectiveHeading(row) && (
+            <HeadingBox>
+              <HeadingHeader>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <SectionsTitle>Report Heading</SectionsTitle>
+                  {row.report?.heading && String(row.report.heading).trim() ? (
+                    <HeadingBadge edited>Edited</HeadingBadge>
+                  ) : (
+                    <HeadingBadge>From Format</HeadingBadge>
+                  )}
+                </div>
+              </HeadingHeader>
+              <HeadingDisplay>{getEffectiveHeading(row)}</HeadingDisplay>
+            </HeadingBox>
+          )}
           {isANCRow(row) && <ANCDisplayBlock row={row} />}
           {sections.length > 0 && (
             <>
@@ -3339,6 +3415,10 @@ const Modal = ({ row, onClose }) => {
 
 const EditModal = ({ row, onClose, onSave }) => {
   const report = row.report;
+  const defaultHeading = String(row.radiology_format?.heading || "").trim();
+  const savedHeading = String(report?.heading || "").trim();
+  const [heading, setHeading] = useState(savedHeading || defaultHeading);
+  const [isEditingHeading, setIsEditingHeading] = useState(false);
   const [sections, setSections] = useState(() =>
     buildSectionsFromValueDetails(
       report?.valuedetails,
@@ -3390,7 +3470,15 @@ const EditModal = ({ row, onClose, onSave }) => {
       value: s.isTable ? s.value : s.value,
       isTable: s.isTable,
     }));
-    await onSave(impression, apiSections, isANCRow(row) ? editAncFields : null);
+    const trimmedHeading = heading.trim();
+    const isHeadingEdited =
+      Boolean(trimmedHeading) && trimmedHeading !== defaultHeading;
+    await onSave(
+      impression,
+      apiSections,
+      isANCRow(row) ? editAncFields : null,
+      isHeadingEdited ? trimmedHeading : "",
+    );
     setSaving(false);
   };
 
@@ -3427,6 +3515,75 @@ const EditModal = ({ row, onClose, onSave }) => {
               </InfoChipValue>
             </InfoChip>
           </InfoBanner>
+          <HeadingBox>
+            <HeadingHeader>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                <SectionsTitle>Report Heading</SectionsTitle>
+                {heading.trim() && heading.trim() !== defaultHeading ? (
+                  <HeadingBadge edited>Edited</HeadingBadge>
+                ) : defaultHeading ? (
+                  <HeadingBadge>From Format</HeadingBadge>
+                ) : null}
+              </div>
+              <div style={{ display: "flex", gap: "0.45rem" }}>
+                {isEditingHeading ? (
+                  <SmallBtn
+                    type="button"
+                    bg="linear-gradient(135deg,#00897b,#00695c)"
+                    color="white"
+                    onClick={() => setIsEditingHeading(false)}
+                  >
+                    ✓ Done
+                  </SmallBtn>
+                ) : (
+                  <SmallBtn
+                    type="button"
+                    bg="linear-gradient(135deg,#00897b,#00695c)"
+                    color="white"
+                    onClick={() => setIsEditingHeading(true)}
+                  >
+                    ✏️ Edit
+                  </SmallBtn>
+                )}
+                {heading.trim() !== defaultHeading && (
+                  <SmallBtn
+                    type="button"
+                    bg="#f5f5f5"
+                    color="#555"
+                    onClick={() => {
+                      setHeading(defaultHeading);
+                      setIsEditingHeading(false);
+                    }}
+                  >
+                    ↺ Reset
+                  </SmallBtn>
+                )}
+              </div>
+            </HeadingHeader>
+            {isEditingHeading ? (
+              <HeadingInput
+                type="text"
+                value={heading}
+                autoFocus
+                placeholder="Enter report heading…"
+                onChange={(e) => setHeading(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    setIsEditingHeading(false);
+                  }
+                }}
+              />
+            ) : (
+              <HeadingDisplay>
+                {heading.trim() || (
+                  <span style={{ color: "#999", fontWeight: 500, fontStyle: "italic" }}>
+                    No heading set in format — click Edit to add
+                  </span>
+                )}
+              </HeadingDisplay>
+            )}
+          </HeadingBox>
           {isANCRow(row) && (
             <ANCEditBlock
               row={row}
@@ -4047,7 +4204,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
       pnaDetails: rf.pna_details || [],
       desclaimer: rf.desclaimer || [],
       department: rf.department || "",
-      heading: rf.heading || "",
+      heading: getEffectiveHeading(row),
       sub_heading: rf.sub_heading || "",
     };
   };
@@ -4509,7 +4666,12 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
     }
   };
 
-  const handleSaveEdit = async (newImpression, newSections, newAncFields) => {
+  const handleSaveEdit = async (
+    newImpression,
+    newSections,
+    newAncFields,
+    newHeading,
+  ) => {
     try {
       const apiSections = newSections.map((s) => {
         if (s.isTable) {
@@ -4528,6 +4690,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
           impression: newImpression,
           sections: apiSections,
           billTypeNo: editingRow.billTypeNo || selectedBillType,
+          heading: newHeading ?? "",
           ...(newAncFields && { anc_fields: newAncFields }),
         },
       );
@@ -4542,6 +4705,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
               report: {
                 ...r.report,
                 impression: newImpression,
+                heading: newHeading ? newHeading : null,
                 valuedetails: {
                   ...r.report?.valuedetails,
                   value: apiSections,

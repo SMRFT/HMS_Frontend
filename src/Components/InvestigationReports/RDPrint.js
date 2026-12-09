@@ -1165,7 +1165,11 @@ const printRadiologyReportHTML = (row) => {
   const rf = row.radiology_format || {};
   const pnaDetails = rf.pna_details || [];
   const disclaimer = rf.desclaimer || [];
-  const heading = rf.heading || row.itemName || "";
+  const heading =
+    (row.report?.heading && String(row.report.heading).trim()) ||
+    rf.heading ||
+    row.itemName ||
+    "";
   const subHeading = rf.sub_heading || "";
   const impression = row.report?.impression || "";
   const sections = row.report?.valuedetails?.value || [];
