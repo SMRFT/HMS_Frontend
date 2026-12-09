@@ -243,7 +243,7 @@ const FrontOfficeReportTable = ({
 
   useEffect(() => {
     if (typeof onBillTypesLoaded !== "function") return;
-    if (reportType !== "cash_and_credit_records" && reportType !== "op_pharmacy_bills") {
+    if (!["cash_and_credit_records", "op_pharmacy_bills", "investigation_patient_register"].includes(reportType)) {
       onBillTypesLoaded([]);
       return;
     }
@@ -328,8 +328,9 @@ const FrontOfficeReportTable = ({
           const target = billType.trim().toLowerCase();
           const sh = String(r.sub_head || "").trim().toLowerCase();
           const bt = String(r.bill_type || "").trim().toLowerCase();
+          const btNo = String(r.bill_type_no || "").trim().toLowerCase();
           const st = String(r.stream || "").trim().toLowerCase();
-          if (sh !== target && bt !== target && st !== target) return false;
+          if (sh !== target && bt !== target && btNo !== target && st !== target) return false;
         }
       }
       return true;
