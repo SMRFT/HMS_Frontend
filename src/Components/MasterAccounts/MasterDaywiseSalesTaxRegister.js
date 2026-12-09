@@ -398,6 +398,19 @@ const MasterDaywiseSalesTaxRegister = ({
                 <div style={{ padding: "60px", textAlign: "center" }}><Spin size="large" /></div>
             ) : (
                 <div id="printable-daywise-gst" style={{ width: "100%" }}>
+                    <style>{`
+                        @media print {
+                            #printable-daywise-gst table {
+                                width: 100% !important;
+                                font-size: 6.8px !important;
+                                line-height: 1.15 !important;
+                            }
+                            #printable-daywise-gst th,
+                            #printable-daywise-gst td {
+                                padding: 1.5px 1.5px !important;
+                            }
+                        }
+                    `}</style>
                     {/* Only render header in standalone full-page view; A4MultiPageViewer renders its own official letterhead */}
                     {!isModalView && (
                         <ReportPrintHeader 
@@ -409,13 +422,13 @@ const MasterDaywiseSalesTaxRegister = ({
                     )}
 
                     {/* High-Definition 100% Fit Formal A4 Table Container (Zero Horizontal Overflow) */}
-                    <div style={{ width: "100%", overflowX: isModalView ? "auto" : "auto" }}>
+                    <div style={{ width: "100%", overflowX: isModalView ? "hidden" : "auto", boxSizing: "border-box" }}>
                         <table 
                             style={{ 
                                 width: "100%", 
                                 borderCollapse: "collapse",
-                                fontSize: isModalView ? "9px" : "11px",
-                                lineHeight: "1.25",
+                                fontSize: isModalView ? "6.6px" : "11px",
+                                lineHeight: isModalView ? "1.15" : "1.25",
                                 tableLayout: "auto",
                                 color: "#000000",
                                 border: "1.5px solid #334155"
@@ -423,10 +436,10 @@ const MasterDaywiseSalesTaxRegister = ({
                         >
                             <thead>
                                 <tr style={{ background: "#f1f5f9", borderTop: "1.5px solid #334155", borderBottom: "1px solid #334155" }}>
-                                    <th rowSpan="2" style={{ textAlign: "center", width: "20px", padding: isModalView ? "2px 1px" : "3px 2px", border: "1px solid #94a3b8" }}>#</th>
-                                    <th rowSpan="2" style={{ width: "56px", padding: isModalView ? "2px 2px" : "3px 3px", whiteSpace: "nowrap", border: "1px solid #94a3b8" }}>Date</th>
-                                    <th rowSpan="2" style={{ width: "95px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Particulars</th>
-                                    <th rowSpan="2" style={{ width: "80px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Bill Numbers</th>
+                                    <th rowSpan="2" style={{ textAlign: "center", padding: isModalView ? "2px 1.5px" : "3px 2px", border: "1px solid #94a3b8" }}>#</th>
+                                    <th rowSpan="2" style={{ padding: isModalView ? "2px 2px" : "3px 3px", whiteSpace: "nowrap", border: "1px solid #94a3b8" }}>Date</th>
+                                    <th rowSpan="2" style={{ maxWidth: isModalView ? "68px" : "120px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Particulars</th>
+                                    <th rowSpan="2" style={{ maxWidth: isModalView ? "62px" : "100px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2px solid #334155" }}>Bill Numbers</th>
                                     <th colSpan="2" style={{ textAlign: "center", background: "#f8fafc", padding: "3px 2px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Exempted</th>
                                     
                                     {/* 5% Slab Header */}
@@ -458,43 +471,43 @@ const MasterDaywiseSalesTaxRegister = ({
                                 </tr>
                                 <tr style={{ background: "#f8fafc", borderBottom: "2px solid #334155" }}>
                                     {/* Exempted Subheaders */}
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
 
                                     {/* 5% Slab Subheaders */}
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#047857" }}>SGST (2.5%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#047857" }}>CGST (2.5%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#047857" }}>SGST (2.5%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#047857" }}>CGST (2.5%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
 
                                     {/* 12% Slab Subheaders */}
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#b45309" }}>SGST (6%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#b45309" }}>CGST (6%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#b45309" }}>SGST (6%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#b45309" }}>CGST (6%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
 
                                     {/* 18% Slab Subheaders */}
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#6d28d9" }}>SGST (9%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#6d28d9" }}>CGST (9%)</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#6d28d9" }}>SGST (9%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#6d28d9" }}>CGST (9%)</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
 
                                     {/* 28% Slab Subheaders if active */}
                                     {has28Slab && (
                                         <>
-                                            <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
-                                            <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#9333ea" }}>SGST (14%)</th>
-                                            <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", color: "#9333ea" }}>CGST (14%)</th>
-                                            <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
+                                            <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Taxable</th>
+                                            <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#9333ea" }}>SGST (14%)</th>
+                                            <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", color: "#9333ea" }}>CGST (14%)</th>
+                                            <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Total</th>
                                         </>
                                     )}
 
                                     {/* Grand Total Subheaders */}
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", fontWeight: "700" }}>Taxable</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700", color: "#0369a1" }}>SGST</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700", color: "#0369a1" }}>CGST</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700" }}>Total GST</th>
-                                    <th style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", fontWeight: "800" }}>Net Amount</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", fontWeight: "700" }}>Taxable</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700", color: "#0369a1" }}>SGST</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700", color: "#0369a1" }}>CGST</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", fontWeight: "700" }}>Total GST</th>
+                                    <th style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", fontWeight: "800" }}>Net Amount</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -514,49 +527,49 @@ const MasterDaywiseSalesTaxRegister = ({
                                         return (
                                             <tr key={idx} style={{ background: idx % 2 === 0 ? "#ffffff" : "#fcfcfd" }}>
                                                 {/* Meta Columns */}
-                                                <td style={{ textAlign: "center", color: "#64748b", padding: isModalView ? "2px 1px" : "3px 2px", border: "1px solid #94a3b8" }}>{idx + 1}</td>
-                                                <td style={{ fontWeight: "700", whiteSpace: "nowrap", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>{row.bill_date}</td>
-                                                <td style={{ fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{row.bill_name || "—"}</td>
-                                                <td style={{ fontSize: isModalView ? "6.8px" : "9.5px", color: "#475569", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>{row.bills || "—"}</td>
+                                                <td style={{ textAlign: "center", color: "#64748b", padding: isModalView ? "1.5px 1px" : "3px 2px", border: "1px solid #94a3b8" }}>{idx + 1}</td>
+                                                <td style={{ fontWeight: "700", whiteSpace: "nowrap", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>{row.bill_date}</td>
+                                                <td style={{ fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: isModalView ? "normal" : "nowrap", wordBreak: "break-word" }}>{row.bill_name || "—"}</td>
+                                                <td style={{ fontSize: isModalView ? "5.8px" : "9.5px", color: "#475569", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2px solid #334155", wordBreak: "break-word" }}>{row.bills || "—"}</td>
 
                                                 {/* Exempted */}
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.exempted?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.exempted?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.exempted?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.exempted?.total || 0)}</td>
 
                                                 {/* 5% Slab */}
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#047857", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.sgst || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#047857", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.cgst || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#047857", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.sgst || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#047857", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.cgst || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_5?.total || 0)}</td>
 
                                                 {/* 12% Slab */}
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#b45309", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.sgst || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#b45309", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.cgst || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#b45309", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.sgst || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#b45309", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.cgst || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_12?.total || 0)}</td>
 
                                                 {/* 18% Slab */}
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#6d28d9", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.sgst || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#6d28d9", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.cgst || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#6d28d9", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.sgst || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#6d28d9", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.cgst || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_18?.total || 0)}</td>
 
                                                 {/* 28% Slab if active */}
                                                 {has28Slab && (
                                                     <>
-                                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.taxable || 0)}</td>
-                                                        <td style={{ textAlign: "right", color: "#9333ea", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.sgst || 0)}</td>
-                                                        <td style={{ textAlign: "right", color: "#9333ea", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.cgst || 0)}</td>
-                                                        <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.total || 0)}</td>
+                                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.taxable || 0)}</td>
+                                                        <td style={{ textAlign: "right", color: "#9333ea", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.sgst || 0)}</td>
+                                                        <td style={{ textAlign: "right", color: "#9333ea", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.cgst || 0)}</td>
+                                                        <td style={{ textAlign: "right", fontWeight: "600", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.rate_28?.total || 0)}</td>
                                                     </>
                                                 )}
 
                                                 {/* Grand Total */}
-                                                <td style={{ textAlign: "right", fontWeight: "700", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.total?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.total?.sgst || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.total?.cgst || 0)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(totGst)}</td>
-                                                <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.total?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "700", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.total?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.total?.sgst || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(row.total?.cgst || 0)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(totGst)}</td>
+                                                <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a", padding: isModalView ? "1.5px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(row.total?.total || 0)}</td>
                                             </tr>
                                         );
                                     })
@@ -568,43 +581,43 @@ const MasterDaywiseSalesTaxRegister = ({
                                         <td colSpan="4" style={{ textAlign: "right", fontWeight: "800", padding: isModalView ? "3px 4px" : "5px 6px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>GRAND TOTAL:</td>
                                         
                                         {/* Exempted Grand Total */}
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.exempted?.taxable || 0)}</td>
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.exempted?.total || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.exempted?.taxable || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.exempted?.total || 0)}</td>
                                         
                                         {/* 5% Grand Total */}
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.taxable || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#047857", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.sgst || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#047857", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.cgst || 0)}</td>
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.total || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.taxable || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#047857", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.sgst || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#047857", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.cgst || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_5?.total || 0)}</td>
                                         
                                         {/* 12% Grand Total */}
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.taxable || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#b45309", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.sgst || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#b45309", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.cgst || 0)}</td>
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.total || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.taxable || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#b45309", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.sgst || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#b45309", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.cgst || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_12?.total || 0)}</td>
                                         
                                         {/* 18% Grand Total */}
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.taxable || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#6d28d9", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.sgst || 0)}</td>
-                                        <td style={{ textAlign: "right", color: "#6d28d9", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.cgst || 0)}</td>
-                                        <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.total || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.taxable || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#6d28d9", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.sgst || 0)}</td>
+                                        <td style={{ textAlign: "right", color: "#6d28d9", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.cgst || 0)}</td>
+                                        <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_18?.total || 0)}</td>
                                         
                                         {/* 28% Grand Total if active */}
                                         {has28Slab && (
                                             <>
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.taxable || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#9333ea", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.sgst || 0)}</td>
-                                                <td style={{ textAlign: "right", color: "#9333ea", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.cgst || 0)}</td>
-                                                <td style={{ textAlign: "right", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.total || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.taxable || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#9333ea", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.sgst || 0)}</td>
+                                                <td style={{ textAlign: "right", color: "#9333ea", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.cgst || 0)}</td>
+                                                <td style={{ textAlign: "right", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.rate_28?.total || 0)}</td>
                                             </>
                                         )}
 
                                         {/* Grand Total Footer Cells */}
-                                        <td style={{ textAlign: "right", fontWeight: "800", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.taxable || 0)}</td>
-                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.sgst || 0)}</td>
-                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.cgst || 0)}</td>
-                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR((activeGt.total?.sgst || 0) + (activeGt.total?.cgst || 0))}</td>
-                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a", padding: isModalView ? "2px 2px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.total || 0)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: "800", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderLeft: "2.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.taxable || 0)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.sgst || 0)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.cgst || 0)}</td>
+                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0369a1", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", whiteSpace: "nowrap" }}>{formatINR((activeGt.total?.sgst || 0) + (activeGt.total?.cgst || 0))}</td>
+                                        <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a", padding: isModalView ? "1.5px 1.5px" : "5px 3px", border: "1px solid #94a3b8", borderRight: "1.5px solid #334155", whiteSpace: "nowrap" }}>{formatINR(activeGt.total?.total || 0)}</td>
                                     </tr>
                                 </tfoot>
                             )}

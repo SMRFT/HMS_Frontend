@@ -1789,6 +1789,7 @@ const DischargeBilling = () => {
   const [newItem, setNewItem] = useState(EMPTY_ITEM);
   const [form, setFormRaw] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [editingEst, setEditingEst] = useState(null);
   const [printBillModal, setPrintBillModal] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -1813,6 +1814,10 @@ const DischargeBilling = () => {
 
   const handleConvertToInsuranceBill = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
+    if (patient.has_pending_advance) {
+      showToast(`Advance payment is Pending (₹${Number(patient.pending_advance_amount || 0).toFixed(2)}). Cannot make discharge billing until Paid.`, true);
+      return;
+    }
     if (!isInsurancePatient) {
       showToast("Convert to Insurance Bill is only available for Insurance patients", true);
       return;
@@ -2535,77 +2540,7 @@ const DischargeBilling = () => {
         const res = raw?.success && raw?.data?.success ? raw.data.data : (raw?.success ? raw.data : raw);
         const p = res?.patient;
         if (p) {
-          const isPIssue = Boolean(
-            (p.customer_type && String(p.customer_type).trim().toUpperCase().includes("INSURANCE")) ||
-            (p.patient_type && String(p.patient_type).trim().toUpperCase().includes("INSURANCE"))
-          );
-          setPatient(prev => ({
-            ...prev,
-            ...p,
-            patient_name: p.patient_name || prev?.patient_name,
-            doctor: p.doctor || prev?.doctor,
-            admission_date: p.admission_date || prev?.admission_date,
-            room_no: p.room_no || prev?.room_no,
-            total_days: p.total_days ?? prev?.total_days,
-            mobile: p.mobile || prev?.mobile,
-            customer_type: p.customer_type || prev?.customer_type,
-            patient_type: p.customer_type || p.patient_type || prev?.patient_type,
-            company: isPIssue ? (p.company || prev?.company) : "",
-            address: p.address || prev?.address,
-            guardian: p.guardian || prev?.guardian,
-          }));
-          setInsuranceData({
-            isInsuranceBill: isPIssue,
-            claimNumber: isPIssue ? (p.claim_number || p.referral_number || "") : "",
-            idCardNumber: isPIssue ? (p.id_card_number || p.card_no || "") : "",
-            insuranceBillNumber: isPIssue ? (p.insurance_bill_number || "") : "",
-            companyName: isPIssue ? (p.company || p.company_code || p.insurance_company || "") : "",
-          });
-          const liveMedAmt = parseFloat(p.medicines_amount) || 0;
-          if (liveMedAmt > 0) {
-            setFormRaw(f => ({ ...f, medicines: String(liveMedAmt) }));
-            setItems(prevItems => {
-              let foundMed = false;
-              const updated = prevItems.map(it => {
-                const iname = String(it.itemName || it.name || "").trim().toUpperCase();
-                if (iname === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling") {
-                  foundMed = true;
-                  return {
-                    ...it,
-                    rate: String(liveMedAmt),
-                    price: liveMedAmt,
-                    amount: liveMedAmt,
-                    _baseRate: liveMedAmt,
-                  };
-                }
-                return it;
-              });
-              if (!foundMed) {
-                updated.push({
-                  ...EMPTY_ITEM,
-                  itemName: "MEDICINE CHARGES",
-                  name: "MEDICINE CHARGES",
-                  code: "04009",
-                  price: liveMedAmt,
-                  rate: String(liveMedAmt),
-                  quantity: 1,
-                  discount: 0,
-                  amount: liveMedAmt,
-                  ward: "SEMI-PRIVATE WARD",
-                  billTypeNo: "PHARM01",
-                  bill_type: 13,
-                  doctor: p.doctor || "",
-                  payment_status: "Billed",
-                  package_name: "",
-                  source: "hospital_pharmacybilling",
-                  category: "MEDICINE / PHARMACY CHARGES",
-                  _baseRate: liveMedAmt,
-                  _key: `live_med_${Date.now()}`,
-                });
-              }
-              return updated;
-            });
-          }
+          mergeLivePendingData(res, { silentToast: true });
         }
       } catch (err) {
         console.error("Failed to fetch full patient details on edit:", err);
@@ -2615,6 +2550,202 @@ const DischargeBilling = () => {
     const refStr = est.bill_no || est.estimate_number || "";
     showToast(`✏️ Record ${refStr} loaded — edit & save`);
   }, []);
+
+  const mergeLivePendingData = useCallback((res, { silentToast = false } = {}) => {
+    const p = res?.patient;
+    if (!p) return;
+
+    const isPIssue = Boolean(
+      (p.customer_type && String(p.customer_type).trim().toUpperCase().includes("INSURANCE")) ||
+      (p.patient_type && String(p.patient_type).trim().toUpperCase().includes("INSURANCE"))
+    );
+    const liveMeds = res?.pharmacy_medicines || p.pharmacy_medicines || [];
+    const liveLabs = res?.lab_investigations || p.lab_investigations || [];
+
+    setPatient(prev => ({
+      ...prev,
+      ...p,
+      patient_name: p.patient_name || prev?.patient_name,
+      doctor: p.doctor || prev?.doctor,
+      admission_date: p.admission_date || prev?.admission_date,
+      room_no: p.room_no || prev?.room_no,
+      total_days: p.total_days ?? prev?.total_days,
+      mobile: p.mobile || prev?.mobile,
+      customer_type: p.customer_type || prev?.customer_type,
+      patient_type: p.customer_type || p.patient_type || prev?.patient_type,
+      company: isPIssue ? (p.company || prev?.company) : "",
+      address: p.address || prev?.address,
+      guardian: p.guardian || prev?.guardian,
+      pharmacy_medicines: liveMeds.length > 0 ? liveMeds : (prev?.pharmacy_medicines || []),
+      lab_investigations: liveLabs.length > 0 ? liveLabs : (prev?.lab_investigations || []),
+    }));
+    setInsuranceData(prev => ({
+      isInsuranceBill: isPIssue,
+      claimNumber: isPIssue ? (prev.claimNumber || p.claim_number || p.referral_number || "") : "",
+      idCardNumber: isPIssue ? (prev.idCardNumber || p.id_card_number || p.card_no || "") : "",
+      insuranceBillNumber: isPIssue ? (prev.insuranceBillNumber || p.insurance_bill_number || "") : "",
+      companyName: isPIssue ? (prev.companyName || p.company || p.company_code || p.insurance_company || "") : "",
+    }));
+
+    const liveMedAmt = parseFloat(p.medicines_amount) || 0;
+    const liveAdvAmt = p.advance_amount != null ? parseFloat(p.advance_amount) : null;
+    const liveRetAmt = p.sales_return != null ? parseFloat(p.sales_return) : null;
+    const liveImpAmt = p.implant_amount != null ? parseFloat(p.implant_amount) : null;
+
+    setFormRaw(f => ({
+      ...f,
+      ...(liveMedAmt > 0 ? { medicines: String(liveMedAmt) } : {}),
+      ...(liveAdvAmt != null && !isNaN(liveAdvAmt) ? { advance_amount: String(liveAdvAmt) } : {}),
+      ...(liveRetAmt != null && !isNaN(liveRetAmt) ? { sales_return: String(liveRetAmt) } : {}),
+      ...(liveImpAmt != null && liveImpAmt > 0 ? { implant_amount: String(liveImpAmt) } : {}),
+    }));
+
+    const liveInvest = Array.isArray(res?.invest_items) ? res.invest_items : [];
+    let addedCount = 0;
+    let updatedCount = 0;
+
+    setItems(prevItems => {
+      const next = [...prevItems];
+      const isMedRow = it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling";
+      };
+      const isLabSummaryRow = it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n === "LAB CHARGES" || n === "LABORATORY CHARGES";
+      };
+      const isRoomSrvRow = it =>
+        it.source === "hospital_room_services" || String(it.invest_bill_no || "").startsWith("ROOM-");
+
+      liveInvest.forEach((inv, idx) => {
+        const invNameU = String(inv.itemName || inv.name || "").trim().toUpperCase();
+        const invAmt = parseFloat(inv.amount) || 0;
+        const invQty = parseFloat(inv.quantity) || 1;
+        const invRate = parseFloat(inv.rate != null ? inv.rate : (inv.price || 0)) || 0;
+
+        if (isMedRow(inv)) {
+          const existingIdx = next.findIndex(isMedRow);
+          if (existingIdx >= 0) {
+            if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                rate: String(invAmt),
+                price: invAmt,
+                amount: invAmt,
+                _baseRate: invAmt,
+              };
+              updatedCount++;
+            }
+          } else if (invAmt > 0) {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        if (isLabSummaryRow(inv)) {
+          const existingIdx = next.findIndex(isLabSummaryRow);
+          if (existingIdx >= 0) {
+            if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                rate: String(invAmt),
+                price: invAmt,
+                amount: invAmt,
+                _baseRate: invAmt,
+              };
+              updatedCount++;
+            }
+          } else if (invAmt > 0) {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        if (isRoomSrvRow(inv)) {
+          const existingIdx = next.findIndex(
+            it => isRoomSrvRow(it) && String(it.itemName || it.name || "").trim().toUpperCase() === invNameU
+          );
+          if (existingIdx >= 0) {
+            const cur = next[existingIdx];
+            if (
+              Math.abs((parseFloat(cur.amount) || 0) - invAmt) > 0.01 ||
+              (parseFloat(cur.quantity) || 1) !== invQty ||
+              String(cur.item_description || "") !== String(inv.item_description || "")
+            ) {
+              next[existingIdx] = {
+                ...cur,
+                quantity: invQty,
+                rate: invRate,
+                price: invRate,
+                amount: invAmt,
+                _baseRate: invRate,
+                item_description: inv.item_description || cur.item_description || "",
+                invest_bill_no: inv.invest_bill_no || cur.invest_bill_no || "",
+              };
+              updatedCount++;
+            }
+          } else {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        // Other pending investigations / procedures / laundry / kits / consultations
+        const invBillNo = String(inv.invest_bill_no || "").trim();
+        const exists = next.some(it => {
+          const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
+          if (itNameU !== invNameU) return false;
+          const itBillNo = String(it.invest_bill_no || "").trim();
+          if (invBillNo && itBillNo && invBillNo === itBillNo) return true;
+          return Math.abs((parseFloat(it.amount) || 0) - invAmt) < 0.01;
+        });
+        if (!exists) {
+          next.push(investToRow(inv, idx, patientWard));
+          addedCount++;
+        }
+      });
+
+      return next;
+    });
+
+    if (!silentToast) {
+      if (addedCount > 0 || updatedCount > 0) {
+        const parts = [];
+        if (addedCount > 0) parts.push(`${addedCount} new item(s) added`);
+        if (updatedCount > 0) parts.push(`${updatedCount} item(s) updated`);
+        showToast(`✓ Rechecked — ${parts.join(", ")}`);
+      } else {
+        showToast("✓ Rechecked — all medicines, lab, returns & room charges are up to date");
+      }
+    }
+  }, [investToRow, patientWard]);
+
+  const handleRecheckPending = async () => {
+    if (!patient) { showToast("Search a patient first", true); return; }
+    const ipVal = String(patient.ip_number || patient.ipNumber || ipNumber || "").trim();
+    const uhidVal = String(patient.uhid || uhid || "").trim();
+    if (!ipVal && !uhidVal) { showToast("Missing UHID / IP Number", true); return; }
+    setRechecking(true);
+    try {
+      const qs = new URLSearchParams();
+      if (ipVal) qs.set("ipNumber", ipVal);
+      if (uhidVal) qs.set("uhid", uhidVal);
+      const raw = await apiRequest(`${BASE}search-discharge-patient/?${qs.toString()}`, "GET");
+      const res = raw?.success && raw?.data?.success ? raw.data.data : (raw?.success ? raw.data : raw);
+      if (res?.patient) {
+        mergeLivePendingData(res, { silentToast: false });
+      } else {
+        showToast("Could not recheck live pending items", true);
+      }
+    } catch {
+      showToast("Recheck failed — check network", true);
+    } finally {
+      setRechecking(false);
+    }
+  };
 
   const isAlreadyBilled = Boolean(
     editingEst?.status === "Billed" ||
@@ -2635,6 +2766,10 @@ const DischargeBilling = () => {
   // ── Save as Final Bill / Update Bill / Convert Estimate ────────────────────
   const handleSaveBill = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
+    if (patient.has_pending_advance) {
+      showToast(`Advance payment is Pending (₹${Number(patient.pending_advance_amount || 0).toFixed(2)}). Cannot make discharge billing until Paid.`, true);
+      return;
+    }
     if (isInsurancePatient) {
       showToast("Save as Final Bill is only available for Non-Insurance patients", true);
       return;
@@ -3000,6 +3135,19 @@ const DischargeBilling = () => {
                   <Badge $v={editingEst ? "converting" : "billed"}>
                     {editingEst ? `✏️ Editing ${editingEst.bill_no || editingEst.estimate_number || "Record"}` : "✓ Active Admission"}
                   </Badge>
+                  {patient.has_pending_advance && (
+                    <span style={{
+                      fontSize: "0.72rem", fontWeight: 700, padding: "3px 10px",
+                      borderRadius: "12px", background: "#fee2e2", color: "#b91c1c",
+                      border: "1px solid #fecaca"
+                    }}>
+                      ⚠️ Advance Pending: ₹{Number(patient.pending_advance_amount || 0).toFixed(2)}
+                      {Array.isArray(patient.pending_advance_bills) && patient.pending_advance_bills.length > 0
+                        ? ` (${patient.pending_advance_bills.join(", ")})`
+                        : ""}
+                      {" "}— Clear before billing
+                    </span>
+                  )}
                 </div>
               ) : (
                 <span style={{ fontSize: "0.74rem", color: T.textMuted }}>Enter UHID or IP to search</span>
@@ -3186,6 +3334,18 @@ const DischargeBilling = () => {
                     {items.filter(i => i._fromInvest).length > 0 && ` · ${items.filter(i => i._fromInvest).length} from investigation`}
                   </span>
                 )}
+                {patient && (
+                  <Btn
+                    $outline
+                    type="button"
+                    onClick={handleRecheckPending}
+                    disabled={rechecking || saving}
+                    title="Recheck latest medicines, lab investigations, returns & room charges without clearing entered items"
+                    style={{ padding: "4px 10px", fontSize: "0.73rem" }}
+                  >
+                    {rechecking ? <Spinner /> : "🔄"} Recheck
+                  </Btn>
+                )}
               </div>
             </CardHead>
 
@@ -3290,18 +3450,20 @@ const DischargeBilling = () => {
               <Btn
                 $primary
                 onClick={handleConvertToInsuranceBill}
-                disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || !isInsurancePatient}
+                disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || !isInsurancePatient || Boolean(patient?.has_pending_advance)}
                 style={{
-                  background: !isInsurancePatient
+                  background: (!isInsurancePatient || patient?.has_pending_advance)
                     ? "#94a3b8"
                     : "linear-gradient(135deg, #0f766e 0%, #0d9488 100%)",
-                  boxShadow: !isInsurancePatient ? "none" : "0 2px 6px rgba(15,118,110,0.3)",
-                  cursor: !isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                  opacity: !isInsurancePatient ? 0.55 : 1
+                  boxShadow: (!isInsurancePatient || patient?.has_pending_advance) ? "none" : "0 2px 6px rgba(15,118,110,0.3)",
+                  cursor: !isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                  opacity: (!isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                 }}
                 title={
                   !patient
                     ? "Search a patient first"
+                    : patient.has_pending_advance
+                    ? "Disabled — Advance payment is Pending"
                     : !isInsurancePatient
                     ? "Only available for Insurance patients"
                     : patient.ward_status !== "Sent for billing"
@@ -3315,16 +3477,18 @@ const DischargeBilling = () => {
                 <Btn
                   $purple
                   onClick={handleSaveBill}
-                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient}
+                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient || Boolean(patient?.has_pending_advance)}
                   style={{
-                    background: isInsurancePatient ? "#94a3b8" : undefined,
-                    boxShadow: isInsurancePatient ? "none" : undefined,
-                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                    opacity: isInsurancePatient ? 0.55 : 1
+                    background: (isInsurancePatient || patient?.has_pending_advance) ? "#94a3b8" : undefined,
+                    boxShadow: (isInsurancePatient || patient?.has_pending_advance) ? "none" : undefined,
+                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                    opacity: (isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                   }}
                   title={
                     !patient
                       ? "Search a patient first"
+                      : patient.has_pending_advance
+                      ? "Disabled — Advance payment is Pending"
                       : isInsurancePatient
                       ? "Only available for Non-Insurance patients"
                       : patient.ward_status !== "Sent for billing"
@@ -3338,16 +3502,18 @@ const DischargeBilling = () => {
                 <Btn
                   $primary
                   onClick={handleSaveBill}
-                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient}
+                  disabled={saving || !patient || (patient && patient.ward_status !== "Sent for billing") || isInsurancePatient || Boolean(patient?.has_pending_advance)}
                   style={{
-                    background: isInsurancePatient ? "#94a3b8" : undefined,
-                    boxShadow: isInsurancePatient ? "none" : undefined,
-                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" ? "not-allowed" : "pointer",
-                    opacity: isInsurancePatient ? 0.55 : 1
+                    background: (isInsurancePatient || patient?.has_pending_advance) ? "#94a3b8" : undefined,
+                    boxShadow: (isInsurancePatient || patient?.has_pending_advance) ? "none" : undefined,
+                    cursor: isInsurancePatient || !patient || patient.ward_status !== "Sent for billing" || patient?.has_pending_advance ? "not-allowed" : "pointer",
+                    opacity: (isInsurancePatient || patient?.has_pending_advance) ? 0.55 : 1
                   }}
                   title={
                     !patient
                       ? "Search a patient first"
+                      : patient.has_pending_advance
+                      ? "Disabled — Advance payment is Pending"
                       : isInsurancePatient
                       ? "Only available for Non-Insurance patients"
                       : patient.ward_status !== "Sent for billing"
