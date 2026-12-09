@@ -586,6 +586,40 @@ const StatusBadge = styled.span`
   }}
 `;
 
+const PatientTypeBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  ${(p) => {
+    const t = String(p.$type || "").trim().toUpperCase();
+    if (t === "INSURANCE") {
+      return `
+        background: ${theme.skyLight};
+        color: ${theme.sky};
+        border: 1px solid ${theme.skyBorder};
+      `;
+    }
+    if (t && t !== "GENERAL") {
+      return `
+        background: #f3e8ff;
+        color: #7e22ce;
+        border: 1px solid #d8b4fe;
+      `;
+    }
+    return `
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    `;
+  }}
+`;
+
 const CheckboxContainer = styled.label`
   display: inline-flex;
   align-items: center;
@@ -1093,6 +1127,8 @@ const PatientHeaderCard = styled.div`
   padding: 10px 14px;
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
   font-size: 0.8rem;
   color: ${theme.textMid};
 
@@ -1823,6 +1859,7 @@ export default function MRDTracking() {
                 <div style="font-size:12px; font-weight:600; color:#475569;"><strong>UHID:</strong> ${row.uhid || "—"}</div>
                 <div style="font-size:14px; font-weight:800; color:#0f172a; margin-top:2px;">${row.patient_name || "—"}</div>
                 ${(row.age || row.gender || row.mobile) ? `<div style="font-size:12px; color:#475569;">${[row.age ? `${row.age} Yrs` : null, row.gender, row.mobile].filter(Boolean).join(" • ")}</div>` : ""}
+                <div style="font-size:12px; color:#334155;"><strong>Type:</strong> ${row.customer_type || "General"}${(row.company_name || row.company_code) ? ` &nbsp;|&nbsp; <strong>Company:</strong> ${row.company_name || row.company_code}` : ""}</div>
                 ${row.doctor_name ? `<div style="font-size:12px; color:#334155;"><strong>Doc:</strong> ${row.doctor_name}</div>` : ""}
                 ${(row.ward_name || row.room_no) ? `<div style="font-size:12px; color:#334155;"><strong>Ward/Room:</strong> ${row.room_no ? `Room ${row.room_no}` : ""} ${row.ward_name ? `(${row.ward_name})` : "—"}</div>` : ""}
               </div>
@@ -2359,7 +2396,7 @@ export default function MRDTracking() {
             <Search size={16} />
             <input
               type="text"
-              placeholder="Search by IP No, UHID, Patient Name, Doctor, MRD ID..."
+              placeholder="Search by IP No, UHID, Patient Name, Doctor, MRD ID, Type, Company..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -2503,6 +2540,22 @@ export default function MRDTracking() {
                                   .join(" • ")}
                               </div>
                             )}
+                            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "0.74rem", color: theme.textMid, marginTop: "1px" }}>
+                              <span>
+                                <strong>Type:</strong>{" "}
+                                <PatientTypeBadge $type={row.customer_type}>
+                                  {row.customer_type || "General"}
+                                </PatientTypeBadge>
+                              </span>
+                              {(row.company_name || row.company_code) && (
+                                <span>
+                                  <strong>Company:</strong>{" "}
+                                  <span style={{ fontWeight: "700", color: theme.primaryDark }}>
+                                    {row.company_name || row.company_code}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
                             {row.doctor_name && (
                               <div style={{ fontSize: "0.74rem", color: theme.textMid }}>
                                 <strong>Doc:</strong> {row.doctor_name}
@@ -2848,6 +2901,14 @@ export default function MRDTracking() {
                   <div>
                     Patient: <span className="bold">{errorModal.file.patient_name}</span>
                   </div>
+                  <div>
+                    Type: <span className="bold">{errorModal.file.customer_type || "General"}</span>
+                    {(errorModal.file.company_name || errorModal.file.company_code) && (
+                      <>
+                        {" | "}Company: <span className="bold">{errorModal.file.company_name || errorModal.file.company_code}</span>
+                      </>
+                    )}
+                  </div>
                 </PatientHeaderCard>
               )}
 
@@ -3047,6 +3108,14 @@ export default function MRDTracking() {
                 <div>
                   Patient: <span className="bold">{confirmScanModal.file.patient_name}</span>
                 </div>
+                <div>
+                  Type: <span className="bold">{confirmScanModal.file.customer_type || "General"}</span>
+                  {(confirmScanModal.file.company_name || confirmScanModal.file.company_code) && (
+                    <>
+                      {" | "}Company: <span className="bold">{confirmScanModal.file.company_name || confirmScanModal.file.company_code}</span>
+                    </>
+                  )}
+                </div>
               </PatientHeaderCard>
             </ModalBody>
 
@@ -3111,7 +3180,10 @@ export default function MRDTracking() {
                     {pdfPreviewModal.file.pdf_filename || "MRD Scanned Document.pdf"}
                   </h3>
                   <div style={{ fontSize: "0.75rem", color: theme.textMid, marginTop: "2px" }}>
-                    IP: <strong style={{ color: theme.primaryDark }}>{pdfPreviewModal.file.ip_no}</strong> • UHID: <strong>{pdfPreviewModal.file.uhid || "—"}</strong> • Patient: <strong>{pdfPreviewModal.file.patient_name}</strong>
+                    IP: <strong style={{ color: theme.primaryDark }}>{pdfPreviewModal.file.ip_no}</strong> • UHID: <strong>{pdfPreviewModal.file.uhid || "—"}</strong> • Patient: <strong>{pdfPreviewModal.file.patient_name}</strong> • Type: <strong>{pdfPreviewModal.file.customer_type || "General"}</strong>
+                    {(pdfPreviewModal.file.company_name || pdfPreviewModal.file.company_code) && (
+                      <> • Company: <strong style={{ color: theme.primaryDark }}>{pdfPreviewModal.file.company_name || pdfPreviewModal.file.company_code}</strong></>
+                    )}
                   </div>
                 </div>
               </div>
