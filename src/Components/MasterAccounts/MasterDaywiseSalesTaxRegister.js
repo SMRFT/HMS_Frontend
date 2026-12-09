@@ -422,24 +422,24 @@ const MasterDaywiseSalesTaxRegister = ({
                     )}
 
                     {/* High-Definition 100% Fit Formal A4 Table Container (Zero Horizontal Overflow) */}
-                    <div style={{ width: "100%", overflowX: isModalView ? "visible" : "auto" }}>
+                    <div style={{ width: "100%", overflowX: isModalView ? "hidden" : "auto", boxSizing: "border-box" }}>
                         <table 
                             style={{ 
                                 width: "100%", 
                                 borderCollapse: "collapse",
-                                fontSize: isModalView ? "7px" : "11px",
+                                fontSize: isModalView ? "6.6px" : "11px",
                                 lineHeight: isModalView ? "1.15" : "1.25",
-                                tableLayout: isModalView ? "fixed" : "auto",
+                                tableLayout: "auto",
                                 color: "#000000",
                                 border: "1.5px solid #334155"
                             }}
                         >
                             <thead>
                                 <tr style={{ background: "#f1f5f9", borderTop: "1.5px solid #334155", borderBottom: "1px solid #334155" }}>
-                                    <th rowSpan="2" style={{ textAlign: "center", width: isModalView ? "16px" : "20px", padding: isModalView ? "2px 1px" : "3px 2px", border: "1px solid #94a3b8" }}>#</th>
-                                    <th rowSpan="2" style={{ width: isModalView ? "44px" : "56px", padding: isModalView ? "2px 1.5px" : "3px 3px", whiteSpace: "nowrap", border: "1px solid #94a3b8" }}>Date</th>
-                                    <th rowSpan="2" style={{ width: isModalView ? "66px" : "95px", padding: isModalView ? "2px 1.5px" : "3px 3px", border: "1px solid #94a3b8" }}>Particulars</th>
-                                    <th rowSpan="2" style={{ width: isModalView ? "56px" : "80px", padding: isModalView ? "2px 1.5px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2px solid #334155" }}>Bill Numbers</th>
+                                    <th rowSpan="2" style={{ textAlign: "center", padding: isModalView ? "2px 1.5px" : "3px 2px", border: "1px solid #94a3b8" }}>#</th>
+                                    <th rowSpan="2" style={{ padding: isModalView ? "2px 2px" : "3px 3px", whiteSpace: "nowrap", border: "1px solid #94a3b8" }}>Date</th>
+                                    <th rowSpan="2" style={{ maxWidth: isModalView ? "68px" : "120px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8" }}>Particulars</th>
+                                    <th rowSpan="2" style={{ maxWidth: isModalView ? "62px" : "100px", padding: isModalView ? "2px 2px" : "3px 3px", border: "1px solid #94a3b8", borderRight: "2px solid #334155" }}>Bill Numbers</th>
                                     <th colSpan="2" style={{ textAlign: "center", background: "#f8fafc", padding: "3px 2px", border: "1px solid #94a3b8", borderRight: "2.5px solid #334155" }}>Exempted</th>
                                     
                                     {/* 5% Slab Header */}
