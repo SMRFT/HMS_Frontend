@@ -1017,11 +1017,6 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
         }).sort((a, b) => (a.bill_name || "").localeCompare(b.bill_name || ""));
 
         let finalBillTypes = configuredLabTypes.length > 0 ? configuredLabTypes : enriched.filter(isLab);
-        if (cType === "GENERAL") {
-          finalBillTypes = finalBillTypes.filter(
-            (b) => b.IP_billType !== true && b.IP_billType !== "true" && b.IP_billType !== 1
-          );
-        }
         setBillTypeOptions(finalBillTypes);
 
         // Auto-select bill type according to patient admission details
