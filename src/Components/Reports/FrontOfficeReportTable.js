@@ -837,18 +837,20 @@ const FrontOfficeReportTable = ({
           <thead>
             <tr>
               <th style={{ width: "4%" }}>#</th>
-              <th style={{ width: "11%" }}>IP Number</th>
-              <th style={{ width: "10%" }}>UHID</th>
-              <th style={{ width: "15%" }}>Patient Name</th>
-              <th style={{ width: "12%" }}>Admit Date</th>
-              <th style={{ width: "10%" }}>Room / Bed</th>
-              <th style={{ width: "14%" }}>Doctor</th>
-              <th style={{ width: "13%" }}>Reason</th>
-              <th style={{ width: "11%" }}>Patient Type</th>
+              <th style={{ width: "10%" }}>IP Number</th>
+              <th style={{ width: "9%" }}>UHID</th>
+              <th style={{ width: "13%" }}>Patient Name</th>
+              <th style={{ width: "10%" }}>Admit Date</th>
+              <th style={{ width: "8%" }}>Room / Bed</th>
+              <th style={{ width: "9%" }}>Room Category</th>
+              <th style={{ width: "11%" }}>Doctor</th>
+              <th style={{ width: "9%" }}>Doctor Dept</th>
+              <th style={{ width: "8%" }}>Reason</th>
+              <th style={{ width: "9%" }}>Patient Type</th>
             </tr>
           </thead>
           <tbody>
-            {renderGroupedRows(groups, 9, "Admissions", (r, sno) => (
+            {renderGroupedRows(groups, 11, "Admissions", (r, sno) => (
               <tr key={r._id || sno}>
                 <td>{sno}</td>
                 <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.ipNumber || "-"}</td>
@@ -856,7 +858,9 @@ const FrontOfficeReportTable = ({
                 <td style={{ fontWeight: 600 }}>{r.patient_name || `${r.firstName || ""} ${r.lastName || ""}`.trim() || "N/A"}</td>
                 <td>{r.admissionDateTime ? dayjs(r.admissionDateTime).format("DD-MM-YYYY HH:mm") : "-"}</td>
                 <td>{r.roomNo || "-"} / {r.bedNo || "-"}</td>
+                <td>{r.room_category || "-"}</td>
                 <td>{r.admittingDoctor || "N/A"}</td>
+                <td>{r.doctor_department || "-"}</td>
                 <td>{r.reasonForAdmission || "-"}</td>
                 <td>
                   <Pill $bg={String(r.patient_type || "").startsWith("Credit") ? "#fef3c7" : "#f1f5f9"} $color={String(r.patient_type || "").startsWith("Credit") ? "#92400e" : "#334155"}>
@@ -876,21 +880,23 @@ const FrontOfficeReportTable = ({
         <StyledTable>
           <thead>
             <tr>
-              <th style={{ width: "4%" }}>#</th>
-              <th style={{ width: "10%" }}>IP No</th>
-              <th style={{ width: "9%" }}>UHID</th>
-              <th style={{ width: "15%" }}>Patient Name</th>
-              <th style={{ width: "8%" }}>Age/Gen</th>
-              <th style={{ width: "9%" }}>Mobile</th>
-              <th style={{ width: "8%" }}>Admit</th>
-              <th style={{ width: "10%" }}>Discharge</th>
-              <th style={{ width: "10%" }}>Doctor</th>
-              <th style={{ width: "7%" }}>Bill No</th>
-              <th style={{ width: "10%" }}>Patient Type</th>
+              <th style={{ width: "3%" }}>#</th>
+              <th style={{ width: "9%" }}>IP No</th>
+              <th style={{ width: "8%" }}>UHID</th>
+              <th style={{ width: "12%" }}>Patient Name</th>
+              <th style={{ width: "7%" }}>Age/Gen</th>
+              <th style={{ width: "8%" }}>Mobile</th>
+              <th style={{ width: "7%" }}>Admit</th>
+              <th style={{ width: "8%" }}>Discharge</th>
+              <th style={{ width: "8%" }}>Room Category</th>
+              <th style={{ width: "9%" }}>Doctor</th>
+              <th style={{ width: "8%" }}>Doctor Dept</th>
+              <th style={{ width: "6%" }}>Bill No</th>
+              <th style={{ width: "7%" }}>Patient Type</th>
             </tr>
           </thead>
           <tbody>
-            {renderGroupedRows(groups, 11, "Discharges", (r, sno) => (
+            {renderGroupedRows(groups, 13, "Discharges", (r, sno) => (
               <tr key={`${r.ipNo}-${sno}`}>
                 <td>{sno}</td>
                 <td style={{ fontFamily: "monospace", fontWeight: 700 }}>{r.ipNo || "-"}</td>
@@ -900,7 +906,9 @@ const FrontOfficeReportTable = ({
                 <td>{r.mobile || "-"}</td>
                 <td>{r.admission_date ? dayjs(r.admission_date).format("DD-MM-YYYY") : "-"}</td>
                 <td>{r.dod ? dayjs(r.dod).format("DD-MM-YYYY HH:mm") : "-"}</td>
+                <td>{r.room_category || "-"}</td>
                 <td>{r.admitting_doctor || "N/A"}</td>
+                <td>{r.doctor_department || "-"}</td>
                 <td style={{ fontFamily: "monospace" }}>{r.bill_no || "-"}</td>
                 <td>
                   <Pill $bg={String(r.patient_type || "").startsWith("Credit") ? "#fef3c7" : "#f1f5f9"} $color={String(r.patient_type || "").startsWith("Credit") ? "#92400e" : "#334155"}>
