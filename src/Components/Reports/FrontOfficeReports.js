@@ -440,6 +440,7 @@ const FrontOfficeReports = () => {
         allowWithHubAccess: true,
         hasDeptFilter: true,
         hasPatientCategoryFilter: true,
+        hasBillTypeFilter: true,
         hasItemFilter: true,
       },
       {
