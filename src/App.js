@@ -31,6 +31,7 @@ import RoomCategory from "./Components/Rooms/RoomCategory";
 import Room from "./Components/Rooms/Room";
 import Block from "./Components/Rooms/Block";
 import PharmacyItemMaster from "./Components/InventoryMaster/PharmacyItem";
+import PharmacyStockList from "./Components/InventoryMaster/PharmacyStockList";
 import GRNGeneration from "./Components/InventoryMaster/GRNGeneration";
 import PatientRegistrationForm from "./Components/Register/PatientRegistrationForm";
 import PatientsMaster from "./Components/Register/PatientsMaster";
@@ -1443,6 +1444,22 @@ function App() {
                   <Route
                     path="/PharmacyItemMaster"
                     element={<PharmacyItemMaster />}
+                  />
+                )}
+
+              {(hasPagePermission(
+                "/PharmacyStockList",
+                allowedActions,
+                dynamicPermissions,
+              ) ||
+                hasPagePermission(
+                  "/PharmacyItemMaster",
+                  allowedActions,
+                  dynamicPermissions,
+                )) && (
+                  <Route
+                    path="/PharmacyStockList"
+                    element={<PharmacyStockList />}
                   />
                 )}
 

@@ -618,7 +618,7 @@ const ViewDetailsModal = ({ record, outlets, onClose }) => {
                   <ATd>{it.return_qty}</ATd>
                   <ATd style={{ color: "#6b7280" }}>{it.cause_of_return || "-"}</ATd>
                   <ATd>₹ {Number(it.price || 0).toFixed(2)}</ATd>
-                  <ATd style={{ fontWeight: 700, color: "#0d9488" }}>₹ {(Number(it.price || 0) * Number(it.return_qty || 0)).toFixed(2)}</ATd>
+                  <ATd style={{ fontWeight: 700, color: "#0d9488" }}>₹ {Number(it.amount != null ? it.amount : Number(it.price || 0) * Number(it.return_qty || 0)).toFixed(2)}</ATd>
                 </tr>
               ))}
             </tbody>
@@ -690,6 +690,11 @@ const PurchaseReturn = () => {
   // Finalised items
   const [addedItems, setAddedItems] = useState([]);
 
+  // Manual Medicine search (without GRN)
+  const [manualMedQuery, setManualMedQuery] = useState("");
+  const [manualMedResults, setManualMedResults] = useState([]);
+  const [manualMedLoading, setManualMedLoading] = useState(false);
+
   // Filters
   const [filterFromDate, setFilterFromDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [filterToDate, setFilterToDate] = useState(() => new Date().toISOString().split("T")[0]);
@@ -703,7 +708,7 @@ const PurchaseReturn = () => {
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const itemsSubtotal = addedItems.reduce(
-    (s, it) => s + Number(it.Selling_Price || it.mrp || 0) * Number(it.return_qty || 0), 0
+    (s, it) => s + Number(it.return_amount != null && it.return_amount !== "" ? it.return_amount : Number(it.return_price || it.Selling_Price || it.mrp || 0) * Number(it.return_qty || 0)), 0
   );
   const grandTotal = itemsSubtotal.toFixed(2);
 
@@ -821,11 +826,16 @@ const PurchaseReturn = () => {
           toast.warning("No items found for this GRN number");
         } else {
           // Append new items to addedItems
-          const newItems = data.map((item) => ({
-            ...item,
-            return_qty: "",
-            cause_of_return: "",
-          }));
+          const newItems = data.map((item) => {
+            const defPrice = Number(item.unit_price || item.Selling_Price || item.mrp || 0);
+            return {
+              ...item,
+              return_qty: "",
+              return_price: defPrice.toFixed(2),
+              return_amount: "0.00",
+              cause_of_return: "",
+            };
+          });
           setAddedItems((prev) => [...prev, ...newItems]);
           toast.success(`Found GRN: loaded vendor & ${data.length} item(s)`);
         }
@@ -836,6 +846,64 @@ const PurchaseReturn = () => {
     } finally {
       setGrnLoading(false);
     }
+  };
+
+  // ── Manual Medicine Search (without GRN) ───────────────────────────────────
+  const handleManualMedSearch = async (qVal = manualMedQuery) => {
+    const q = String(qVal || "").trim();
+    if (!q) { setManualMedResults([]); return; }
+    setManualMedLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        outlet_code: selectedOutlet || "ALL",
+        stock_filter: "available",
+        search: q,
+        page: "1",
+        page_size: "25",
+      });
+      const r = await apiRequest(`${HmsBaseUrl}outlet_stock_list/?${qs.toString()}`, "GET");
+      const payload = r?.data && r.data.success !== undefined ? r.data : r;
+      const list = Array.isArray(payload?.records) ? payload.records : [];
+      setManualMedResults(list);
+      if (list.length === 0) {
+        toast.warning("No available stock batches found for this medicine");
+      }
+    } catch {
+      toast.error("Failed to search medicines");
+    } finally {
+      setManualMedLoading(false);
+    }
+  };
+
+  const handleAddManualStockItem = (stk) => {
+    const defPrice = Number(stk.taxable_amount || stk.mrp || 0);
+    if (!selectedOutlet && stk.outlet_code) {
+      setSelectedOutlet(stk.outlet_code);
+    }
+    setAddedItems((prev) => [
+      ...prev,
+      {
+        stock_id: stk.stock_id,
+        item_id: String(stk.item_id || ""),
+        item_name: stk.item_name || "",
+        hsn_code: stk.hsn || "-",
+        batch_number: stk.batch_number || "",
+        expiry_date: stk.expiry_date || "",
+        mrp: stk.mrp || 0,
+        Selling_Price: defPrice,
+        total_stock: stk.total_stock ?? stk.available_stock,
+        available_qty: stk.available_stock ?? 0,
+        outlet_code: stk.outlet_code || selectedOutlet || "",
+        grn_number: stk.grn_number && stk.grn_number !== "—" ? stk.grn_number : "",
+        return_qty: "",
+        return_price: defPrice.toFixed(2),
+        return_amount: "0.00",
+        cause_of_return: "",
+      },
+    ]);
+    setManualMedQuery("");
+    setManualMedResults([]);
+    toast.success(`Added ${stk.item_name} (${stk.batch_number})`);
   };
 
   // ── Save ───────────────────────────────────────────────────────────────────
@@ -859,15 +927,22 @@ const PurchaseReturn = () => {
     try {
       const res = await apiRequest(`${HmsBaseUrl}purchase-return/`, "POST", {
         outlet_code: outletVal,
-        items: addedItems.map((it) => ({
-          stock_id: it.stock_id,
-          item_id: it.item_id,
-          batch_number: it.batch_number,
-          return_qty: it.return_qty,
-          price: Number(it.Selling_Price || it.mrp || 0),
-          cause_of_return: it.cause_of_return,
-          grn_number: it.grn_number,
-        })),
+        vendor_id: selectedVendor ? String(selectedVendor.vendor_id || selectedVendor.vendor_code || selectedVendor.code || "") : "",
+        vendor_name: selectedVendor ? String(selectedVendor.name || selectedVendor.vendor_name || "") : "",
+        items: addedItems.map((it) => {
+          const itemPrice = Number(it.return_price != null && it.return_price !== "" ? it.return_price : (it.Selling_Price || it.mrp || 0));
+          const itemAmt = it.return_amount != null && it.return_amount !== "" ? Number(it.return_amount) : itemPrice * Number(it.return_qty || 0);
+          return {
+            stock_id: it.stock_id,
+            item_id: it.item_id,
+            batch_number: it.batch_number,
+            return_qty: it.return_qty,
+            price: itemPrice,
+            amount: Number(itemAmt.toFixed(2)),
+            cause_of_return: it.cause_of_return,
+            grn_number: it.grn_number || "",
+          };
+        }),
         return_remark: returnRemark,
       });
 
@@ -972,17 +1047,17 @@ const PurchaseReturn = () => {
               </div>
 
 
-              {/* ─── CARD: GRN Lookup ─── */}
+              {/* ─── CARD: GRN Lookup & Manual Medicine Add ─── */}
               <div style={{ background: "white", border: "1.5px solid #e5e7eb", borderRadius: 12, marginBottom: 16, overflow: "hidden", boxShadow: "0 1px 6px rgba(0,0,0,0.06)" }}>
                 <div style={{ background: "linear-gradient(135deg,#0d9488,#0f766e)", padding: "10px 18px", display: "flex", alignItems: "center", gap: 8 }}>
                   <span>🔍</span>
-                  <span style={{ color: "white", fontWeight: 700, fontSize: "0.88rem" }}>GRN Lookup</span>
-                  <span style={{ marginLeft: "auto", color: "rgba(255,255,255,0.75)", fontSize: "0.76rem" }}>Search and add items from a GRN</span>
+                  <span style={{ color: "white", fontWeight: 700, fontSize: "0.88rem" }}>GRN Lookup / Manual Medicine Return</span>
+                  <span style={{ marginLeft: "auto", color: "rgba(255,255,255,0.75)", fontSize: "0.76rem" }}>Search by GRN or select Medicine directly</span>
                 </div>
                 <div style={{ padding: "18px 20px" }}>
                   <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 200 }}>
-                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 5 }}>GRN Number <span style={{ color: "#ef4444" }}>*</span></label>
+                      <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 5 }}>GRN Number (Optional)</label>
                       <input type="text" value={grnNumber}
                         onChange={(e) => { setGrnNumber(e.target.value); setGrnSearched(false); setGrnItems([]); }}
                         placeholder="e.g. IP/2627/00001"
@@ -995,6 +1070,56 @@ const PurchaseReturn = () => {
                     <GrnSearchBtn onClick={handleGrnSearch} disabled={grnLoading} style={{ height: 40, padding: "0 22px", borderRadius: 8 }}>
                       {grnLoading ? "⏳ Searching…" : "🔍 Search GRN"}
                     </GrnSearchBtn>
+                  </div>
+
+                  {/* Manual Medicine Search (without GRN) */}
+                  <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px dashed #e5e7eb", position: "relative" }}>
+                    <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 5 }}>
+                          Or Select Medicine Manually (Without GRN)
+                        </label>
+                        <input
+                          type="text"
+                          value={manualMedQuery}
+                          onChange={(e) => setManualMedQuery(e.target.value)}
+                          placeholder="Type medicine name or batch number..."
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleManualMedSearch(e.target.value); } }}
+                          style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1.5px solid #d1d5db", fontSize: "0.88rem", outline: "none", boxSizing: "border-box" }}
+                        />
+                      </div>
+                      <GrnSearchBtn type="button" onClick={() => handleManualMedSearch(manualMedQuery)} disabled={manualMedLoading} style={{ height: 40, padding: "0 20px", borderRadius: 8 }}>
+                        {manualMedLoading ? "⏳ Searching…" : "💊 Find Medicine"}
+                      </GrnSearchBtn>
+                    </div>
+                    {manualMedResults.length > 0 && (
+                      <div style={{ marginTop: 8, maxHeight: 220, overflowY: "auto", border: "1.5px solid #cbd5e1", borderRadius: 8, background: "#ffffff" }}>
+                        {manualMedResults.map((stk, i) => (
+                          <div
+                            key={`${stk.stock_id}-${i}`}
+                            onClick={() => handleAddManualStockItem(stk)}
+                            style={{
+                              padding: "8px 12px",
+                              borderBottom: "1px solid #f1f5f9",
+                              cursor: "pointer",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              fontSize: "0.82rem",
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = "#f0fdfa")}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = "#ffffff")}
+                          >
+                            <div>
+                              <strong>{stk.item_name}</strong> · Batch: <b>{stk.batch_number}</b> · Exp: {stk.expiry_date || "—"} · {stk.outlet_name || stk.outlet_code}
+                            </div>
+                            <div style={{ color: "#0f766e", fontWeight: 700, whiteSpace: "nowrap", marginLeft: 10 }}>
+                              Avail: {stk.available_stock} | Val: ₹{Number(stk.taxable_amount || stk.mrp || 0).toFixed(2)} + Add
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {addedItems.length > 0 && (
                     <div style={{ marginTop: 20 }}>
@@ -1015,7 +1140,8 @@ const PurchaseReturn = () => {
                               <ATh>Batch Stock</ATh>
                               <ATh>Expiry</ATh>
                               <ATh>Quantity</ATh>
-                              <ATh>Return Price</ATh>
+                              <ATh>Item Value (₹)</ATh>
+                              <ATh>Amount (₹)</ATh>
                               <ATh>Cause of Return</ATh>
                               <ATh>Action</ATh>
                             </tr>
@@ -1042,14 +1168,47 @@ const PurchaseReturn = () => {
                                       className={item.return_qty && Number(item.return_qty) > item.available_qty ? "warn" : ""}
                                       onChange={(e) => {
                                         const val = e.target.value;
-                                        setAddedItems((prev) => prev.map((p, i) => i === idx ? { ...p, return_qty: val } : p));
+                                        setAddedItems((prev) => prev.map((p, i) => {
+                                          if (i !== idx) return p;
+                                          const pr = Number(p.return_price != null && p.return_price !== "" ? p.return_price : (p.Selling_Price || p.mrp || 0));
+                                          const amt = val !== "" && !isNaN(Number(val)) ? (Number(val) * pr).toFixed(2) : "0.00";
+                                          return { ...p, return_qty: val, return_amount: amt };
+                                        }));
                                       }}
                                     />
                                     <div style={{ fontSize: '0.7rem', color: '#6b7280', marginTop: 4 }}>
                                       Max: {item.available_qty}
                                     </div>
                                   </ATd>
-                                  <ATd>₹ {Number(item.Selling_Price || item.mrp || 0).toFixed(2)}</ATd>
+                                  <ATd>
+                                    <InlineInput
+                                      type="number"
+                                      step="0.01"
+                                      value={item.return_price ?? ""}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setAddedItems((prev) => prev.map((p, i) => {
+                                          if (i !== idx) return p;
+                                          const q = Number(p.return_qty || 0);
+                                          const amt = val !== "" && !isNaN(Number(val)) ? (q * Number(val)).toFixed(2) : "0.00";
+                                          return { ...p, return_price: val, return_amount: amt };
+                                        }));
+                                      }}
+                                      style={{ width: 92 }}
+                                    />
+                                  </ATd>
+                                  <ATd>
+                                    <InlineInput
+                                      type="number"
+                                      step="0.01"
+                                      value={item.return_amount ?? ""}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setAddedItems((prev) => prev.map((p, i) => (i === idx ? { ...p, return_amount: val } : p)));
+                                      }}
+                                      style={{ width: 96, fontWeight: 700, color: "#0f766e" }}
+                                    />
+                                  </ATd>
                                   <ATd>
                                     <InlineSelect
                                       value={item.cause_of_return}

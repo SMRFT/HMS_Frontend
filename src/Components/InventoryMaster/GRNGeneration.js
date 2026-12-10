@@ -1746,6 +1746,16 @@ const GRNGeneration = () => {
     !!grnData.purchase_category?.trim() &&
     !!grnData.vendor_id
 
+  const selectedVendorName = String(
+    vendorInfo?.name ||
+    grnData.vendor_name ||
+    vendors.find(x => String(x.vendor_id) === String(grnData.vendor_id))?.name ||
+    ""
+  ).trim().toUpperCase()
+  const isRemarksMandatory =
+    String(grnData.purchase_category || "").trim().toUpperCase() === "DRUG PURCHASE" &&
+    selectedVendorName.includes("OPENING STOCK")
+
   const expiryTooShort = isExpiryTooShort(curItem.expiry_month, curItem.expiry_year)
 
   /* ── GRN totals recalc ── */
@@ -2142,6 +2152,7 @@ const GRNGeneration = () => {
     if(!grnData.purchase_category){ toast.error("Purchase Category required"); return }
     if(!grnData.vendor_id){ toast.error("Vendor required"); return }
     if(!grnData.invoice_no || !String(grnData.invoice_no).trim()){ toast.error("Invoice No required"); return }
+    if(isRemarksMandatory && (!grnData.remarks || !String(grnData.remarks).trim())){ toast.error("Remarks is mandatory for Drug Purchase with Opening Stock"); return }
     if(items.length===0){ toast.error("Add at least one item"); return }
 
     // Check if invoice number is already in DB
@@ -3128,9 +3139,20 @@ const GRNGeneration = () => {
                     </SummaryStrip>
                     {!isVerified && (
                       <div style={{marginTop:10}}>
-                        <Lbl>Remarks</Lbl>
-                        <TextArea name="remarks" value={grnData.remarks} onChange={handleGrnChange}
-                          placeholder="Any remarks…" style={{marginTop:3,fontSize:"0.8rem"}} />
+                        <Lbl>
+                          Remarks {isRemarksMandatory && <span style={{ color: "#dc2626" }}>*</span>}
+                        </Lbl>
+                        <TextArea
+                          name="remarks"
+                          value={grnData.remarks}
+                          onChange={handleGrnChange}
+                          placeholder={isRemarksMandatory ? "Remarks required for Drug Purchase Opening Stock…" : "Any remarks…"}
+                          style={{
+                            marginTop: 3,
+                            fontSize: "0.8rem",
+                            borderColor: isRemarksMandatory && !String(grnData.remarks || "").trim() ? "#dc2626" : undefined,
+                          }}
+                        />
                       </div>
                     )}
                     {isVerified && grnData.remarks && (
