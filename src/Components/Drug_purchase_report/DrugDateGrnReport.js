@@ -22,7 +22,7 @@ import {
 } from '../GlobalStyles';
 import SearchSelect from '../Common/SearchSelect';
 import { SCOPE_OPTIONS, getStoredScope, setStoredScope } from './drugReportHelper';
-import { printStoresReport } from '../Stores/printStoresReport';
+import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
 
 const DrugDateGrnReport = () => {
     const navigate = useNavigate();
@@ -38,6 +38,7 @@ const DrugDateGrnReport = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedDate, setExpandedDate] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [sortByGrnNo, setSortByGrnNo] = useState(false);
 
     const [summary, setSummary] = useState({
         total_dates: 0,
@@ -79,14 +80,10 @@ const DrugDateGrnReport = () => {
                 const sortedList = [...list].sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
                 sortedList.forEach(d => {
                     if (Array.isArray(d.grns)) {
-                        d.grns.sort((a, b) => {
-                            const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
-                            if (invDiff !== 0) return invDiff;
-                            return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-                        });
+                        d.grns = sortDateGrnItems(d.grns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
                     }
                     if (Array.isArray(d.returns)) {
-                        d.returns.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
+                        d.returns = sortDateReturnItems(d.returns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
                     }
                 });
                 setReportData(sortedList);
@@ -102,6 +99,14 @@ const DrugDateGrnReport = () => {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        setReportData(prev => prev.map(d => ({
+            ...d,
+            grns: sortDateGrnItems(d.grns, { sortByGrnNo, sortByVendor: !sortByGrnNo }),
+            returns: sortDateReturnItems(d.returns, { sortByGrnNo, sortByVendor: !sortByGrnNo }),
+        })));
+    }, [sortByGrnNo]);
 
     const handleFilterSubmit = (e) => {
         e.preventDefault();
@@ -350,6 +355,34 @@ const DrugDateGrnReport = () => {
                             />
                         </div>
 
+                        <label
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                height: '42px',
+                                padding: '0 14px',
+                                borderRadius: '8px',
+                                border: `1.5px solid ${sortByGrnNo ? '#059669' : colors.border}`,
+                                background: sortByGrnNo ? '#ecfdf5' : '#ffffff',
+                                cursor: 'pointer',
+                                fontSize: '0.85rem',
+                                fontWeight: '600',
+                                color: sortByGrnNo ? '#059669' : colors.textMain,
+                                userSelect: 'none',
+                                whiteSpace: 'nowrap'
+                            }}
+                            title="Checked: GRN Number wise | Unchecked: Vendor Alphabetical wise"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={sortByGrnNo}
+                                onChange={(e) => setSortByGrnNo(e.target.checked)}
+                                style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#059669' }}
+                            />
+                            <span>GRN Number Wise</span>
+                        </label>
+
                         <Button type="submit" style={{ height: '42px', padding: '0 20px', borderRadius: '8px', background: '#059669' }}>
                             Apply Filter
                         </Button>
@@ -359,7 +392,7 @@ const DrugDateGrnReport = () => {
                         <Button type="button" onClick={exportToExcel} style={{ background: '#16a34a', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <Download size={16} /> Export Excel
                         </Button>
-                        <Button type="button" onClick={() => printStoresReport(reportData, { isDatePurchaseFormat: true, fromDate, toDate, summary, hospitalName: 'SHANMUGA HOSPITAL LIMITED', department: scope })} style={{ background: '#0284c7', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Button type="button" onClick={() => printStoresReport(reportData, { isDatePurchaseFormat: true, sortByVendor: !sortByGrnNo, sortByGrnNo, fromDate, toDate, summary, hospitalName: 'SHANMUGA HOSPITAL LIMITED', department: scope })} style={{ background: '#0284c7', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <Printer size={16} /> Print
                         </Button>
                     </form>

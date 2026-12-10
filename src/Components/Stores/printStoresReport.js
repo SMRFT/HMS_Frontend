@@ -1,6 +1,54 @@
 import dayjs from "dayjs";
 import { getSelectedStoreDepartment } from "./storesDepartmentHelper";
 
+export const sortDateGrnItems = (items, { sortByGrnNo = false, sortByVendor = true } = {}) => {
+    if (!Array.isArray(items)) return [];
+    return [...items].sort((a, b) => {
+        if (sortByGrnNo) {
+            const gDiff = String(a.grn_number || '').trim().localeCompare(
+                String(b.grn_number || '').trim(),
+                undefined,
+                { numeric: true, sensitivity: 'base' }
+            );
+            if (gDiff !== 0) return gDiff;
+        } else if (sortByVendor) {
+            const vDiff = String(a.vendor_name || '').trim().localeCompare(
+                String(b.vendor_name || '').trim(),
+                undefined,
+                { sensitivity: 'base' }
+            );
+            if (vDiff !== 0) return vDiff;
+        }
+        const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
+        if (invDiff !== 0) return invDiff;
+        const dDiff = dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
+        if (dDiff !== 0) return dDiff;
+        return String(a.grn_number || '').trim().localeCompare(String(b.grn_number || '').trim(), undefined, { numeric: true, sensitivity: 'base' });
+    });
+};
+
+export const sortDateReturnItems = (items, { sortByGrnNo = false, sortByVendor = true } = {}) => {
+    if (!Array.isArray(items)) return [];
+    return [...items].sort((a, b) => {
+        if (sortByGrnNo) {
+            const gDiff = String(a.grn_number || a.debit_note_no || a.return_id || '').trim().localeCompare(
+                String(b.grn_number || b.debit_note_no || b.return_id || '').trim(),
+                undefined,
+                { numeric: true, sensitivity: 'base' }
+            );
+            if (gDiff !== 0) return gDiff;
+        } else if (sortByVendor) {
+            const vDiff = String(a.vendor_name || '').trim().localeCompare(
+                String(b.vendor_name || '').trim(),
+                undefined,
+                { sensitivity: 'base' }
+            );
+            if (vDiff !== 0) return vDiff;
+        }
+        return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
+    });
+};
+
 /**
  * Helper to format date into DD/MM/YYYY
  */
@@ -478,12 +526,8 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
     let rowsHtml = '';
     dates.forEach((d) => {
         const dateTitle = `INVOICE DATE: ${formatDate(d.date)} ${d.day_of_week ? `(${d.day_of_week})` : ''} - ${d.total_grns || 0} INVOICE(S)`.toUpperCase();
-        const grns = Array.isArray(d.grns) ? [...d.grns].sort((a, b) => {
-            const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
-            if (invDiff !== 0) return invDiff;
-            return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-        }) : [];
-        const returns = Array.isArray(d.returns) ? [...d.returns].sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf()) : [];
+        const grns = sortDateGrnItems(d.grns, { sortByGrnNo: Boolean(options.sortByGrnNo), sortByVendor: options.sortByVendor !== false });
+        const returns = sortDateReturnItems(d.returns, { sortByGrnNo: Boolean(options.sortByGrnNo), sortByVendor: options.sortByVendor !== false });
 
         // Date Header Row in Maroon
         rowsHtml += `
