@@ -815,7 +815,7 @@ const GRNAnalysis = () => {
                     <Td><DraftBadge>{grn.draft_number || "—"}</DraftBadge></Td>
                     <Td>{grn.grn_number ? <GrnBadge>{grn.grn_number}</GrnBadge> : <PendingText>Pending</PendingText>}</Td>
                     <Td style={{ fontSize: "0.73rem" }}>{fmtDate(grn.date)}</Td>
-                    <Td style={{ fontWeight: 600, fontSize: "0.73rem" }}>{grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
+                    <Td style={{ fontWeight: 600, fontSize: "0.73rem" }}>{getVendor(grn.vendor_id)?.name || grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
                     <Td style={{ fontSize: "0.7rem" }}>{PURCHASE_CATEGORIES.find(c => c.value === grn.purchase_category)?.label || grn.purchase_category}</Td>
                     <Td style={{ fontSize: "0.73rem" }}>{grn.invoice_no}</Td>
                     <Td style={{ fontSize: "0.73rem" }}>{fmtDate(grn.invoice_date)}</Td>
