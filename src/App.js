@@ -115,6 +115,7 @@ import IPDoctorDashboard from "./Components/IPEMR/IPDoctorDashboard";
 import RegistrationBills from "./Components/Register/RegistrationBills";
 import MobileRegistration from "./Components/Register/MobileRegistration";
 import SidebarEditor from "./Components/Admin/SidebarEditor";
+import CommunicationLog from "./Components/Accounts/CommunicationLog";
 import ABDMSettings from "./Components/ABDM/ABDMSettings";
 import ABDMConsents from "./Components/ABDM/ABDMConsents";
 import ABDMHIURecords from "./Components/ABDM/ABDMHIURecords";
@@ -250,6 +251,7 @@ import MasterBillCancelReport from "./Components/MasterAccounts/MasterBillCancel
 import MasterAccountsAuditReport from "./Components/MasterAccounts/MasterAccountsAuditReport";
 import MasterBillWiseReport from "./Components/MasterAccounts/MasterBillWiseReport";
 import MasterAllConsolidatedBillReport from "./Components/MasterAccounts/MasterAllConsolidatedBillReport";
+import ConsolidatedBillAnalysis from "./Components/InvestigationBilling/ConsolidatedBillAnalysis";
 import MasterMiscPaymentReport from "./Components/MasterAccounts/MasterMiscPaymentReport";
 import MasterSalesTaxRegister from "./Components/MasterAccounts/MasterSalesTaxRegister";
 import MasterDaywiseSalesTaxRegister from "./Components/MasterAccounts/MasterDaywiseSalesTaxRegister";
@@ -587,6 +589,10 @@ function App() {
       "/MedicinePackage": "MedicinePackage",
       "/Investigationprice": "Investigation Price",
       "/SidebarConfiguration": "Sidebar Editor",
+      "/CommunicationLog": "Communication Log",
+      "/communicationlog": "Communication Log",
+      "/CommunicationLogs": "Communication Log",
+      "/communicationlogs": "Communication Log",
       "/GRNGeneration": "GRN Generation",
       "/GRNAnalysis": "GRN Analysis",
       "/GRNReceive": "GRN Stock Receipt",
@@ -734,6 +740,7 @@ function App() {
       "/MasterPurchaseGSTReport": "Master Purchase GST Report",
       "/MasterStockReportIpOp": "Master Stock Report IP vs OP",
       "/MasterSalesReturnReport": "Master Sales Return Report",
+      "/ConsolidatedBillAnalysis": "Consolidated Bill Analysis",
     };
 
 
@@ -1069,6 +1076,28 @@ function App() {
               <Route path="/EmployeeMaster" element={<EmployeeMaster />} />
               <Route path="/employeemaster" element={<EmployeeMaster />} />
 
+              {/* Communication Log */}
+              {hasPagePermission(
+                "/CommunicationLog",
+                allowedActions,
+                dynamicPermissions,
+              ) && (
+                <>
+                  <Route path="/CommunicationLog" element={<CommunicationLog />} />
+                  <Route path="/communicationlog" element={<CommunicationLog />} />
+                </>
+              )}
+              {hasPagePermission(
+                "/CommunicationLogs",
+                allowedActions,
+                dynamicPermissions,
+              ) && (
+                <>
+                  <Route path="/CommunicationLogs" element={<CommunicationLog />} />
+                  <Route path="/communicationlogs" element={<CommunicationLog />} />
+                </>
+              )}
+
               {/* InPatient Feedback Form */}
               <Route
                 path="/InPatientFeedbackForm"
@@ -1366,8 +1395,8 @@ function App() {
               ) && <Route path="/GRNAnalysis" element={<GRNAnalysis />} />}
               {(hasPagePermission("/GRNReceive", allowedActions, dynamicPermissions) ||
                 hasPagePermission("/GRNAnalysis", allowedActions, dynamicPermissions)) && (
-                <Route path="/GRNReceive" element={<GRNReceive />} />
-              )}
+                  <Route path="/GRNReceive" element={<GRNReceive />} />
+                )}
 
               {hasPagePermission(
                 "/StockTransfer",
@@ -1940,7 +1969,7 @@ function App() {
               <Route path="/DrugAbcVedReport" element={<DrugAbcVedReport />} />
               <Route path="/DrugOpeningStockReport" element={<DrugOpeningStockReport />} />
               <Route path="/DrugStockAndSaleReport" element={<DrugStockAndSaleReport />} />
-               <Route path="/InsuranceReportsDashboard" element={<InsuranceReportsDashboard />} />
+              <Route path="/InsuranceReportsDashboard" element={<InsuranceReportsDashboard />} />
               <Route path="/InsuranceReports" element={<InsuranceReportsDashboard />} />
               <Route path="/InsuranceBillsDueList" element={<InsuranceBillsDueList />} />
               <Route path="/InsuranceBillsDueListReport" element={<InsuranceBillsDueList />} />
@@ -2000,6 +2029,7 @@ function App() {
               <Route path="/MasterAccountsAuditReport" element={<MasterAccountsAuditReport />} />
               <Route path="/MasterBillWiseReport" element={<MasterBillWiseReport />} />
               <Route path="/MasterAllConsolidatedBillReport" element={<MasterAllConsolidatedBillReport />} />
+              <Route path="/ConsolidatedBillAnalysis" element={<ConsolidatedBillAnalysis />} />
               <Route path="/MasterMiscPaymentReport" element={<MasterMiscPaymentReport />} />
               <Route path="/MasterSalesTaxRegister" element={<MasterSalesTaxRegister />} />
               <Route path="/MasterDaywiseSalesTaxRegister" element={<MasterDaywiseSalesTaxRegister />} />

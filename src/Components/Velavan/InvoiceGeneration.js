@@ -2353,6 +2353,7 @@ const Invoice = () => {
                     name="hsn"
                     value={modalForm.hsn}
                     onChange={handleModalChange}
+                    disabled
                     style={{ fontSize: "0.82rem" }}
                   />
                 </InputWrapper>

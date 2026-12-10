@@ -2,13 +2,13 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from "react";
 import { useNavigate } from "react-router-dom";
 import apiRequest from "../../Auth/apiRequest";
 import { fetchMyReportPermissions, fetchReportMasters } from "../../Auth/reportConfigApi";
-import { 
-    FileText, 
-    Users, 
-    Calendar, 
-    TrendingUp, 
-    CreditCard, 
-    BarChart3, 
+import {
+    FileText,
+    Users,
+    Calendar,
+    TrendingUp,
+    CreditCard,
+    BarChart3,
     ClipboardList,
     Clock,
     UserCheck,
@@ -1289,7 +1289,7 @@ const ReportsDashboard = () => {
     const renderSelectedReport = () => {
         if (!selectedReport) return null;
         const ReportComponent = selectedReport.component;
-        
+
         const isNoOutletReport = [
             "ip_advance", "discharge_detailed", "advance_reg", "insurance_advance", "admission_vs_discharge", "101", "102"
         ].includes(String(selectedReport?.id)) || [
@@ -1298,9 +1298,9 @@ const ReportsDashboard = () => {
 
         return (
             <Suspense fallback={<div style={{ padding: '100px', textAlign: 'center' }}><Spin size="large" /></div>}>
-                <ReportComponent 
+                <ReportComponent
                     key={`${selectedReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${billType}`}
-                    isModalView={true} 
+                    isModalView={true}
                     startDate={dateRange[0].format("YYYY-MM-DD")}
                     endDate={dateRange[1].format("YYYY-MM-DD")}
                     initialStartDate={dateRange[0].format("YYYY-MM-DD")}
@@ -1403,9 +1403,9 @@ const ReportsDashboard = () => {
                     <Button key="back" onClick={closeModal} style={{ borderRadius: '8px' }}>
                         Cancel
                     </Button>,
-                    <Button 
-                        key="submit" 
-                        type="primary" 
+                    <Button
+                        key="submit"
+                        type="primary"
                         onClick={handleGenerateReport}
                         style={{ borderRadius: '8px', background: selectedReport?.color, borderColor: selectedReport?.color }}
                     >
@@ -1421,8 +1421,8 @@ const ReportsDashboard = () => {
                         <FormRow>
                             <InputWrapper style={{ width: '100%' }}>
                                 <Label>As on Date</Label>
-                                <DatePicker 
-                                    value={dateRange[1] || dayjs()} 
+                                <DatePicker
+                                    value={dateRange[1] || dayjs()}
                                     onChange={(date) => date && setDateRange([date, date])}
                                     format="DD/MM/YYYY"
                                     allowClear={false}
@@ -1434,8 +1434,8 @@ const ReportsDashboard = () => {
                         <FormRow>
                             <InputWrapper>
                                 <Label>From Date</Label>
-                                <DatePicker 
-                                    value={dateRange[0]} 
+                                <DatePicker
+                                    value={dateRange[0]}
                                     onChange={(date) => date && setDateRange([date, dateRange[1]])}
                                     format="DD/MM/YYYY"
                                     allowClear={false}
@@ -1444,8 +1444,8 @@ const ReportsDashboard = () => {
                             </InputWrapper>
                             <InputWrapper>
                                 <Label>To Date</Label>
-                                <DatePicker 
-                                    value={dateRange[1]} 
+                                <DatePicker
+                                    value={dateRange[1]}
                                     onChange={(date) => date && setDateRange([dateRange[0], date])}
                                     format="DD/MM/YYYY"
                                     allowClear={false}
@@ -1460,34 +1460,34 @@ const ReportsDashboard = () => {
                     ].includes(String(selectedReport?.id)) || [
                         "/AdvanceRegistration", "/AdvanceRegistrationInsurence", "/IPAdvanceReport", "/DischargeBillsDetailed"
                     ].includes(selectedReport?.route)) && (
-                        <FormRow style={{ marginTop: '16px' }}>
-                            <InputWrapper style={{ width: '100%' }}>
-                                <Label>Outlet / Counter</Label>
-                                <Select
-                                    value={selectedOutlet}
-                                    onChange={(e) => setSelectedOutlet(e.target.value)}
-                                    style={{ width: '100%', borderRadius: '8px', height: '42px' }}
-                                >
-                                    <option value="all">All Outlets</option>
-                                    {outlets.map((o) => (
-                                        <option key={o.outlet_code || o.outlet_id || o.id} value={o.outlet_code || o.outlet_id}>
-                                            {o.outlet_name || o.name} ({o.outlet_code || o.outlet_id})
-                                        </option>
-                                    ))}
-                                </Select>
-                            </InputWrapper>
-                        </FormRow>
-                    )}
+                            <FormRow style={{ marginTop: '16px' }}>
+                                <InputWrapper style={{ width: '100%' }}>
+                                    <Label>Outlet / Counter</Label>
+                                    <Select
+                                        value={selectedOutlet}
+                                        onChange={(e) => setSelectedOutlet(e.target.value)}
+                                        style={{ width: '100%', borderRadius: '8px', height: '42px' }}
+                                    >
+                                        <option value="all">All Outlets</option>
+                                        {outlets.map((o) => (
+                                            <option key={o.outlet_code || o.outlet_id || o.id} value={o.outlet_code || o.outlet_id}>
+                                                {o.outlet_name || o.name} ({o.outlet_code || o.outlet_id})
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </InputWrapper>
+                            </FormRow>
+                        )}
 
                     {["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "misc_payment", "sales_return"].includes(selectedReport?.id) && (
                         <FormRow style={{ marginTop: '16px' }}>
                             <InputWrapper style={{ width: '100%' }}>
                                 <Label>
                                     {selectedReport?.id === "sales_tax_register" || selectedReport?.id === "sales_tax_reg" || selectedReport?.id === "daywise_sales_tax_register" || selectedReport?.id === "daywise_sales_tax" ? "Patient Type" :
-                                     selectedReport?.id === "sales_return" ? "Return Type" :
-                                     selectedReport?.id === "discharge_bills" ? "Payment Mode" :
-                                     selectedReport?.id === "misc_payment" ? "Receipt Type" :
-                                     "Bill Type / Category"}
+                                        selectedReport?.id === "sales_return" ? "Return Type" :
+                                            selectedReport?.id === "discharge_bills" ? "Payment Mode" :
+                                                selectedReport?.id === "misc_payment" ? "Receipt Type" :
+                                                    "Bill Type / Category"}
                                 </Label>
                                 <Select
                                     value={billType}
