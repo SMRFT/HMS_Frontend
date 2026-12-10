@@ -1167,6 +1167,156 @@ const calculateNextReviewDate = (dodValue, interval) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+/* ─── Doctor Name / ID Normalization Helpers ─────────────────────────────── */
+const stripDrPrefix = (val) =>
+  String(val || "").trim().replace(/^(?:DR\.\s*|DR\s+)+/i, "").trim();
+
+const hasDuplicateDrPrefix = (val) =>
+  /^(?:DR\.\s*|DR\s+){2,}/i.test(String(val || "").trim());
+
+const isLikelyEmpId = (val) => {
+  const clean = stripDrPrefix(val);
+  if (!clean) return false;
+  return /\d/.test(clean) && !/\s/.test(clean);
+};
+
+const formatExplainedByName = (name) => {
+  const upper = String(name || "").trim().toUpperCase();
+  if (!upper) return "";
+  const stripped = upper.replace(/^(?:DR\.\s*|DR\s+)+/i, "").trim();
+  return stripped ? `DR. ${stripped}` : upper;
+};
+
+const resolveDoctorNameFromSources = (val, doctorsList = [], empMap = {}) => {
+  const str = String(val || "").trim();
+  if (!str) return "";
+  const clean = stripDrPrefix(str);
+  const cleanUpper = clean.toUpperCase();
+  const strUpper = str.toUpperCase();
+  const docMatch = (doctorsList || []).find((d) => {
+    const empId = String(d.employeeId || "").trim().toUpperCase();
+    const empName = (d.employeeName || "").trim().toUpperCase();
+    return (
+      (empId && (empId === strUpper || empId === cleanUpper)) ||
+      (empName && (empName === strUpper || stripDrPrefix(empName).toUpperCase() === cleanUpper))
+    );
+  });
+  if (docMatch && docMatch.employeeName) {
+    return docMatch.employeeName.trim().toUpperCase();
+  }
+  const mapHit = empMap[clean] || empMap[cleanUpper] || empMap[str];
+  if (mapHit && mapHit !== "Unknown") {
+    return String(mapHit).trim().toUpperCase();
+  }
+  return "";
+};
+
+/* ─── Dynamic Heading Options & Review Date Helpers ─────────────────────── */
+const ADVICE_REVIEW_PREFIX = "மறு பரிசோதனைக்கு வரும் தேதி :";
+const ADVICE_REVIEW_REGEX = /^மறு பரிசோதனைக்கு வரும் தேதி\s*:/;
+
+const isAdviceOnDischargeField = (fieldName) =>
+  String(fieldName || "").trim().toUpperCase() === "ADVICE ON DISCHARGE";
+
+const normalizeDefaultOptions = (rawOpts) => {
+  if (!Array.isArray(rawOpts)) return [];
+  return rawOpts
+    .map((item, idx) => {
+      if (typeof item === "string") {
+        const val = item.trim();
+        return val ? { id: `opt_${idx + 1}`, label: val, text: val } : null;
+      }
+      if (item && typeof item === "object") {
+        const label = String(item.label || "").trim();
+        const text = String(item.text || item.value || "").trim();
+        if (!label && !text) return null;
+        return {
+          id: String(item.id || `opt_${idx + 1}`).trim(),
+          label: label || text,
+          text: text || label,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+};
+
+const formatAdviceReviewLine = (nextReviewDate) => {
+  const dateStr = nextReviewDate ? formatDisplayDate(nextReviewDate) : "";
+  return dateStr && dateStr !== "—"
+    ? `${ADVICE_REVIEW_PREFIX} ${dateStr}`
+    : ADVICE_REVIEW_PREFIX;
+};
+
+const extractNonOptionText = (text, optionsList = []) => {
+  if (!text) return "";
+  const optionTexts = new Set(
+    (optionsList || []).map((o) => String(o.text || "").trim()).filter(Boolean)
+  );
+  const lines = String(text).split("\n");
+  const kept = lines.filter((rawLine) => {
+    const line = rawLine.trim();
+    const withoutBullet = line.replace(/^[•*-]\s*/, "").trim();
+    if (optionTexts.has(line) || optionTexts.has(withoutBullet)) return false;
+    return true;
+  });
+  // Trim only leading/trailing empty lines so internal spacing is preserved
+  while (kept.length && !kept[0].trim()) kept.shift();
+  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  return kept.join("\n");
+};
+
+const updateAdviceReviewDate = (existingText, nextReviewDate, onlyIfEmptyValue = false) => {
+  const reviewLine = formatAdviceReviewLine(nextReviewDate);
+  const text = String(existingText || "");
+  if (!text.trim()) {
+    return reviewLine;
+  }
+  const lines = text.split("\n");
+  const idx = lines.findIndex((l) => ADVICE_REVIEW_REGEX.test(l.trim()));
+  if (idx !== -1) {
+    if (onlyIfEmptyValue) {
+      const afterColon = lines[idx].replace(ADVICE_REVIEW_REGEX, "").trim();
+      if (afterColon) return text;
+    }
+    lines[idx] = reviewLine;
+    return lines.join("\n");
+  }
+  return `${text.trimEnd()}\n\n${reviewLine}`;
+};
+
+const buildTextWithSelectedOptions = ({
+  selectedIds = [],
+  optionsList = [],
+  remainingText = "",
+  nextReviewDate = "",
+  ensureReviewDate = false,
+}) => {
+  const selectedOpts = (optionsList || []).filter((o) => selectedIds.includes(o.id));
+  let optionBlock = "";
+  if (selectedOpts.length === 1) {
+    optionBlock = selectedOpts[0].text;
+  } else if (selectedOpts.length > 1) {
+    optionBlock = selectedOpts.map((o) => `• ${o.text}`).join("\n");
+  }
+
+  const trimmedRemaining = String(remainingText || "").trim();
+  let combined = "";
+  if (optionBlock && trimmedRemaining) {
+    const needsBlankGap =
+      ADVICE_REVIEW_REGEX.test(trimmedRemaining) ||
+      /^DISCHARGE MEDICINES:/i.test(trimmedRemaining);
+    combined = `${optionBlock}${needsBlankGap ? "\n\n" : "\n"}${trimmedRemaining}`;
+  } else {
+    combined = optionBlock || trimmedRemaining;
+  }
+
+  if (ensureReviewDate || ADVICE_REVIEW_REGEX.test(combined) || combined.split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))) {
+    return updateAdviceReviewDate(combined, nextReviewDate);
+  }
+  return combined;
+};
+
 /* ─── Render Formatted/Bold Text Helper ──────────────────────────────────── */
 const renderFormattedText = (text) => {
   if (text == null || text === "" || !String(text).trim()) return "\u00A0";
@@ -1430,6 +1580,9 @@ const Summary = () => {
   const [empNameMap, setEmpNameMap] = useState({});
   const [actionsModalSummary, setActionsModalSummary] = useState(null);
 
+  const resolveDoctorName = (val) =>
+    resolveDoctorNameFromSources(val, doctors, empNameMap);
+
   const resolveEmpName = (id, serverName) => {
     if (serverName && serverName !== "Unknown") return serverName;
     if (!id) return "";
@@ -1437,13 +1590,15 @@ const Summary = () => {
     if (!strId) return "";
     // If strId contains numbers, lookup employee name
     if (/\d/.test(strId)) {
+      const clean = stripDrPrefix(strId);
       const docMatch = doctors.find(
         (d) =>
-          String(d.employeeId || "").trim() === strId ||
+          String(d.employeeId || "").trim().toUpperCase() === strId.toUpperCase() ||
+          String(d.employeeId || "").trim().toUpperCase() === clean.toUpperCase() ||
           (d.employeeName && d.employeeName.trim().toUpperCase() === strId.toUpperCase())
       );
       if (docMatch && docMatch.employeeName) return docMatch.employeeName;
-      return empNameMap[strId] || strId;
+      return empNameMap[clean] || empNameMap[strId] || strId;
     }
     // If alphabets, display as it is
     return strId;
@@ -1465,6 +1620,10 @@ const Summary = () => {
   const [viewTypeObj, setViewTypeObj] = useState(null);
   const [editingHeadingDefaultIndex, setEditingHeadingDefaultIndex] = useState(null);
   const [tempDefaultValue, setTempDefaultValue] = useState("");
+  const [tempDefaultOptions, setTempDefaultOptions] = useState([]);
+  const [newOptLabel, setNewOptLabel] = useState("");
+  const [newOptText, setNewOptText] = useState("");
+  const [editingOptIdx, setEditingOptIdx] = useState(null);
 
   // Heading Master Management state (Add, Edit, Delete)
   const [showManageHeadingModal, setShowManageHeadingModal] = useState(false);
@@ -1552,6 +1711,7 @@ const Summary = () => {
   const [reviewInterval, setReviewInterval] = useState("");
   const [notesTab, setNotesTab] = useState("edit");
   const notesRef = useRef(null);
+  const attemptedEmpLookupsRef = useRef(new Set());
   const [isListening, setIsListening] = useState(false);
   const isListeningRef = useRef(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -1637,6 +1797,57 @@ const Summary = () => {
     fetchSummaryHeadings();
   }, [HMSURL]);
 
+  // Ensure formData.doctor and formData.explainedBy resolve employee IDs (e.g. VC001) to Doctor Names
+  useEffect(() => {
+    const unresolvedIds = new Set();
+
+    const docResolved = resolveDoctorNameFromSources(formData.doctor, doctors, empNameMap);
+    const expResolved = isLikelyEmpId(formData.explainedBy)
+      ? resolveDoctorNameFromSources(formData.explainedBy, doctors, empNameMap)
+      : "";
+
+    if (
+      (docResolved && docResolved !== String(formData.doctor || "").trim().toUpperCase()) ||
+      (expResolved && formatExplainedByName(expResolved) !== String(formData.explainedBy || "").trim().toUpperCase()) ||
+      hasDuplicateDrPrefix(formData.explainedBy)
+    ) {
+      setFormData((prev) => {
+        const nextDoc = resolveDoctorNameFromSources(prev.doctor, doctors, empNameMap) || prev.doctor;
+        const expLookup = isLikelyEmpId(prev.explainedBy)
+          ? resolveDoctorNameFromSources(prev.explainedBy, doctors, empNameMap)
+          : "";
+        let nextExp = expLookup ? formatExplainedByName(expLookup) : prev.explainedBy;
+        if (hasDuplicateDrPrefix(nextExp)) {
+          nextExp = formatExplainedByName(nextExp);
+        }
+        if (nextDoc === prev.doctor && nextExp === prev.explainedBy) return prev;
+        return { ...prev, doctor: nextDoc, explainedBy: nextExp };
+      });
+    }
+
+    if (isLikelyEmpId(formData.doctor) && !docResolved) {
+      unresolvedIds.add(stripDrPrefix(formData.doctor));
+    }
+    if (isLikelyEmpId(formData.explainedBy) && !expResolved) {
+      unresolvedIds.add(stripDrPrefix(formData.explainedBy));
+    }
+
+    unresolvedIds.forEach(async (id) => {
+      if (!id || attemptedEmpLookupsRef.current.has(id)) return;
+      attemptedEmpLookupsRef.current.add(id);
+      try {
+        const res = await apiRequest(`${HMSURL}get_employee_name/?employee_id=${encodeURIComponent(id)}`, "GET");
+        const resolvedName = res?.name || res?.data?.name;
+        if (res?.success && resolvedName && resolvedName !== "Unknown") {
+          const cleanUpper = resolvedName.trim().toUpperCase();
+          setEmpNameMap((prev) => ({ ...prev, [id]: cleanUpper }));
+        }
+      } catch {
+        // ignore
+      }
+    });
+  }, [doctors, empNameMap, formData.doctor, formData.explainedBy, HMSURL]);
+
   // Derive Clinical Notes fields strictly from the selected Summary Type's headings
   useEffect(() => {
     if (!formData.summaryNo && !formData.summaryType) {
@@ -1668,8 +1879,8 @@ const Summary = () => {
     }
   }, [formData.summaryNo, formData.summaryType, summaryTypeOptions]);
 
-  const getPredefinedValueForField = (fieldName) => {
-    if (!fieldName) return "";
+  const getPredefinedHeadingConfig = (fieldName) => {
+    if (!fieldName) return { defaultValue: "", defaultOptions: [] };
     const activeType = summaryTypeOptions.find(
       (t) =>
         (formData.summaryNo && String(t.summaryNo) === String(formData.summaryNo)) ||
@@ -1677,12 +1888,23 @@ const Summary = () => {
           t.summaryType &&
           t.summaryType.trim().toUpperCase() === formData.summaryType.trim().toUpperCase())
     );
-    if (!activeType || !Array.isArray(activeType.headings)) return "";
+    if (!activeType || !Array.isArray(activeType.headings)) {
+      return { defaultValue: "", defaultOptions: [] };
+    }
     const headingObj = activeType.headings.find(
       (h) => (typeof h === "object" ? h.heading : h)?.trim().toLowerCase() === fieldName.trim().toLowerCase()
     );
-    return (typeof headingObj === "object" ? (headingObj.defaultValue || headingObj.default_value) : "") || "";
+    if (!headingObj || typeof headingObj !== "object") {
+      return { defaultValue: "", defaultOptions: [] };
+    }
+    return {
+      defaultValue: headingObj.defaultValue || headingObj.default_value || "",
+      defaultOptions: normalizeDefaultOptions(headingObj.defaultOptions || headingObj.options),
+    };
   };
+
+  const getPredefinedValueForField = (fieldName) =>
+    getPredefinedHeadingConfig(fieldName).defaultValue;
 
   const handleSummaryTypeSelect = (e) => {
     const sNo = e.target.value;
@@ -1709,6 +1931,12 @@ const Summary = () => {
           if (hName === "DOA AND DOD") {
             const formatted = formatDoaDodWithExtras("", prev.doa, prev.doaTime, prev.dod, prev.dodTime, defVal);
             updatedFd = setFieldValue(updatedFd, hName, formatted);
+          } else if (
+            isAdviceOnDischargeField(hName) ||
+            String(defVal || "").split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))
+          ) {
+            const initialAdvice = updateAdviceReviewDate(defVal || "", prev.nextReviewDate, Boolean(defVal && defVal.trim()));
+            updatedFd = setFieldValue(updatedFd, hName, initialAdvice);
           } else {
             updatedFd = setFieldValue(updatedFd, hName, defVal || "");
           }
@@ -1739,6 +1967,10 @@ const Summary = () => {
     });
     setEditingHeadingDefaultIndex(null);
     setTempDefaultValue("");
+    setTempDefaultOptions([]);
+    setNewOptLabel("");
+    setNewOptText("");
+    setEditingOptIdx(null);
     setIsEditTypeMode(false);
     setEditingTypeNo(null);
     setSelectedHeadingToPick("");
@@ -1755,6 +1987,7 @@ const Summary = () => {
           headingNo: h.headingNo || "",
           heading: h.heading || "",
           defaultValue: h.defaultValue || h.default_value || "",
+          defaultOptions: normalizeDefaultOptions(h.defaultOptions || h.options),
         }))
       : [];
     setTypeFormData({
@@ -1763,6 +1996,10 @@ const Summary = () => {
     });
     setEditingHeadingDefaultIndex(null);
     setTempDefaultValue("");
+    setTempDefaultOptions([]);
+    setNewOptLabel("");
+    setNewOptText("");
+    setEditingOptIdx(null);
     setIsEditTypeMode(true);
     setEditingTypeNo(t.summaryNo);
     setSelectedHeadingToPick("");
@@ -1775,22 +2012,90 @@ const Summary = () => {
     if (!current) return;
     setEditingHeadingDefaultIndex(index);
     setTempDefaultValue(current.defaultValue || "");
+    setTempDefaultOptions(normalizeDefaultOptions(current.defaultOptions));
+    setNewOptLabel("");
+    setNewOptText("");
+    setEditingOptIdx(null);
+  };
+
+  const handleAddOrUpdateTempOption = () => {
+    const label = newOptLabel.trim();
+    const text = newOptText.trim();
+    if (!label && !text) {
+      Swal.fire("Validation", "Please enter an option title or text.", "warning");
+      return;
+    }
+    const finalText = text || label;
+    const finalLabel = label || finalText;
+
+    if (editingOptIdx !== null) {
+      setTempDefaultOptions((prev) =>
+        prev.map((opt, idx) =>
+          idx === editingOptIdx
+            ? { ...opt, label: finalLabel, text: finalText }
+            : opt
+        )
+      );
+      setEditingOptIdx(null);
+    } else {
+      const nextId = `opt_${Date.now()}_${tempDefaultOptions.length + 1}`;
+      setTempDefaultOptions((prev) => [
+        ...prev,
+        { id: nextId, label: finalLabel, text: finalText },
+      ]);
+    }
+    setNewOptLabel("");
+    setNewOptText("");
+  };
+
+  const handleMoveTempOption = (idx, dir) => {
+    setTempDefaultOptions((prev) => {
+      const target = dir === "up" ? idx - 1 : idx + 1;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const tmp = next[idx];
+      next[idx] = next[target];
+      next[target] = tmp;
+      return next;
+    });
   };
 
   const handleSaveHeadingDefault = () => {
     if (editingHeadingDefaultIndex === null) return;
+    let finalOpts = normalizeDefaultOptions(tempDefaultOptions);
+    if (newOptLabel.trim() || newOptText.trim()) {
+      const pendingText = newOptText.trim() || newOptLabel.trim();
+      const pendingLabel = newOptLabel.trim() || pendingText;
+      if (editingOptIdx !== null && finalOpts[editingOptIdx]) {
+        finalOpts[editingOptIdx] = {
+          ...finalOpts[editingOptIdx],
+          label: pendingLabel,
+          text: pendingText,
+        };
+      } else {
+        finalOpts = [
+          ...finalOpts,
+          { id: `opt_${Date.now()}_${finalOpts.length + 1}`, label: pendingLabel, text: pendingText },
+        ];
+      }
+    }
     setTypeFormData((prev) => {
       const nextHeadings = [...prev.headings];
       if (nextHeadings[editingHeadingDefaultIndex]) {
         nextHeadings[editingHeadingDefaultIndex] = {
           ...nextHeadings[editingHeadingDefaultIndex],
           defaultValue: tempDefaultValue.trim(),
+          defaultOptions: finalOpts,
         };
       }
       return { ...prev, headings: nextHeadings };
     });
     setEditingHeadingDefaultIndex(null);
     setTempDefaultValue("");
+    setTempDefaultOptions([]);
+    setNewOptLabel("");
+    setNewOptText("");
+    setEditingOptIdx(null);
   };
 
   const renderStatusToggle = ({ checked, onChange, disabled = false, title = "" }) => (
@@ -1861,6 +2166,7 @@ const Summary = () => {
       headingNo: matched ? matched.headingNo : "",
       heading: cleanVal,
       defaultValue: "",
+      defaultOptions: [],
     };
     setTypeFormData((prev) => ({
       ...prev,
@@ -2134,7 +2440,7 @@ const Summary = () => {
     if (!summaries || !summaries.length) return;
     const unresolved = new Set();
     summaries.forEach((s) => {
-      [s.created_by, s.approved_by].forEach((id) => {
+      [s.created_by, s.approved_by, s.doctor, s.consultant].forEach((id) => {
         if (!id) return;
         const strId = String(id).trim();
         // If strId has numbers, look up employee name if not already resolved
@@ -2144,7 +2450,7 @@ const Summary = () => {
             (s.approved_by === id && s.approved_by_name && s.approved_by_name !== strId && s.approved_by_name !== "Unknown");
           const inDoctors = doctors.some(
             (d) =>
-              String(d.employeeId || "").trim() === strId ||
+              String(d.employeeId || "").trim().toUpperCase() === strId.toUpperCase() ||
               (d.employeeName && d.employeeName.trim().toUpperCase() === strId.toUpperCase())
           );
           if (!isServerResolved && !inDoctors && !empNameMap[strId]) {
@@ -2260,6 +2566,8 @@ const Summary = () => {
       const fullAddress = (d.address || [d.area, d.city, d.state, d.zipcode].filter(Boolean).join(", ")).trim();
       const newDoa = d.admissionDate || "";
       const newDoaTime = d.admissionTime || "";
+      const rawAdmDoc = (d.admittingDoctorName || d.admittingDoctor || "").trim();
+      const resolvedAdmDoc = resolveDoctorName(rawAdmDoc) || rawAdmDoc.toUpperCase();
       setFormData((prev) => {
         const nextDod = prev.dod || "";
         const nextDodTime = prev.dodTime || "17:00";
@@ -2280,11 +2588,11 @@ const Summary = () => {
           roomNo: d.roomNo || "",
           doa: newDoa,
           doaTime: newDoaTime,
-          doctor: (d.admittingDoctor || "").toUpperCase(),
+          doctor: resolvedAdmDoc,
           address: fullAddress,
           is_high_risk: Boolean(d.is_high_risk),
           high_risk_reason: d.high_risk_reason || "",
-          explainedBy: prev.explainedBy || (d.admittingDoctor ? (d.admittingDoctor.toUpperCase().startsWith("DR.") ? d.admittingDoctor.toUpperCase() : `DR. ${d.admittingDoctor.toUpperCase()}`) : ""),
+          explainedBy: prev.explainedBy || (resolvedAdmDoc ? formatExplainedByName(resolvedAdmDoc) : ""),
           explainedTo: prev.explainedTo || fullName,
           fieldsData: updatedFd,
           notes: isViewingDoaDod && activeDoaDod ? activeDoaDod : prev.notes,
@@ -2457,7 +2765,18 @@ const Summary = () => {
     setFormData((prev) => {
       const fd = setFieldValue(prev.fieldsData, prev.currentField, prev.notes);
       const existing = getFieldValue(fd, targetField);
-      const merged = existing ? `${existing}\n${newBlock}` : newBlock;
+      let merged = existing ? `${existing}\n${newBlock}` : newBlock;
+      if (isAdviceOnDischargeField(targetField)) {
+        const lines = String(existing || "").split("\n");
+        const revIdx = lines.findIndex((l) => ADVICE_REVIEW_REGEX.test(l.trim()));
+        if (revIdx !== -1) {
+          const beforeRev = lines.slice(0, revIdx).join("\n").trimEnd();
+          const revAndAfter = lines.slice(revIdx).join("\n").trim();
+          merged = [beforeRev, newBlock, revAndAfter].filter(Boolean).join("\n\n");
+        } else if (prev.nextReviewDate) {
+          merged = updateAdviceReviewDate(merged, prev.nextReviewDate);
+        }
+      }
       const fdWith = setFieldValue(fd, targetField, merged);
       return {
         ...prev,
@@ -2537,12 +2856,54 @@ const Summary = () => {
     return lines.includes(raw);
   };
 
+  const syncAdviceReviewDateInForm = (prev, nextRevDate) => {
+    const activeFieldKey = selectedField || prev.currentField;
+    const candidateKeys = new Set();
+
+    noteFields.forEach((f) => {
+      if (isAdviceOnDischargeField(f)) candidateKeys.add(f);
+      else {
+        const curText = f === activeFieldKey ? (prev.notes || "") : getFieldValue(prev.fieldsData, f);
+        if (String(curText || "").split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))) {
+          candidateKeys.add(f);
+        }
+      }
+    });
+    (prev.fieldsData || []).forEach((f) => {
+      if (!f?.key) return;
+      if (
+        isAdviceOnDischargeField(f.key) ||
+        String(f.value || "").split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))
+      ) {
+        candidateKeys.add(f.key);
+      }
+    });
+
+    if (candidateKeys.size === 0) return null;
+
+    let nextFd = prev.fieldsData;
+    let nextNotes = prev.notes;
+    candidateKeys.forEach((key) => {
+      const isViewing =
+        String(key).trim().toUpperCase() === String(activeFieldKey || "").trim().toUpperCase();
+      const curText = isViewing ? (prev.notes || "") : getFieldValue(nextFd, key);
+      const updated = updateAdviceReviewDate(curText, nextRevDate);
+      nextFd = setFieldValue(nextFd, key, updated);
+      if (isViewing) nextNotes = updated;
+    });
+
+    return {
+      fieldsData: nextFd,
+      notes: nextNotes,
+    };
+  };
+
   const handleChange = (e) => {
     const { name, value, type, checked, files } = e.target;
     const finalVal = type === "file" ? files[0] : type === "checkbox" ? checked : value;
 
     setFormData((prev) => {
-      const nextForm = {
+      let nextForm = {
         ...prev,
         [name]: finalVal,
       };
@@ -2555,18 +2916,31 @@ const Summary = () => {
 
         if (name === "dod" && reviewInterval) {
           nextForm.nextReviewDate = calculateNextReviewDate(finalVal, reviewInterval);
+          const advSync = syncAdviceReviewDateInForm(nextForm, nextForm.nextReviewDate);
+          if (advSync) {
+            nextForm.fieldsData = advSync.fieldsData;
+            nextForm.notes = advSync.notes;
+          }
         }
 
-        const curDoaDod = getFieldValue(prev.fieldsData, "DOA AND DOD");
+        const curDoaDod = getFieldValue(nextForm.fieldsData, "DOA AND DOD");
         const defVal = getPredefinedValueForField("DOA AND DOD");
         const autoText = formatDoaDodWithExtras(curDoaDod, nextDoa, nextDoaTime, nextDod, nextDodTime, defVal);
-        const updatedFd = setFieldValue(prev.fieldsData, "DOA AND DOD", autoText);
+        const updatedFd = setFieldValue(nextForm.fieldsData, "DOA AND DOD", autoText);
         nextForm.fieldsData = updatedFd;
         const isViewingDoaDod =
           (selectedField || prev.currentField || "").trim().toUpperCase() === "DOA AND DOD" ||
           (!prev.currentField && !selectedField);
         if (isViewingDoaDod) {
           nextForm.notes = autoText;
+        }
+      }
+
+      if (name === "nextReviewDate") {
+        const advSync = syncAdviceReviewDateInForm(nextForm, finalVal);
+        if (advSync) {
+          nextForm.fieldsData = advSync.fieldsData;
+          nextForm.notes = advSync.notes;
         }
       }
 
@@ -2597,10 +2971,18 @@ const Summary = () => {
       return;
     }
     setReviewInterval(interval);
-    setFormData((prev) => ({
-      ...prev,
-      nextReviewDate: computedDate,
-    }));
+    setFormData((prev) => {
+      const nextForm = {
+        ...prev,
+        nextReviewDate: computedDate,
+      };
+      const advSync = syncAdviceReviewDateInForm(nextForm, computedDate);
+      if (advSync) {
+        nextForm.fieldsData = advSync.fieldsData;
+        nextForm.notes = advSync.notes;
+      }
+      return nextForm;
+    });
   };
 
   const handleToggleBold = () => {
@@ -3186,10 +3568,19 @@ const Summary = () => {
         const defVal = getPredefinedValueForField(fieldName);
         val = formatDoaDodWithExtras(val, prev.doa, prev.doaTime, prev.dod, prev.dodTime, defVal);
         fd = setFieldValue(fd, fieldName, val);
-      } else if (!val || !val.trim()) {
-        const defVal = getPredefinedValueForField(fieldName);
-        if (defVal) {
-          val = defVal;
+      } else {
+        if (!val || !val.trim()) {
+          const defVal = getPredefinedValueForField(fieldName);
+          if (defVal) {
+            val = defVal;
+            fd = setFieldValue(fd, fieldName, val);
+          }
+        }
+        if (
+          isAdviceOnDischargeField(fieldName) ||
+          String(val || "").split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))
+        ) {
+          val = updateAdviceReviewDate(val, prev.nextReviewDate, Boolean(val && val.trim()));
           fd = setFieldValue(fd, fieldName, val);
         }
       }
@@ -3429,10 +3820,28 @@ const Summary = () => {
         updatedSortedFD = setFieldValue(sortedFD, "DOA AND DOD", formatted);
       }
 
+      const savedReviewDate = d.nextReviewDate ? String(d.nextReviewDate).slice(0, 10) : "";
+      const adviceEntry = updatedSortedFD.find((f) => isAdviceOnDischargeField(f?.key));
+      if (adviceEntry && savedReviewDate) {
+        const syncedAdvice = updateAdviceReviewDate(adviceEntry.value, savedReviewDate, true);
+        updatedSortedFD = setFieldValue(updatedSortedFD, adviceEntry.key, syncedAdvice);
+      }
+
+      const resolvedEditDoc = resolveDoctorName(d.doctor) || (d.doctor || "").toUpperCase();
+      const rawEditExplained = (d.explainedBy || "").trim();
+      let resolvedEditExplained = rawEditExplained
+        ? (isLikelyEmpId(rawEditExplained) && resolveDoctorName(rawEditExplained)
+            ? formatExplainedByName(resolveDoctorName(rawEditExplained))
+            : rawEditExplained)
+        : "";
+      if (hasDuplicateDrPrefix(resolvedEditExplained)) {
+        resolvedEditExplained = formatExplainedByName(resolvedEditExplained);
+      }
+
       setFormData({
         ...d,
-        doctor: (d.doctor || "").toUpperCase(),
-        explainedBy: d.explainedBy || "",
+        doctor: resolvedEditDoc,
+        explainedBy: resolvedEditExplained,
         explainedTo: d.explainedTo || "",
         summaryNo: d.summaryNo || "",
         summaryType: d.summaryType || "",
@@ -3444,7 +3853,6 @@ const Summary = () => {
         currentField: "",
       });
       setSelectedDiseases(parsedDiseases);
-      const savedReviewDate = d.nextReviewDate ? String(d.nextReviewDate).slice(0, 10) : "";
       const matchedInterval =
         ["1W", "2W", "1M"].find(
           (opt) => calculateNextReviewDate(d.dod, opt) === savedReviewDate
@@ -3753,6 +4161,64 @@ const Summary = () => {
 
   const currentActiveField = (selectedField || formData.currentField || "").trim().toUpperCase();
   const isConsultantSection = currentActiveField.includes("CONSULTANT") || currentActiveField.includes("CONSULTING");
+  const activeFieldKey = selectedField || formData.currentField;
+  const activeHeadingConfig = getPredefinedHeadingConfig(activeFieldKey);
+  const activeHeadingOptions = activeHeadingConfig.defaultOptions;
+
+  const selectedDynamicOptionIds = useMemo(() => {
+    if (!activeHeadingOptions.length) return [];
+    const currentText = formData.notes || "";
+    if (!currentText) return [];
+    return activeHeadingOptions
+      .filter((opt) => currentText.includes(opt.text))
+      .map((opt) => opt.id);
+  }, [activeHeadingOptions, formData.notes]);
+
+  const handleToggleDynamicOption = (optId) => {
+    if (!activeFieldKey || !activeHeadingOptions.length) return;
+    const isSelected = selectedDynamicOptionIds.includes(optId);
+    const nextIds = isSelected
+      ? selectedDynamicOptionIds.filter((id) => id !== optId)
+      : [...selectedDynamicOptionIds, optId];
+
+    setFormData((prev) => {
+      const currentText = prev.notes || "";
+      const nonOptionText = extractNonOptionText(currentText, activeHeadingOptions);
+      const baseRemaining = nonOptionText || activeHeadingConfig.defaultValue || "";
+      const nextText = buildTextWithSelectedOptions({
+        selectedIds: nextIds,
+        optionsList: activeHeadingOptions,
+        remainingText: baseRemaining,
+        nextReviewDate: prev.nextReviewDate,
+        ensureReviewDate: isAdviceOnDischargeField(activeFieldKey),
+      });
+      return {
+        ...prev,
+        notes: nextText,
+        fieldsData: setFieldValue(prev.fieldsData, activeFieldKey, nextText),
+      };
+    });
+  };
+
+  const handleClearDynamicOptions = () => {
+    if (!activeFieldKey || !activeHeadingOptions.length) return;
+    setFormData((prev) => {
+      const currentText = prev.notes || "";
+      const nonOptionText = extractNonOptionText(currentText, activeHeadingOptions);
+      const nextText = buildTextWithSelectedOptions({
+        selectedIds: [],
+        optionsList: activeHeadingOptions,
+        remainingText: nonOptionText,
+        nextReviewDate: prev.nextReviewDate,
+        ensureReviewDate: isAdviceOnDischargeField(activeFieldKey),
+      });
+      return {
+        ...prev,
+        notes: nextText,
+        fieldsData: setFieldValue(prev.fieldsData, activeFieldKey, nextText),
+      };
+    });
+  };
   const filteredModalDoctors = doctors.filter((doc) => {
     if (!doctorSearchQuery.trim()) return true;
     const q = doctorSearchQuery.trim().toLowerCase();
@@ -4624,6 +5090,11 @@ const Summary = () => {
                         let finalVal = defVal;
                         if (curField === "DOA AND DOD") {
                           finalVal = formatDoaDodWithExtras("", formData.doa, formData.doaTime, formData.dod, formData.dodTime, defVal);
+                        } else if (
+                          isAdviceOnDischargeField(curField) ||
+                          String(finalVal || "").split("\n").some((l) => ADVICE_REVIEW_REGEX.test(l.trim()))
+                        ) {
+                          finalVal = updateAdviceReviewDate(finalVal, formData.nextReviewDate);
                         }
                         setFormData((prev) => ({
                           ...prev,
@@ -4892,6 +5363,141 @@ const Summary = () => {
 
             {notesTab === "edit" ? (
               <div style={{ width: "100%", display: "flex", flexDirection: "column" }}>
+                {activeHeadingOptions.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 12,
+                      padding: "12px 14px",
+                      background: "#f8fafc",
+                      border: "1.5px solid #cbd5e1",
+                      borderRadius: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: "#0f766e",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.4px",
+                          }}
+                        >
+                          {activeFieldKey || "Section"} Options
+                        </span>
+                        <span style={{ fontSize: 11, color: "#64748b", fontWeight: 500 }}>
+                          Select one or more options configured in Summary Type
+                        </span>
+                      </div>
+                      {selectedDynamicOptionIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearDynamicOptions}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "3px 10px",
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: "#dc2626",
+                            background: "#fef2f2",
+                            border: "1px solid #fecaca",
+                            borderRadius: 6,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <X size={12} /> Clear ({selectedDynamicOptionIds.length})
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                        gap: 8,
+                      }}
+                    >
+                      {activeHeadingOptions.map((opt) => {
+                        const checked = selectedDynamicOptionIds.includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleToggleDynamicOption(opt.id)}
+                            style={{
+                              textAlign: "left",
+                              padding: "8px 11px",
+                              borderRadius: 8,
+                              border: `1.5px solid ${checked ? "#0d9488" : "#cbd5e1"}`,
+                              background: checked ? "#f0fdfa" : "#ffffff",
+                              cursor: "pointer",
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: 8,
+                              transition: "all 0.15s ease",
+                              boxShadow: checked ? "0 0 0 2px rgba(13, 148, 136, 0.14)" : "none",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 16,
+                                height: 16,
+                                marginTop: 1,
+                                borderRadius: 4,
+                                border: `1.5px solid ${checked ? "#0d9488" : "#94a3b8"}`,
+                                background: checked ? "#0d9488" : "#ffffff",
+                                color: "#ffffff",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: 11,
+                                fontWeight: 800,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {checked ? "✓" : ""}
+                            </span>
+                            <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  color: checked ? "#0f766e" : "#0f172a",
+                                }}
+                              >
+                                {opt.label}
+                              </span>
+                              {opt.text && opt.text !== opt.label && (
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    lineHeight: 1.35,
+                                    color: "#475569",
+                                  }}
+                                >
+                                  {opt.text}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <textarea
                   id="notesTextarea"
                   ref={notesRef}
@@ -6697,27 +7303,46 @@ const Summary = () => {
                               {h.headingNo || "—"}
                             </td>
                             <td style={{ ...pkgCss.itemsTd, minWidth: 210 }}>
-                              {h.defaultValue && h.defaultValue.trim() ? (
+                              {(h.defaultValue && h.defaultValue.trim()) || (Array.isArray(h.defaultOptions) && h.defaultOptions.length > 0) ? (
                                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                  <span
-                                    style={{
-                                      display: "inline-block",
-                                      maxWidth: 140,
-                                      whiteSpace: "nowrap",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      fontSize: 11.5,
-                                      background: "#ecfdf5",
-                                      color: "#065f46",
-                                      border: "1px solid #a7f3d0",
-                                      padding: "2px 7px",
-                                      borderRadius: 4,
-                                      fontFamily: "monospace",
-                                    }}
-                                    title={h.defaultValue}
-                                  >
-                                    {h.defaultValue.replace(/\n/g, " ↵ ")}
-                                  </span>
+                                  {h.defaultValue && h.defaultValue.trim() && (
+                                    <span
+                                      style={{
+                                        display: "inline-block",
+                                        maxWidth: 130,
+                                        whiteSpace: "nowrap",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        fontSize: 11.5,
+                                        background: "#ecfdf5",
+                                        color: "#065f46",
+                                        border: "1px solid #a7f3d0",
+                                        padding: "2px 7px",
+                                        borderRadius: 4,
+                                        fontFamily: "monospace",
+                                      }}
+                                      title={h.defaultValue}
+                                    >
+                                      {h.defaultValue.replace(/\n/g, " ↵ ")}
+                                    </span>
+                                  )}
+                                  {Array.isArray(h.defaultOptions) && h.defaultOptions.length > 0 && (
+                                    <span
+                                      style={{
+                                        display: "inline-block",
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        background: "#e0f2fe",
+                                        color: "#0369a1",
+                                        border: "1px solid #bae6fd",
+                                        padding: "2px 7px",
+                                        borderRadius: 4,
+                                      }}
+                                      title={h.defaultOptions.map((o, oi) => `${oi + 1}. ${o.label}`).join("\n")}
+                                    >
+                                      {h.defaultOptions.length} option{h.defaultOptions.length !== 1 ? "s" : ""}
+                                    </span>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => openEditHeadingDefault(index)}
@@ -6729,7 +7354,7 @@ const Summary = () => {
                                       alignItems: "center",
                                       gap: 3,
                                     }}
-                                    title="Edit predefined default value"
+                                    title="Edit predefined default value & options"
                                   >
                                     <Edit size={10} /> Edit
                                   </button>
@@ -6738,7 +7363,7 @@ const Summary = () => {
                                     onClick={() => {
                                       setTypeFormData((prev) => {
                                         const next = [...prev.headings];
-                                        next[index] = { ...next[index], defaultValue: "" };
+                                        next[index] = { ...next[index], defaultValue: "", defaultOptions: [] };
                                         return { ...prev, headings: next };
                                       });
                                     }}
@@ -6749,7 +7374,7 @@ const Summary = () => {
                                       cursor: "pointer",
                                       padding: 2,
                                     }}
-                                    title="Clear predefined value"
+                                    title="Clear predefined value & options"
                                   >
                                     <X size={12} />
                                   </button>
@@ -6890,7 +7515,8 @@ const Summary = () => {
               style={{
                 background: "white",
                 borderRadius: 12,
-                width: "min(620px, 94vw)",
+                width: "min(720px, 95vw)",
+                maxHeight: "90vh",
                 boxShadow: "0 20px 25px -5px rgba(0,0,0,0.2), 0 10px 10px -5px rgba(0,0,0,0.1)",
                 display: "flex",
                 flexDirection: "column",
@@ -6911,7 +7537,7 @@ const Summary = () => {
                 <div>
                   <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1e293b", display: "flex", alignItems: "center", gap: 8 }}>
                     <FileText size={16} color="#0d9488" />
-                    <span>Predefined Default Value</span>
+                    <span>Predefined Default Value &amp; Options</span>
                   </h4>
                   <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
                     Section: <strong style={{ color: "#0f172a" }}>{typeFormData.headings[editingHeadingDefaultIndex].heading}</strong> &bull; Type: <span style={{ color: "#0d9488", fontWeight: 600 }}>{typeFormData.summaryType || "Summary Type"}</span>
@@ -6932,30 +7558,296 @@ const Summary = () => {
                 </button>
               </div>
 
-              <div style={{ padding: "18px 20px" }}>
-                <p style={{ fontSize: 12.5, color: "#475569", margin: "0 0 10px 0" }}>
-                  Enter the default template / text for this heading in this summary type. When this summary type is selected on the discharge form, this section will automatically populate with this value.
-                </p>
-                <textarea
-                  rows={9}
-                  value={tempDefaultValue}
-                  onChange={(e) => setTempDefaultValue(e.target.value)}
-                  placeholder={"Enter predefined default value / template here...\n\ne.g. for VITALS:\nBP: 120/80 mm hg\nPR:65/min\nRR: 18/min\nT: 98.6'F\nGCS: 15/15"}
+              <div style={{ padding: "18px 20px", overflowY: "auto", flexGrow: 1, display: "flex", flexDirection: "column", gap: 16 }}>
+                <div>
+                  <p style={{ fontSize: 12.5, color: "#475569", margin: "0 0 8px 0" }}>
+                    Enter the default template / text for this heading in this summary type. When this summary type is selected on the discharge form, this section will automatically populate with this value.
+                  </p>
+                  <textarea
+                    rows={6}
+                    value={tempDefaultValue}
+                    onChange={(e) => setTempDefaultValue(e.target.value)}
+                    placeholder={"Enter predefined default value / template here...\n\ne.g. for VITALS:\nBP: 120/80 mm hg\nPR:65/min\nRR: 18/min\nT: 98.6'F\nGCS: 15/15"}
+                    style={{
+                      width: "100%",
+                      fontFamily: "monospace",
+                      fontSize: 13,
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1.5px solid #cbd5e1",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      lineHeight: 1.5,
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#0d9488")}
+                    onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
+                    autoFocus
+                  />
+                </div>
+
+                {/* Dynamic Selectable Options Builder */}
+                <div
                   style={{
-                    width: "100%",
-                    fontFamily: "monospace",
-                    fontSize: 13,
-                    padding: "10px 12px",
-                    borderRadius: 8,
+                    background: "#f8fafc",
                     border: "1.5px solid #cbd5e1",
-                    outline: "none",
-                    boxSizing: "border-box",
-                    lineHeight: 1.5,
+                    borderRadius: 10,
+                    padding: "14px 16px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 12,
                   }}
-                  onFocus={(e) => (e.target.style.borderColor = "#0d9488")}
-                  onBlur={(e) => (e.target.style.borderColor = "#cbd5e1")}
-                  autoFocus
-                />
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#0f766e" }}>
+                        Selectable Options List ({tempDefaultOptions.length})
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                        Options added here will appear as clickable selection items when editing this section in the Discharge Summary.
+                      </div>
+                    </div>
+                    {tempDefaultOptions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTempDefaultOptions([]);
+                          setEditingOptIdx(null);
+                          setNewOptLabel("");
+                          setNewOptText("");
+                        }}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "#ef4444",
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          padding: "3px 6px",
+                        }}
+                      >
+                        Clear All Options
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Add / Edit Option Row */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(140px, 1fr) minmax(220px, 2fr) auto",
+                      gap: 8,
+                      alignItems: "start",
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={newOptLabel}
+                      onChange={(e) => setNewOptLabel(e.target.value)}
+                      placeholder="Title (e.g. Fever)"
+                      style={{
+                        height: 36,
+                        padding: "0 10px",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        borderRadius: 7,
+                        border: "1.5px solid #cbd5e1",
+                        outline: "none",
+                        background: "#ffffff",
+                        boxSizing: "border-box",
+                        width: "100%",
+                      }}
+                    />
+                    <input
+                      type="text"
+                      value={newOptText}
+                      onChange={(e) => setNewOptText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddOrUpdateTempOption();
+                        }
+                      }}
+                      placeholder="Option text (e.g. In case of fever not reducing with paracetamol...)"
+                      style={{
+                        height: 36,
+                        padding: "0 10px",
+                        fontSize: 12.5,
+                        borderRadius: 7,
+                        border: "1.5px solid #cbd5e1",
+                        outline: "none",
+                        background: "#ffffff",
+                        boxSizing: "border-box",
+                        width: "100%",
+                      }}
+                    />
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={handleAddOrUpdateTempOption}
+                        style={{
+                          height: 36,
+                          padding: "0 12px",
+                          borderRadius: 7,
+                          border: "none",
+                          background: editingOptIdx !== null ? "#0284c7" : "#0d9488",
+                          color: "#ffffff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <Plus size={13} />
+                        {editingOptIdx !== null ? "Update" : "Add Option"}
+                      </button>
+                      {editingOptIdx !== null && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingOptIdx(null);
+                            setNewOptLabel("");
+                            setNewOptText("");
+                          }}
+                          style={{
+                            height: 36,
+                            padding: "0 10px",
+                            borderRadius: 7,
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            color: "#475569",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Configured Options List */}
+                  {tempDefaultOptions.length === 0 ? (
+                    <div
+                      style={{
+                        textAlign: "center",
+                        padding: "14px 10px",
+                        fontSize: 12,
+                        color: "#94a3b8",
+                        background: "#ffffff",
+                        borderRadius: 7,
+                        border: "1px dashed #cbd5e1",
+                      }}
+                    >
+                      No options added yet. Add options above to display them as selectable choices.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 210, overflowY: "auto" }}>
+                      {tempDefaultOptions.map((opt, oIdx) => (
+                        <div
+                          key={opt.id || oIdx}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            padding: "8px 10px",
+                            borderRadius: 7,
+                            background: editingOptIdx === oIdx ? "#eff6ff" : "#ffffff",
+                            border: `1px solid ${editingOptIdx === oIdx ? "#60a5fa" : "#e2e8f0"}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: "50%",
+                              background: "#f1f5f9",
+                              color: "#475569",
+                              fontSize: 11,
+                              fontWeight: 700,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {oIdx + 1}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a" }}>
+                              {opt.label}
+                            </div>
+                            {opt.text && opt.text !== opt.label && (
+                              <div style={{ fontSize: 11.5, color: "#475569", wordBreak: "break-word" }}>
+                                {opt.text}
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ display: "inline-flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              disabled={oIdx === 0}
+                              onClick={() => handleMoveTempOption(oIdx, "up")}
+                              style={{
+                                ...pkgCss.smallBtn("outline"),
+                                padding: "2px 6px",
+                                opacity: oIdx === 0 ? 0.35 : 1,
+                                cursor: oIdx === 0 ? "not-allowed" : "pointer",
+                              }}
+                              title="Move Up"
+                            >
+                              <ArrowUp size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={oIdx === tempDefaultOptions.length - 1}
+                              onClick={() => handleMoveTempOption(oIdx, "down")}
+                              style={{
+                                ...pkgCss.smallBtn("outline"),
+                                padding: "2px 6px",
+                                opacity: oIdx === tempDefaultOptions.length - 1 ? 0.35 : 1,
+                                cursor: oIdx === tempDefaultOptions.length - 1 ? "not-allowed" : "pointer",
+                              }}
+                              title="Move Down"
+                            >
+                              <ArrowDown size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingOptIdx(oIdx);
+                                setNewOptLabel(opt.label || "");
+                                setNewOptText(opt.text || "");
+                              }}
+                              style={{ ...pkgCss.smallBtn("outline"), padding: "2px 6px" }}
+                              title="Edit Option"
+                            >
+                              <Edit size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTempDefaultOptions((prev) => prev.filter((_, idx) => idx !== oIdx));
+                                if (editingOptIdx === oIdx) {
+                                  setEditingOptIdx(null);
+                                  setNewOptLabel("");
+                                  setNewOptText("");
+                                }
+                              }}
+                              style={{ ...pkgCss.smallBtn("danger"), padding: "2px 6px" }}
+                              title="Remove Option"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div
@@ -7582,6 +8474,22 @@ const Summary = () => {
                             Default: {h.defaultValue.replace(/\n/g, " ↵ ")}
                           </span>
                         )}
+                        {Array.isArray(h.defaultOptions) && h.defaultOptions.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: "#0369a1",
+                              background: "#e0f2fe",
+                              border: "1px solid #bae6fd",
+                              borderRadius: 4,
+                              padding: "2px 8px",
+                            }}
+                            title={h.defaultOptions.map((o, oi) => `${oi + 1}. ${o.label}`).join("\n")}
+                          >
+                            {h.defaultOptions.length} option{h.defaultOptions.length !== 1 ? "s" : ""}
+                          </span>
+                        )}
                         {h.headingNo && (
                           <span style={{ fontSize: 11, color: T.muted }}>
                             Code: {h.headingNo}
@@ -7751,13 +8659,13 @@ const Summary = () => {
                         Primary Admitting Doctor
                       </div>
                       <div style={{ fontSize: 14, fontWeight: 700, color: "#134e4a" }}>
-                        {formData.doctor.toUpperCase()}
+                        {(selectedDoctorOption?.label || formData.doctor).toUpperCase()}
                       </div>
                     </div>
-                    {isDoctorIncludedInNotes(formData.doctor) ? (
+                    {isDoctorIncludedInNotes(selectedDoctorOption?.value || formData.doctor) ? (
                       <button
                         type="button"
-                        onClick={() => handleToggleDoctorInConsultant(formData.doctor)}
+                        onClick={() => handleToggleDoctorInConsultant(selectedDoctorOption?.value || formData.doctor)}
                         style={{
                           background: "#fee2e2",
                           border: "1px solid #f87171",
@@ -7774,7 +8682,7 @@ const Summary = () => {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleToggleDoctorInConsultant(formData.doctor)}
+                        onClick={() => handleToggleDoctorInConsultant(selectedDoctorOption?.value || formData.doctor)}
                         style={{
                           background: "#0d9488",
                           border: "none",
