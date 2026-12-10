@@ -5,6 +5,7 @@ import { Printer, Download, Search, RefreshCw } from "lucide-react";
 import styled from "styled-components";
 import * as XLSX from "xlsx";
 import apiRequest from "../../Auth/apiRequest";
+import { compareInsuranceRows } from "../Insurance_report/sortInsuranceRows";
 import {
     formatINR,
     printReportArea,
@@ -79,7 +80,10 @@ const MasterInsuranceAdvanceReport = ({
     initialCompany,
     billType,
     initialBillType,
-    category
+    category,
+    sortBy: propSortBy,
+    sortOrder: propSortOrder,
+    withBillPrefix: propWithBillPrefix
 }) => {
     const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
@@ -90,8 +94,12 @@ const MasterInsuranceAdvanceReport = ({
         end ? dayjs(end) : dayjs()
     ]);
 
-    const initialComp = company || initialCompany || billType || initialBillType || category || "all";
-    const [selectedCompany, setSelectedCompany] = useState(initialComp);
+    const pickCompanyProp = () => {
+        const candidates = [company, initialCompany, billType, initialBillType, category];
+        const specific = candidates.find(v => v && String(v).trim().toLowerCase() !== "all");
+        return specific || "all";
+    };
+    const [selectedCompany, setSelectedCompany] = useState(pickCompanyProp);
 
     const effectiveOutlet = propOutlet || initialOutlet || "all";
     const [outlet, setOutlet] = useState(effectiveOutlet);
@@ -99,6 +107,20 @@ const MasterInsuranceAdvanceReport = ({
     const [loading, setLoading] = useState(false);
     const [reportData, setReportData] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [localSortBy, setLocalSortBy] = useState("bill_no");
+    const [localSortOrder, setLocalSortOrder] = useState("asc");
+    const [localWithBillPrefix, setLocalWithBillPrefix] = useState(false);
+
+    const activeSortBy = propSortBy !== undefined ? propSortBy : localSortBy;
+    const activeSortOrder = propSortOrder !== undefined ? propSortOrder : localSortOrder;
+    const activeWithBillPrefix = propWithBillPrefix !== undefined ? propWithBillPrefix : localWithBillPrefix;
+
+    const formatBillId = useCallback((rawId) => {
+        const raw = String(rawId || "").trim();
+        if (!raw || activeWithBillPrefix) return raw;
+        const dashIdx = raw.indexOf("-");
+        return dashIdx !== -1 ? raw.slice(dashIdx + 1) : raw;
+    }, [activeWithBillPrefix]);
 
     useEffect(() => {
         if (start && end) {
@@ -114,11 +136,13 @@ const MasterInsuranceAdvanceReport = ({
     }, [propOutlet, initialOutlet, outlet]);
 
     useEffect(() => {
-        const c = company || initialCompany || billType || initialBillType || category;
-        if (c !== undefined && c !== selectedCompany) {
-            setSelectedCompany(c);
+        const candidates = [company, initialCompany, billType, initialBillType, category];
+        const specific = candidates.find(v => v && String(v).trim().toLowerCase() !== "all");
+        const nextComp = specific || (candidates.some(v => v !== undefined) ? "all" : undefined);
+        if (nextComp !== undefined) {
+            setSelectedCompany(nextComp);
         }
-    }, [company, initialCompany, billType, initialBillType, category, selectedCompany]);
+    }, [company, initialCompany, billType, initialBillType, category]);
 
     useEffect(() => {
         const fetchOutlets = async () => {
@@ -186,14 +210,11 @@ const MasterInsuranceAdvanceReport = ({
                 const compCodeLower = String(grp.company_code || "").toLowerCase().trim();
 
                 if (compFilter !== "all" && compFilter !== "") {
-                    const matchesComp = compNameLower === compFilter ||
-                        compCodeLower === compFilter ||
-                        compNameLower.includes(compFilter) ||
-                        compFilter.includes(compNameLower);
+                    const matchesComp = compNameLower === compFilter || compCodeLower === compFilter;
                     if (!matchesComp) return null;
                 }
 
-                const matchingItems = (grp.items || []).filter(item => {
+                const matchingItems = [...(grp.items || [])].filter(item => {
                     if (!q) return true;
                     return (
                         (item.patient_name && String(item.patient_name).toLowerCase().includes(q)) ||
@@ -205,7 +226,9 @@ const MasterInsuranceAdvanceReport = ({
                         (item.claim_reference && String(item.claim_reference).toLowerCase().includes(q)) ||
                         (item.company_name && String(item.company_name).toLowerCase().includes(q))
                     );
-                }).map(item => ({
+                })
+                .sort((a, b) => compareInsuranceRows(a, b, activeSortBy, activeSortOrder))
+                .map(item => ({
                     ...item,
                     displaySlno: runningSlno++
                 }));
@@ -302,7 +325,7 @@ const MasterInsuranceAdvanceReport = ({
         });
 
         return Object.values(groupMap).sort((a, b) => a.companyName.localeCompare(b.companyName));
-    }, [reportData, selectedCompany, searchTerm]);
+    }, [reportData, selectedCompany, searchTerm, activeSortBy, activeSortOrder]);
 
     // Grand totals calculation across all visible groups
     const grandTotals = useMemo(() => {
@@ -355,7 +378,6 @@ const MasterInsuranceAdvanceReport = ({
                 "Bill date": "",
                 "IP Number": "",
                 "Bill ID": "",
-                "Sh Bill Number": "",
                 "Patient Name": "",
                 "Admitting Date": "",
                 "Discharge Date": "",
@@ -380,21 +402,20 @@ const MasterInsuranceAdvanceReport = ({
                 excelRows.push({
                     "Company Name": group.companyName,
                     "SLNO": idx + 1,
-                    "Bill date": r.bill_date ? dayjs(r.bill_date).format("DD/MM/YYYY") : "",
+                    "Bill date": formatDate(r.bill_date),
                     "IP Number": r.ip_number || "",
-                    "Bill ID": r.bill_id || r.bill_no || "",
-                    "Sh Bill Number": r.sh_bill_no || r.bill_no || "",
+                    "Bill ID": formatBillId(r.bill_id || r.bill_no || ""),
                     "Patient Name": r.patient_name || "",
-                    "Admitting Date": r.admitting_date ? dayjs(r.admitting_date).format("DD/MM/YYYY") : "",
-                    "Discharge Date": r.discharge_date ? dayjs(r.discharge_date).format("DD/MM/YYYY") : "",
+                    "Admitting Date": formatDate(r.admitting_date),
+                    "Discharge Date": formatDate(r.discharge_date),
                     "Card Number": r.card_number || "",
                     "Service No": r.service_no || "",
                     "Claim Reference": r.claim_reference || "",
                     "Place": r.place || "",
                     "Bill Amount": Number((r.bill_amount || r.total_amount || 0).toFixed(2)),
                     "Advance": Number((r.advance || r.advance_amount || 0).toFixed(2)),
-                    "Despatch Date": r.despatch_date ? dayjs(r.despatch_date).format("DD/MM/YYYY") : "",
-                    "Settlement Date": r.settlement_date ? dayjs(r.settlement_date).format("DD/MM/YYYY") : "",
+                    "Despatch Date": r.despatch_date ? formatDate(r.despatch_date) : "",
+                    "Settlement Date": r.settlement_date ? formatDate(r.settlement_date) : "",
                     "Settled Amount": Number((r.settled_amount || 0).toFixed(2)),
                     "TDS": Number((r.tds || 0).toFixed(2)),
                     "Bank": r.bank || "",
@@ -412,7 +433,6 @@ const MasterInsuranceAdvanceReport = ({
                 "Bill date": "",
                 "IP Number": "",
                 "Bill ID": "",
-                "Sh Bill Number": "",
                 "Patient Name": "",
                 "Admitting Date": "",
                 "Discharge Date": "",
@@ -441,7 +461,6 @@ const MasterInsuranceAdvanceReport = ({
             "Bill date": "",
             "IP Number": "",
             "Bill ID": "",
-            "Sh Bill Number": "",
             "Patient Name": "",
             "Admitting Date": "",
             "Discharge Date": "",
@@ -470,8 +489,11 @@ const MasterInsuranceAdvanceReport = ({
     };
 
     const formatDate = (dt) => {
-        if (!dt) return "-";
-        return dayjs(dt).format("DD/MM/YYYY");
+        if (!dt || dt === "-") return "-";
+        const s = String(dt).trim();
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+        const parsed = dayjs(s);
+        return parsed.isValid() ? parsed.format("DD/MM/YYYY") : s;
     };
 
     return (
@@ -547,6 +569,28 @@ const MasterInsuranceAdvanceReport = ({
                                 />
                             </div>
                         </div>
+                        <div className="filter-item">
+                            <Select value={localSortBy} onChange={setLocalSortBy} style={{ width: 170 }}>
+                                <Option value="bill_no">Sort: Bill No Wise</Option>
+                                <Option value="date">Sort: Date Wise</Option>
+                            </Select>
+                        </div>
+                        <div className="filter-item">
+                            <Select value={localSortOrder} onChange={setLocalSortOrder} style={{ width: 130 }}>
+                                <Option value="asc">Ascending</Option>
+                                <Option value="desc">Descending</Option>
+                            </Select>
+                        </div>
+                        <div className="filter-item">
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", padding: "5px 10px", border: "1px solid #d9d9d9", borderRadius: 6, background: "#fff", fontSize: "0.85rem", fontWeight: 500 }}>
+                                <input
+                                    type="checkbox"
+                                    checked={localWithBillPrefix}
+                                    onChange={(e) => setLocalWithBillPrefix(e.target.checked)}
+                                />
+                                <span>Bill ID Prefix</span>
+                            </label>
+                        </div>
                         <Button icon={<RefreshCw size={14} />} onClick={() => fetchReport(true)} loading={loading}>
                             Refresh
                         </Button>
@@ -596,7 +640,6 @@ const MasterInsuranceAdvanceReport = ({
                                     <th>Bill Date</th>
                                     <th>IP Number</th>
                                     <th>Bill ID</th>
-                                    <th>Sh Bill No</th>
                                     <th>Patient Name</th>
                                     <th>Adm Date</th>
                                     <th>Dis Date</th>
@@ -620,7 +663,7 @@ const MasterInsuranceAdvanceReport = ({
                             <tbody>
                                 {filteredGroupedData.length === 0 ? (
                                     <tr>
-                                        <td colSpan={23} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                                        <td colSpan={22} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                                             No Insurance Records Found for the Selected Filters
                                         </td>
                                     </tr>
@@ -628,7 +671,7 @@ const MasterInsuranceAdvanceReport = ({
                                     filteredGroupedData.map((group, grpIdx) => (
                                         <React.Fragment key={group.companyName || grpIdx}>
                                             <SectionHeaderTr>
-                                                <td colSpan={23} style={{ padding: "8px 12px" }}>
+                                                <td colSpan={22} style={{ padding: "8px 12px" }}>
                                                     Company Name : {group.companyName} {group.companyCode ? `(${group.companyCode})` : ""}
                                                 </td>
                                             </SectionHeaderTr>
@@ -637,8 +680,7 @@ const MasterInsuranceAdvanceReport = ({
                                                     <td>{idx + 1}</td>
                                                     <td>{formatDate(r.bill_date)}</td>
                                                     <td style={{ fontFamily: "monospace", fontWeight: 600 }}>{r.ip_number || "-"}</td>
-                                                    <td style={{ fontFamily: "monospace" }}>{r.bill_id || r.bill_no || "-"}</td>
-                                                    <td style={{ fontFamily: "monospace" }}>{r.sh_bill_no || r.bill_no || "-"}</td>
+                                                    <td style={{ fontFamily: "monospace" }}>{formatBillId(r.bill_id || r.bill_no) || "-"}</td>
                                                     <td><strong>{r.patient_name}</strong></td>
                                                     <td>{formatDate(r.admitting_date)}</td>
                                                     <td>{formatDate(r.discharge_date)}</td>
@@ -660,7 +702,7 @@ const MasterInsuranceAdvanceReport = ({
                                                 </tr>
                                             ))}
                                             <SubtotalTr>
-                                                <td colSpan={12} style={{ textAlign: "left", paddingLeft: "16px", fontWeight: "bold" }}>
+                                                <td colSpan={11} style={{ textAlign: "left", paddingLeft: "16px", fontWeight: "bold" }}>
                                                     Total Bills : {group.items.length}
                                                 </td>
                                                 <td style={{ textAlign: "right", fontFamily: "monospace", fontWeight: "bold" }}>
@@ -686,7 +728,7 @@ const MasterInsuranceAdvanceReport = ({
                             {filteredGroupedData.length > 0 && (
                                 <tfoot>
                                     <GrandTotalTr>
-                                        <td colSpan={12} style={{ textAlign: "left", paddingLeft: "16px", fontWeight: "800" }}>
+                                        <td colSpan={11} style={{ textAlign: "left", paddingLeft: "16px", fontWeight: "800" }}>
                                             Grand Total (Bills: {grandTotals.totalCount} across {filteredGroupedData.length} Companies)
                                         </td>
                                         <td style={{ textAlign: "right", fontFamily: "monospace", fontWeight: "800" }}>

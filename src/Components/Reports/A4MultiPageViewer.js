@@ -767,6 +767,12 @@ const A4MultiPageViewer = ({
     setSelectedFloor,
     selectedCompany = "all",
     setSelectedCompany,
+    insSortBy = "bill_no",
+    setInsSortBy,
+    insSortOrder = "asc",
+    setInsSortOrder,
+    insWithBillPrefix = false,
+    setInsWithBillPrefix,
     cardMachine = "all",
     setCardMachine,
     selectedCardMachine,
@@ -988,11 +994,11 @@ const A4MultiPageViewer = ({
 
     const hospitalName = localStorage.getItem("hospital_name") || "SHANMUGA HOSPITAL LIMITED";
     const isNoOutletReport = [
-        "ip_advance", "discharge_detailed", "advance_reg", "insurance_advance", "101", "102"
+        "ip_advance", "discharge_detailed", "advance_reg", "insurance_advance", "insurance_discharge_bills_summary", "101", "102"
     ].includes(String(selectedReport?.id)) || [
         "/AdvanceRegistration", "/AdvanceRegistrationInsurence", "/IPAdvanceReport", "/DischargeBillsDetailed"
     ].includes(selectedReport?.route);
-    const isCategoryReport = ["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "admission_vs_discharge", "misc_payment", "sales_return", "insurance_advance", "department_wise", "bill_type_wise", "doctor_revenue", "doctor_wise_ip_collection", "all_consolidated_bills"].includes(selectedReport?.id);
+    const isCategoryReport = ["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "admission_vs_discharge", "misc_payment", "sales_return", "department_wise", "bill_type_wise", "doctor_revenue", "doctor_wise_ip_collection", "all_consolidated_bills"].includes(selectedReport?.id);
     const isCardReport = [
         "bill_wise", "credit_card", "cashier_wise_detailed", "cash_bills", "discharge_bills", "advance_reg", "unified_accounts", "shift_basis", "accounts_ledger"
     ].includes(String(selectedReport?.id)) || [
@@ -1282,7 +1288,7 @@ const A4MultiPageViewer = ({
                         </div>
                     )}
 
-                    {selectedReport?.id === "admission_vs_discharge" && (
+                    {(selectedReport?.id === "admission_vs_discharge" || selectedReport?.id === "insurance_advance" || selectedReport?.id === "insurance_discharge_bills_summary") && (
                         <div className="filter-item">
                             <span className="filter-label">Company:</span>
                             <select 
@@ -1294,25 +1300,71 @@ const A4MultiPageViewer = ({
                                 }}
                             >
                                 <option value="all">All Companies</option>
-                                <option value="Cash / Self">Cash / Self</option>
+                                {selectedReport?.id === "admission_vs_discharge" && <option value="Cash / Self">Cash / Self</option>}
                                 <option value="STAR HEALTH AND ALLIED INSURANCE LTD">STAR HEALTH</option>
                                 <option value="MEDI ASSIST">MEDI ASSIST</option>
+                                <option value="MEDI ASSIST PENSIONER">MEDI ASSIST PENSIONER</option>
+                                <option value="MEDI ASSIST- GOVT EMPLOYEE">MEDI ASSIST- GOVT EMPLOYEE</option>
                                 <option value="CGHS CREDIT">CGHS CREDIT</option>
+                                <option value="CGHS CASH">CGHS CASH</option>
                                 <option value="ECHS">ECHS</option>
                                 <option value="RAILWAY CTSE">RAILWAY CTSE</option>
+                                <option value="RAILWAY">RAILWAY</option>
                                 <option value="TNCMCHIS">TNCMCHIS</option>
                                 <option value="ESI">ESI</option>
                                 <option value="ESIC">ESIC</option>
-                                <option value="MD INDIA">MD INDIA</option>
-                                <option value="UNITED HEALTHCARE">UNITED HEALTHCARE</option>
+                                <option value="MD INDIA PENSIONER">MD INDIA PENSIONER</option>
+                                <option value="UNITED HEALTH CARE INDIA P LTD">UNITED HEALTHCARE</option>
                                 <option value="CHOLA MS HELP">CHOLA MS</option>
                                 <option value="BAJAJ ALLIANZ & ALLIED INSURANCE">BAJAJ ALLIANZ</option>
                                 <option value="FOOD CORPORATION OF INDIA (FCI),">FCI</option>
+                                <option value="HDFC ERGO GENERAL INSURANCE COMPANY LIMITED">HDFC ERGO</option>
+                                <option value="NIVA BUPA HEALTH INSURANCE">NIVA BUPA</option>
+                                <option value="CARE HEALTH INSURANCE LTD">CARE HEALTH</option>
+                                <option value="MANIPAL CIGNA">MANIPAL CIGNA</option>
                                 <option value="TKT">TKT</option>
                                 <option value="SELF PACKAGE">SELF PACKAGE</option>
                                 <option value="VIDAL HEALTH">VIDAL HEALTH</option>
                             </select>
                         </div>
+                    )}
+
+                    {(selectedReport?.id === "insurance_advance" || selectedReport?.id === "insurance_discharge_bills_summary") && (
+                        <>
+                            <div className="filter-item">
+                                <select
+                                    value={insSortBy}
+                                    onChange={(e) => setInsSortBy && setInsSortBy(e.target.value)}
+                                    title="Sort Field"
+                                >
+                                    <option value="bill_no">Sort: Bill No Wise</option>
+                                    <option value="date">Sort: Date Wise</option>
+                                </select>
+                            </div>
+                            <div className="filter-item">
+                                <select
+                                    value={insSortOrder}
+                                    onChange={(e) => setInsSortOrder && setInsSortOrder(e.target.value)}
+                                    title="Sort Order"
+                                >
+                                    <option value="asc">Ascending</option>
+                                    <option value="desc">Descending</option>
+                                </select>
+                            </div>
+                            <div className="filter-item">
+                                <label
+                                    style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", color: "#f8fafc", fontSize: "0.78rem", fontWeight: 600, whiteSpace: "nowrap" }}
+                                    title="Toggle insurance type prefix in Bill ID (checked = with prefix, unchecked = without prefix)"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(insWithBillPrefix)}
+                                        onChange={(e) => setInsWithBillPrefix && setInsWithBillPrefix(e.target.checked)}
+                                    />
+                                    <span>Bill ID Prefix</span>
+                                </label>
+                            </div>
+                        </>
                     )}
 
                     {customFilters}

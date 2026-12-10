@@ -494,13 +494,13 @@ const Items = () => {
         }
     };
 
-    // Opening Stock Action Handlers
+    // Opening Stock Action Handlers (inline table edit mode)
     const handleOpenStockModal = (item) => {
         setSelectedItemForStock(item);
         setStockAdjustmentMode('ADD');
         setNewStockValue('');
         setStockRemark('');
-        setShowStockModal(true);
+        setShowStockModal(false);
     };
 
     const handleCloseStockModal = () => {
@@ -1450,26 +1450,127 @@ const Items = () => {
                                                                     <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                                                                         Reorder @ {reorderLvl}
                                                                     </div>
-                                                                    {item.opening_stock !== undefined && item.opening_stock !== null && (
-                                                                        <div 
-                                                                            onClick={() => handleOpenStockModal(item)}
-                                                                            title="Click to manage opening stock"
-                                                                            style={{ 
-                                                                                fontSize: '0.70rem', 
-                                                                                color: '#0369a1', 
-                                                                                marginTop: '3px', 
-                                                                                fontWeight: '700',
-                                                                                cursor: 'pointer',
-                                                                                background: '#e0f2fe',
-                                                                                border: '1px solid #bae6fd',
-                                                                                borderRadius: '4px',
-                                                                                padding: '1px 6px',
-                                                                                display: 'inline-block',
-                                                                                transition: 'all 0.15s ease'
+                                                                    {activeTab.id === 'item' && selectedItemForStock?.item_id === item.item_id ? (
+                                                                        <div
+                                                                            style={{
+                                                                                marginTop: '6px',
+                                                                                display: 'inline-flex',
+                                                                                alignItems: 'center',
+                                                                                gap: '4px',
+                                                                                background: '#f0f9ff',
+                                                                                border: '1px solid #38bdf8',
+                                                                                borderRadius: '6px',
+                                                                                padding: '3px 5px'
                                                                             }}
                                                                         >
-                                                                            Open: {Number(item.opening_stock || 0).toFixed(2)} ✎
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setStockAdjustmentMode(m => m === 'ADD' ? 'SET' : 'ADD')}
+                                                                                title={stockAdjustmentMode === 'ADD' ? 'Mode: Add to existing opening stock (click to switch to Set)' : 'Mode: Set total opening stock (click to switch to Add)'}
+                                                                                style={{
+                                                                                    fontSize: '0.68rem',
+                                                                                    fontWeight: '700',
+                                                                                    padding: '2px 5px',
+                                                                                    borderRadius: '4px',
+                                                                                    border: '1px solid #0284c7',
+                                                                                    background: '#0284c7',
+                                                                                    color: '#ffffff',
+                                                                                    cursor: 'pointer'
+                                                                                }}
+                                                                            >
+                                                                                {stockAdjustmentMode === 'ADD' ? '+Add' : 'Set'}
+                                                                            </button>
+                                                                            <input
+                                                                                type="number"
+                                                                                step="any"
+                                                                                min="0"
+                                                                                autoFocus
+                                                                                placeholder="Qty"
+                                                                                value={newStockValue}
+                                                                                onChange={(e) => setNewStockValue(e.target.value)}
+                                                                                onKeyDown={(e) => {
+                                                                                    if (e.key === 'Enter') {
+                                                                                        e.preventDefault();
+                                                                                        handleSaveOpeningStock();
+                                                                                    } else if (e.key === 'Escape') {
+                                                                                        e.preventDefault();
+                                                                                        handleCloseStockModal();
+                                                                                    }
+                                                                                }}
+                                                                                disabled={savingStock}
+                                                                                style={{
+                                                                                    width: '68px',
+                                                                                    height: '24px',
+                                                                                    padding: '2px 6px',
+                                                                                    fontSize: '0.78rem',
+                                                                                    fontWeight: '700',
+                                                                                    border: '1px solid #cbd5e1',
+                                                                                    borderRadius: '4px',
+                                                                                    outline: 'none',
+                                                                                    textAlign: 'right',
+                                                                                    background: '#ffffff'
+                                                                                }}
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleSaveOpeningStock()}
+                                                                                disabled={savingStock || newStockValue === ''}
+                                                                                title="Save Opening Stock (Enter)"
+                                                                                style={{
+                                                                                    fontSize: '0.75rem',
+                                                                                    fontWeight: '800',
+                                                                                    padding: '2px 6px',
+                                                                                    borderRadius: '4px',
+                                                                                    border: 'none',
+                                                                                    background: '#16a34a',
+                                                                                    color: '#ffffff',
+                                                                                    cursor: savingStock || newStockValue === '' ? 'not-allowed' : 'pointer',
+                                                                                    opacity: savingStock || newStockValue === '' ? 0.6 : 1
+                                                                                }}
+                                                                            >
+                                                                                {savingStock ? '...' : '✓'}
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={handleCloseStockModal}
+                                                                                disabled={savingStock}
+                                                                                title="Cancel (Esc)"
+                                                                                style={{
+                                                                                    fontSize: '0.75rem',
+                                                                                    fontWeight: '800',
+                                                                                    padding: '2px 6px',
+                                                                                    borderRadius: '4px',
+                                                                                    border: 'none',
+                                                                                    background: '#e2e8f0',
+                                                                                    color: '#475569',
+                                                                                    cursor: 'pointer'
+                                                                                }}
+                                                                            >
+                                                                                ✕
+                                                                            </button>
                                                                         </div>
+                                                                    ) : (
+                                                                        item.opening_stock !== undefined && item.opening_stock !== null && (
+                                                                            <div 
+                                                                                onClick={() => handleOpenStockModal(item)}
+                                                                                title="Click to manage opening stock"
+                                                                                style={{ 
+                                                                                    fontSize: '0.70rem', 
+                                                                                    color: '#0369a1', 
+                                                                                    marginTop: '3px', 
+                                                                                    fontWeight: '700',
+                                                                                    cursor: 'pointer',
+                                                                                    background: '#e0f2fe',
+                                                                                    border: '1px solid #bae6fd',
+                                                                                    borderRadius: '4px',
+                                                                                    padding: '1px 6px',
+                                                                                    display: 'inline-block',
+                                                                                    transition: 'all 0.15s ease'
+                                                                                }}
+                                                                            >
+                                                                                Open: {Number(item.opening_stock || 0).toFixed(2)} ✎
+                                                                            </div>
+                                                                        )
                                                                     )}
                                                                 </Td>
 <Td style={{ textAlign: 'center' }}>
@@ -1746,8 +1847,8 @@ const Items = () => {
                 </ModalOverlay>
             )}
 
-            {/* Dedicated Opening Stock Action Modal */}
-            {showStockModal && selectedItemForStock && (
+            {/* Dedicated Opening Stock Action Modal (temporarily disabled — using inline table field instead) */}
+            {false && showStockModal && selectedItemForStock && (
                 <ModalOverlay>
                     <ModalContainer style={{ maxWidth: '620px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1)' }}>
                         <ModalHeader style={{ background: '#0284c7', color: '#ffffff', padding: '16px 22px' }}>

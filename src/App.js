@@ -272,6 +272,7 @@ import InsuranceBillsStatusReportPage from "./Components/Insurance_report/Insura
 import InsuranceBillsStatusBranchDuesReport from "./Components/Insurance_report/InsuranceBillsStatusBranchDuesReport";
 import CompanywiseRegistrationReport from "./Components/Insurance_report/CompanywiseRegistrationReport";
 import InsuranceDischargeBillAllReport from "./Components/Insurance_report/InsuranceDischargeBillAllReport";
+import InsuranceDischargeBillsSummaryReport from "./Components/Insurance_report/InsuranceDischargeBillsSummaryReport";
 import PrescriptionDetailsReport from "./Components/Insurance_report/PrescriptionDetailsReport";
 import {
   DrugPurchaseReturnReport,
@@ -651,6 +652,7 @@ function App() {
       "/InsuranceBillsStatusBranchDuesReport": "Insurance Bills Status (Branch Wise) Dues",
       "/CompanywiseRegistrationReport": "Company Wise Patient Registration",
       "/InsuranceDischargeBillAllReport": "Insurance Discharge Bill (All)",
+      "/InsuranceDischargeBillsSummaryReport": "Insurance Discharge Patient Bills Summary",
       "/PrescriptionDetailsReport": "Prescription Details Report",
       "/StoresSupplierGrnReport": "Supplier-Based Stores GRN Report",
       "/StoresDateGrnReport": "Date-Based Stores GRN Report",
@@ -1956,6 +1958,7 @@ function App() {
               <Route path="/InsuranceBillsStatusBranchDuesReport" element={<InsuranceBillsStatusBranchDuesReport />} />
               <Route path="/CompanywiseRegistrationReport" element={<CompanywiseRegistrationReport />} />
               <Route path="/InsuranceDischargeBillAllReport" element={<InsuranceDischargeBillAllReport />} />
+              <Route path="/InsuranceDischargeBillsSummaryReport" element={<InsuranceDischargeBillsSummaryReport />} />
               <Route path="/PrescriptionDetailsReport" element={<PrescriptionDetailsReport />} />
               <Route path="/StoresGRNGeneralReport" element={<StoresGRNGeneralReport />} />
               <Route path="/StoresIntentReturnReport" element={<StoresIntentReturnReport />} />
