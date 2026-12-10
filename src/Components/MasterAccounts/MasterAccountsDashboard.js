@@ -59,6 +59,7 @@ const MasterInsuranceAdvanceReport = lazy(() => import("./MasterInsuranceAdvance
 const MasterIPAdvanceReport = lazy(() => import("./MasterIPAdvanceReport"));
 const MasterAdmissionVsDischargeReport = lazy(() => import("./MasterAdmissionVsDischargeReport"));
 const MasterDischargeBillsReport = lazy(() => import("./MasterDischargeBillsReport"));
+const InsuranceDischargeBillsSummaryReport = lazy(() => import("../Insurance_report/InsuranceDischargeBillsSummaryReport"));
 const MasterDischargeDetailedReport = lazy(() => import("./MasterDischargeDetailedReport"));
 const MasterDebitDueBillsReport = lazy(() => import("./MasterDebitDueBillsReport"));
 const MasterDiscountBillsReport = lazy(() => import("./MasterDiscountBillsReport"));
@@ -463,6 +464,9 @@ const MasterAccountsDashboard = () => {
     const [consolidatedStatus, setConsolidatedStatus] = useState("all");
     const [selectedFloor, setSelectedFloor] = useState("all");
     const [selectedCompany, setSelectedCompany] = useState("all");
+    const [insSortBy, setInsSortBy] = useState("bill_no");
+    const [insSortOrder, setInsSortOrder] = useState("asc");
+    const [insWithBillPrefix, setInsWithBillPrefix] = useState(false);
     const [cardMachine, setCardMachine] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCluster, setSelectedCluster] = useState("all");
@@ -796,6 +800,18 @@ const MasterAccountsDashboard = () => {
             color: "#d97706",
             component: MasterDischargeBillsReport,
             fullPageRoute: "/MasterDischargeBillsReport"
+        },
+        {
+            id: "insurance_discharge_bills_summary",
+            title: "Insurance Discharge Patient Bills Summary",
+            category: "Inpatient & Advances",
+            cluster: "ip_advances",
+            description: "Insurance inpatient discharge bills summary with admission & discharge dates, advance adjustments, cash, card, and credit settlements.",
+            icon: <ShieldCheck size={24} />,
+            color: "#0284c7",
+            component: InsuranceDischargeBillsSummaryReport,
+            fullPageRoute: "/InsuranceDischargeBillsSummaryReport",
+            isWide: true
         },
         {
             id: "discharge_detailed",
@@ -1173,7 +1189,7 @@ const MasterAccountsDashboard = () => {
         }
         if (["bill_wise", "credit_card", "cash_bills", "discount_bills", "department_wise", "bill_type_wise", "all_consolidated_bills"].includes(report.id)) {
             setBillType("All");
-        } else if (["sales_tax_register", "sales_tax_reg", "sales_return", "bill_cancel", "discharge_bills", "misc_payment", "insurance_advance", "admission_vs_discharge"].includes(report.id)) {
+        } else if (["sales_tax_register", "sales_tax_reg", "sales_return", "bill_cancel", "discharge_bills", "insurance_discharge_bills_summary", "misc_payment", "insurance_advance", "admission_vs_discharge"].includes(report.id)) {
             setBillType("all");
         }
         setIsConfigModalVisible(true);
@@ -1222,12 +1238,12 @@ const MasterAccountsDashboard = () => {
         if (!activeModalReport) return null;
         const Component = activeModalReport.component;
         const isNoOutlet = [
-            "ip_advance", "discharge_detailed", "insurance_advance"
+            "ip_advance", "discharge_detailed", "insurance_advance", "insurance_discharge_bills_summary"
         ].includes(String(activeModalReport.id));
         return (
             <Suspense fallback={<div style={{ padding: "80px", textAlign: "center" }}><Spin size="large" /></div>}>
                 <Component
-                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${consolidatedStatus}-${cardMachine}-${selectedDoctor}`}
+                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${consolidatedStatus}-${cardMachine}-${selectedDoctor}-${insSortBy}-${insSortOrder}-${insWithBillPrefix}`}
                     isModalView={true}
                     startDate={dateRange[0]?.format("YYYY-MM-DD")}
                     endDate={dateRange[1]?.format("YYYY-MM-DD")}
@@ -1247,6 +1263,9 @@ const MasterAccountsDashboard = () => {
                     initialFloor={selectedFloor}
                     company={selectedCompany}
                     initialCompany={selectedCompany}
+                    sortBy={insSortBy}
+                    sortOrder={insSortOrder}
+                    withBillPrefix={insWithBillPrefix}
                     doctor={selectedDoctor}
                     changeType={auditChangeType}
                     cardMachine={cardMachine}
@@ -1507,7 +1526,7 @@ const MasterAccountsDashboard = () => {
                     )}
 
                     {!([
-                        "ip_advance", "discharge_detailed", "insurance_advance"
+                        "ip_advance", "discharge_detailed", "insurance_advance", "insurance_discharge_bills_summary"
                     ].includes(String(activeModalReport?.id))) && (
                         <div className="field-group" style={{ marginTop: "12px" }}>
                             <label>Outlet / Counter</label>
@@ -1543,7 +1562,7 @@ const MasterAccountsDashboard = () => {
                         </div>
                     )}
 
-                    {["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "admission_vs_discharge", "misc_payment", "sales_return", "insurance_advance", "department_wise", "bill_type_wise", "all_consolidated_bills"].includes(activeModalReport?.id) && (
+                    {["bill_wise", "credit_card", "cash_bills", "discount_bills", "sales_tax_register", "sales_tax_reg", "daywise_sales_tax_register", "daywise_sales_tax", "collection_summary", "bill_cancel", "discharge_bills", "insurance_discharge_bills_summary", "admission_vs_discharge", "misc_payment", "sales_return", "insurance_advance", "department_wise", "bill_type_wise", "all_consolidated_bills"].includes(activeModalReport?.id) && (
                         <div className="field-group" style={{ marginTop: "12px" }}>
                             <label>
                                 {activeModalReport?.id === "sales_tax_register" || activeModalReport?.id === "sales_tax_reg" ? "Patient Type" :
@@ -1552,13 +1571,19 @@ const MasterAccountsDashboard = () => {
                                  activeModalReport?.id === "discharge_bills" ? "Payment Mode" :
                                  activeModalReport?.id === "bill_cancel" ? "Cancelled Bill Type" :
                                  activeModalReport?.id === "misc_payment" ? "Receipt Type" :
-                                 activeModalReport?.id === "insurance_advance" ? "Insurance Company" :
+                                 activeModalReport?.id === "insurance_advance" || activeModalReport?.id === "insurance_discharge_bills_summary" ? "Insurance Company" :
                                  activeModalReport?.id === "department_wise" ? "Clinical Department" :
                                  "Bill Type / Category"}
                             </label>
                             <select
-                                value={billType}
-                                onChange={(e) => setBillType(e.target.value)}
+                                value={activeModalReport?.id === "insurance_advance" || activeModalReport?.id === "insurance_discharge_bills_summary" ? selectedCompany : billType}
+                                onChange={(e) => {
+                                    if (activeModalReport?.id === "insurance_advance" || activeModalReport?.id === "insurance_discharge_bills_summary") {
+                                        setSelectedCompany(e.target.value);
+                                    } else {
+                                        setBillType(e.target.value);
+                                    }
+                                }}
                             >
                                 {activeModalReport?.id === "department_wise" ? (
                                     <>
@@ -1575,7 +1600,7 @@ const MasterAccountsDashboard = () => {
                                         <option value="PULMONOLOGY">Pulmonology</option>
                                         <option value="Master Health Checkup">Master Health Checkup</option>
                                     </>
-                                ) : activeModalReport?.id === "insurance_advance" ? (
+                                ) : activeModalReport?.id === "insurance_advance" || activeModalReport?.id === "insurance_discharge_bills_summary" ? (
                                     <>
                                         <option value="all">All Insurance Companies</option>
                                         <option value="CGHS Credit">CGHS Credit</option>
@@ -1820,6 +1845,12 @@ const MasterAccountsDashboard = () => {
                     setSelectedFloor={setSelectedFloor}
                     selectedCompany={selectedCompany}
                     setSelectedCompany={setSelectedCompany}
+                    insSortBy={insSortBy}
+                    setInsSortBy={setInsSortBy}
+                    insSortOrder={insSortOrder}
+                    setInsSortOrder={setInsSortOrder}
+                    insWithBillPrefix={insWithBillPrefix}
+                    setInsWithBillPrefix={setInsWithBillPrefix}
                     cardMachine={cardMachine}
                     setCardMachine={setCardMachine}
                     selectedCardMachine={cardMachine}

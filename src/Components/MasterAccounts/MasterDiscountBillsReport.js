@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { DatePicker, Button, Spin, Tag, Input } from "antd";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { DatePicker, Select, Button, Spin, Tag, Input } from "antd";
 import dayjs from "dayjs";
 import { Printer, Download, Search, RefreshCw, Percent } from "lucide-react";
 import apiRequest from "../../Auth/apiRequest";
@@ -10,6 +10,7 @@ import {
     printReportArea,
     extractReportData,
     getSafeArray,
+    fetchCachedOutlets,
     ReportPageWrapper,
     ControlCard,
     HeaderBar,
@@ -23,11 +24,14 @@ import {
 } from "./masterAccountsHelper";
 
 const { RangePicker } = DatePicker;
+const { Option } = Select;
 
 const MasterDiscountBillsReport = ({ 
     isModalView = false, 
     startDate, 
     endDate,
+    outlet: propOutlet,
+    initialOutlet = "all",
     billType,
     category,
     initialBillType = "all",
@@ -38,10 +42,29 @@ const MasterDiscountBillsReport = ({
         startDate ? dayjs(startDate) : dayjs().startOf("month"),
         endDate ? dayjs(endDate) : dayjs()
     ]);
+    const [outlet, setOutlet] = useState(propOutlet || initialOutlet || "all");
+    const [outletsList, setOutletsList] = useState([]);
     const [loading, setLoading] = useState(false);
     const [reportData, setReportData] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
     const [activeCategory, setActiveCategory] = useState(billType || category || initialBillType || "all");
+
+    useEffect(() => {
+        const o = propOutlet || initialOutlet;
+        if (o !== undefined && o !== outlet) {
+            setOutlet(o);
+        }
+    }, [propOutlet, initialOutlet, outlet]);
+
+    useEffect(() => {
+        const loadOutlets = async () => {
+            try {
+                const data = await fetchCachedOutlets(HmsBaseUrl);
+                if (Array.isArray(data)) setOutletsList(data);
+            } catch (e) {}
+        };
+        loadOutlets();
+    }, [HmsBaseUrl]);
 
     useEffect(() => {
         const c = billType || category || initialBillType;
@@ -57,12 +80,13 @@ const MasterDiscountBillsReport = ({
     }, [startDate, endDate]);
 
 
-    const fetchReport = async () => {
+    const fetchReport = useCallback(async () => {
         try {
             setLoading(true);
             const fDate = dateRange[0].format("YYYY-MM-DD");
             const tDate = dateRange[1].format("YYYY-MM-DD");
-            const url = `${HmsBaseUrl}master-accounts/discount-bills/?from_date=${fDate}&to_date=${tDate}`;
+            const outletParam = outlet && outlet !== "all" ? `&outlet_code=${encodeURIComponent(outlet)}` : "";
+            const url = `${HmsBaseUrl}master-accounts/discount-bills/?from_date=${fDate}&to_date=${tDate}${outletParam}`;
             const res = await apiRequest(url, "GET");
             if (res?.success) {
                 setReportData(extractReportData(res));
@@ -72,11 +96,11 @@ const MasterDiscountBillsReport = ({
         } finally {
             setLoading(false);
         }
-    };
+    }, [dateRange, outlet, HmsBaseUrl]);
 
     useEffect(() => {
         fetchReport();
-    }, [dateRange]);
+    }, [fetchReport]);
 
     const records = getSafeArray(reportData?.data);
     const summary = reportData?.summary || {};
@@ -162,6 +186,17 @@ const MasterDiscountBillsReport = ({
                                 onChange={(val) => val && setDateRange(val)}
                                 format="YYYY-MM-DD"
                             />
+                        </div>
+                        <div className="filter-item">
+                            <label>Outlet:</label>
+                            <Select value={outlet} onChange={setOutlet} style={{ width: 180 }}>
+                                <Option value="all">All Outlets</Option>
+                                {outletsList.map((o) => (
+                                    <Option key={o.outlet_code} value={o.outlet_code}>
+                                        {o.outlet_name || o.outlet_code}
+                                    </Option>
+                                ))}
+                            </Select>
                         </div>
                         <div className="filter-item">
                             <Input
