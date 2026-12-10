@@ -3421,8 +3421,8 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
     }
     if (form.mlc_doc instanceof File) payload.append("mlc_doc", form.mlc_doc);
 
-    const roomStr = String(form.roomNo || "").trim().toUpperCase();
-    const isDaycareRoom = ["DAYCARE", "DAY CARE", "CHEMO", "DIALYSIS"].some(k => roomStr.includes(k));
+    const roomStr = String(form.roomNo || "").replace(/[\s\-_]+/g, "").toUpperCase();
+    const isDaycareRoom = roomStr === "DLS" || ["DAYCARE", "CHEMO", "DIALYSIS", "DYLS"].some(k => roomStr.includes(k));
     const isDaycare = (cTypeUpper === "INSURANCE") && isDaycareRoom;
     if (isDaycare) {
       payload.append("is_day_care", "true");
