@@ -3251,7 +3251,7 @@ const GRNGeneration = () => {
                             : <PendingText>Pending</PendingText>}
                         </Td>
                         <Td style={{fontSize:"0.75rem"}}>{grn.date?.split("T")[0]}</Td>
-                        <Td style={{fontWeight:600,fontSize:"0.75rem"}}>{grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
+                        <Td style={{fontWeight:600,fontSize:"0.75rem"}}>{vendors.find(x => String(x.vendor_id) === String(grn.vendor_id))?.name || grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
                         <Td style={{fontSize:"0.72rem"}}>{grn.purchase_category}</Td>
                         <Td style={{fontSize:"0.75rem"}}>{grn.invoice_no}</Td>
                         <Td style={{fontSize:"0.75rem"}}>{grn.invoice_date?.split("T")[0]}</Td>

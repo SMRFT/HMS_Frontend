@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
 import { InvTopToolbar, InvPagination, getTodayDateString, useInvDropMenu, InvDropBtn, InvDropMenu, InvMenuItem, InvCodePill, InvStatusBadge, InvDeleteBtn } from "./InventoryUIHelper";
@@ -691,9 +691,11 @@ const PurchaseReturn = () => {
   const [addedItems, setAddedItems] = useState([]);
 
   // Manual Medicine search (without GRN)
-  const [manualMedQuery, setManualMedQuery] = useState("");
+  const [medicines, setMedicines] = useState([]);
+  const [selectedManualMedId, setSelectedManualMedId] = useState("");
   const [manualMedResults, setManualMedResults] = useState([]);
   const [manualMedLoading, setManualMedLoading] = useState(false);
+  const [manualMedSearched, setManualMedSearched] = useState(false);
 
   // Filters
   const [filterFromDate, setFilterFromDate] = useState(() => new Date().toISOString().split("T")[0]);
@@ -737,6 +739,36 @@ const PurchaseReturn = () => {
     } catch { toast.error("Failed to fetch vendors"); }
   }, [HmsBaseUrl]);
 
+  const fetchMedicines = useCallback(async () => {
+    try {
+      const r = await apiRequest(`${HmsBaseUrl}pharmacy_items/?page=all&unlimited=true`, "GET");
+      const payload = r?.data;
+      const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload?.results) ? payload.results : []));
+      const sorted = (Array.isArray(list) ? list : []).map((m) => ({
+        ...m,
+        item_name: m.item_name ? String(m.item_name).toUpperCase() : m.item_name,
+        item_last_name: m.item_last_name ? String(m.item_last_name).toUpperCase() : m.item_last_name,
+      })).sort((a, b) => String(a.item_name || "").localeCompare(String(b.item_name || ""), undefined, { sensitivity: "base" }));
+      setMedicines(sorted);
+    } catch { /* ignore */ }
+  }, [HmsBaseUrl]);
+
+  const vendorOptions = useMemo(() => (
+    vendors.map((v) => {
+      const code = String(v.vendor_code || v.code || v.vendor_id || "");
+      const name = String(v.vendor_name || v.name || code).toUpperCase();
+      return { value: code, label: name };
+    })
+  ), [vendors]);
+
+  const medicineOptions = useMemo(() => (
+    medicines.map((m) => ({
+      value: String(m.item_id),
+      label: `${String(m.item_name || "").toUpperCase()} ${String(m.item_last_name || "").toUpperCase()}`.trim(),
+      sub: `HSN:${m.hsn || "—"}`,
+    }))
+  ), [medicines]);
+
   const fetchReturns = useCallback(async (p = page, size = pageSize, q = searchQ, from = filterFromDate, to = filterToDate, stat = filterStatus) => {
     setLoading(true);
     try {
@@ -768,7 +800,8 @@ const PurchaseReturn = () => {
   useEffect(() => {
     fetchOutlets();
     fetchVendors();
-  }, [fetchOutlets, fetchVendors]);
+    fetchMedicines();
+  }, [fetchOutlets, fetchVendors, fetchMedicines]);
 
   useEffect(() => {
     fetchReturns(page, pageSize, searchQ, filterFromDate, filterToDate, filterStatus);
@@ -849,27 +882,31 @@ const PurchaseReturn = () => {
   };
 
   // ── Manual Medicine Search (without GRN) ───────────────────────────────────
-  const handleManualMedSearch = async (qVal = manualMedQuery) => {
-    const q = String(qVal || "").trim();
-    if (!q) { setManualMedResults([]); return; }
+  const handleManualMedSelect = async (e) => {
+    const itemId = String(e?.target?.value || "").trim();
+    setSelectedManualMedId(itemId);
+    if (!itemId) {
+      setManualMedResults([]);
+      setManualMedSearched(false);
+      return;
+    }
     setManualMedLoading(true);
+    setManualMedSearched(false);
     try {
       const qs = new URLSearchParams({
         outlet_code: selectedOutlet || "ALL",
         stock_filter: "available",
-        search: q,
+        item_id: itemId,
         page: "1",
-        page_size: "25",
+        page_size: "50",
       });
       const r = await apiRequest(`${HmsBaseUrl}outlet_stock_list/?${qs.toString()}`, "GET");
       const payload = r?.data && r.data.success !== undefined ? r.data : r;
       const list = Array.isArray(payload?.records) ? payload.records : [];
       setManualMedResults(list);
-      if (list.length === 0) {
-        toast.warning("No available stock batches found for this medicine");
-      }
+      setManualMedSearched(true);
     } catch {
-      toast.error("Failed to search medicines");
+      toast.error("Failed to fetch stock batches for medicine");
     } finally {
       setManualMedLoading(false);
     }
@@ -901,9 +938,42 @@ const PurchaseReturn = () => {
         cause_of_return: "",
       },
     ]);
-    setManualMedQuery("");
+    setSelectedManualMedId("");
     setManualMedResults([]);
+    setManualMedSearched(false);
     toast.success(`Added ${stk.item_name} (${stk.batch_number})`);
+  };
+
+  const handleAddManualMedicineWithoutStock = () => {
+    const med = medicines.find((m) => String(m.item_id) === String(selectedManualMedId));
+    if (!med) return;
+    const medName = `${String(med.item_name || "").toUpperCase()} ${String(med.item_last_name || "").toUpperCase()}`.trim();
+    const defPrice = Number(med.mrp || med.purchase_cost || 0);
+    setAddedItems((prev) => [
+      ...prev,
+      {
+        stock_id: null,
+        item_id: String(med.item_id || ""),
+        item_name: medName,
+        hsn_code: med.hsn || "-",
+        batch_number: "",
+        expiry_date: "",
+        mrp: defPrice,
+        Selling_Price: defPrice,
+        total_stock: 0,
+        available_qty: 999999,
+        outlet_code: selectedOutlet || "",
+        grn_number: "",
+        return_qty: "",
+        return_price: defPrice.toFixed(2),
+        return_amount: "0.00",
+        cause_of_return: "",
+      },
+    ]);
+    setSelectedManualMedId("");
+    setManualMedResults([]);
+    setManualMedSearched(false);
+    toast.success(`Added ${medName} manually`);
   };
 
   // ── Save ───────────────────────────────────────────────────────────────────
@@ -957,14 +1027,27 @@ const PurchaseReturn = () => {
     } catch { toast.error("Failed to save purchase return"); }
   };
 
-  // ── Cancel form ────────────────────────────────────────────────────────────
-  const handleCancelForm = () => {
+  // ── Reset / Cancel form ────────────────────────────────────────────────────
+  const resetFormFields = () => {
     setSelectedOutlet(isDrugPurchase ? "" : outletCode);
     setSelectedVendor(null);
-    setGrnNumber(""); setGrnSearched(false);
-
+    setGrnNumber("");
+    setGrnSearched(false);
+    setGrnItems([]);
+    setSelectedManualMedId("");
+    setManualMedResults([]);
+    setManualMedSearched(false);
     setAddedItems([]);
     setReturnRemark("");
+  };
+
+  const handleResetForm = () => {
+    resetFormFields();
+    toast.info("Purchase return form reset");
+  };
+
+  const handleCancelForm = () => {
+    resetFormFields();
     setShowForm(false);
   };
 
@@ -1011,10 +1094,17 @@ const PurchaseReturn = () => {
             <FormPanelBody>
 
               {/* ─── CARD: Supplier Information ─── */}
-              <div style={{ background: "white", border: "1.5px solid #e5e7eb", borderRadius: 12, marginBottom: 16, overflow: "hidden", boxShadow: "0 1px 6px rgba(0,0,0,0.06)" }}>
-                <div style={{ background: "linear-gradient(135deg,#0d9488,#0f766e)", padding: "10px 18px", display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ background: "white", border: "1.5px solid #e5e7eb", borderRadius: 12, marginBottom: 16, overflow: "visible", boxShadow: "0 1px 6px rgba(0,0,0,0.06)" }}>
+                <div style={{ background: "linear-gradient(135deg,#0d9488,#0f766e)", padding: "10px 18px", borderRadius: "10px 10px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
                   <span>🏢</span>
                   <span style={{ color: "white", fontWeight: 700, fontSize: "0.88rem" }}>Supplier Information</span>
+                  <button
+                    type="button"
+                    onClick={handleResetForm}
+                    style={{ marginLeft: "auto", padding: "4px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.45)", background: "rgba(255,255,255,0.14)", color: "white", cursor: "pointer", fontSize: "0.76rem", fontWeight: 600 }}
+                  >
+                    🔄 Reset
+                  </button>
                 </div>
                 <div style={{ padding: "14px 18px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px 18px" }}>
                   {isDrugPurchase && (
@@ -1022,7 +1112,7 @@ const PurchaseReturn = () => {
                       <label style={{ fontSize: "0.68rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 4 }}>Outlet <span style={{ color: "#ef4444" }}>*</span></label>
                       <FilterSelect style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem", borderRadius: 7 }}
                         value={toSelectVal(selectedOutlet)}
-                        onChange={(e) => { const v = e.target.value; const code = v; setSelectedOutlet(code); setGrnNumber(""); setGrnSearched(false); setGrnItems([]); setAddedItems([]); }}
+                        onChange={(e) => { const v = e.target.value; const code = v; setSelectedOutlet(code); setGrnNumber(""); setGrnSearched(false); setGrnItems([]); setAddedItems([]); setSelectedManualMedId(""); setManualMedResults([]); setManualMedSearched(false); }}
                       >
                         <option value="">-- Select Outlet --</option>
                         {outletOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -1031,13 +1121,19 @@ const PurchaseReturn = () => {
                   )}
                   <div>
                     <label style={{ fontSize: "0.68rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 4 }}>Vendor <span style={{ color: "#ef4444" }}>*</span></label>
-                    <FilterSelect style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem", borderRadius: 7 }}
-                      value={selectedVendor ? (selectedVendor.vendor_code || selectedVendor.code || selectedVendor.vendor_id || "") : ""}
-                      onChange={(e) => { const code = e.target.value; if (!code) { setSelectedVendor(null); return; } const v = vendors.find((x) => String(x.vendor_code || x.code || x.vendor_id) === String(code)); setSelectedVendor(v || null); }}
-                    >
-                      <option value="">-- Select Vendor --</option>
-                      {vendors.map((v) => { const code = v.vendor_code || v.code || v.vendor_id || ""; const name = v.vendor_name || v.name || code; return <option key={code} value={code}>{String(name).toUpperCase()}</option>; })}
-                    </FilterSelect>
+                    <SearchSelect
+                      name="vendor_id"
+                      value={selectedVendor ? String(selectedVendor.vendor_code || selectedVendor.code || selectedVendor.vendor_id || "") : ""}
+                      onChange={(e) => {
+                        const code = e.target.value;
+                        if (!code) { setSelectedVendor(null); return; }
+                        const v = vendors.find((x) => String(x.vendor_code || x.code || x.vendor_id) === String(code));
+                        setSelectedVendor(v || null);
+                      }}
+                      options={vendorOptions}
+                      placeholder="Search vendor…"
+                      style={{ fontSize: "0.82rem" }}
+                    />
                   </div>
                   <div>
                     <label style={{ fontSize: "0.68rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 4 }}>Phone</label>
@@ -1048,8 +1144,8 @@ const PurchaseReturn = () => {
 
 
               {/* ─── CARD: GRN Lookup & Manual Medicine Add ─── */}
-              <div style={{ background: "white", border: "1.5px solid #e5e7eb", borderRadius: 12, marginBottom: 16, overflow: "hidden", boxShadow: "0 1px 6px rgba(0,0,0,0.06)" }}>
-                <div style={{ background: "linear-gradient(135deg,#0d9488,#0f766e)", padding: "10px 18px", display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ background: "white", border: "1.5px solid #e5e7eb", borderRadius: 12, marginBottom: 16, overflow: "visible", boxShadow: "0 1px 6px rgba(0,0,0,0.06)" }}>
+                <div style={{ background: "linear-gradient(135deg,#0d9488,#0f766e)", padding: "10px 18px", borderRadius: "10px 10px 0 0", display: "flex", alignItems: "center", gap: 8 }}>
                   <span>🔍</span>
                   <span style={{ color: "white", fontWeight: 700, fontSize: "0.88rem" }}>GRN Lookup / Manual Medicine Return</span>
                   <span style={{ marginLeft: "auto", color: "rgba(255,255,255,0.75)", fontSize: "0.76rem" }}>Search by GRN or select Medicine directly</span>
@@ -1075,25 +1171,27 @@ const PurchaseReturn = () => {
                   {/* Manual Medicine Search (without GRN) */}
                   <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px dashed #e5e7eb", position: "relative" }}>
                     <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ flex: 1, minWidth: 240 }}>
                         <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 5 }}>
-                          Or Select Medicine Manually (Without GRN)
+                          Or Select Medicine Name (Without GRN)
                         </label>
-                        <input
-                          type="text"
-                          value={manualMedQuery}
-                          onChange={(e) => setManualMedQuery(e.target.value)}
-                          placeholder="Type medicine name or batch number..."
-                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleManualMedSearch(e.target.value); } }}
-                          style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1.5px solid #d1d5db", fontSize: "0.88rem", outline: "none", boxSizing: "border-box" }}
+                        <SearchSelect
+                          name="manual_item_id"
+                          value={selectedManualMedId}
+                          onChange={handleManualMedSelect}
+                          options={medicineOptions}
+                          placeholder="Search medicine…"
+                          style={{ fontSize: "0.85rem" }}
                         />
                       </div>
-                      <GrnSearchBtn type="button" onClick={() => handleManualMedSearch(manualMedQuery)} disabled={manualMedLoading} style={{ height: 40, padding: "0 20px", borderRadius: 8 }}>
-                        {manualMedLoading ? "⏳ Searching…" : "💊 Find Medicine"}
-                      </GrnSearchBtn>
+                      {manualMedLoading && (
+                        <span style={{ fontSize: "0.82rem", color: "#0f766e", fontWeight: 600, paddingBottom: 10 }}>
+                          ⏳ Loading batches…
+                        </span>
+                      )}
                     </div>
                     {manualMedResults.length > 0 && (
-                      <div style={{ marginTop: 8, maxHeight: 220, overflowY: "auto", border: "1.5px solid #cbd5e1", borderRadius: 8, background: "#ffffff" }}>
+                      <div style={{ marginTop: 10, maxHeight: 220, overflowY: "auto", border: "1.5px solid #cbd5e1", borderRadius: 8, background: "#ffffff" }}>
                         {manualMedResults.map((stk, i) => (
                           <div
                             key={`${stk.stock_id}-${i}`}
@@ -1118,6 +1216,16 @@ const PurchaseReturn = () => {
                             </div>
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {manualMedSearched && !manualMedLoading && manualMedResults.length === 0 && selectedManualMedId && (
+                      <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 8, border: "1px dashed #cbd5e1", background: "#f8fafc", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "0.82rem", color: "#64748b" }}>
+                          No available stock batches found for this medicine in {selectedOutlet || "any outlet"}.
+                        </span>
+                        <GrnSearchBtn type="button" onClick={handleAddManualMedicineWithoutStock} style={{ height: 34, padding: "0 14px", borderRadius: 7, fontSize: "0.8rem" }}>
+                          + Add Medicine Manually
+                        </GrnSearchBtn>
                       </div>
                     )}
                   </div>
@@ -1266,6 +1374,11 @@ const PurchaseReturn = () => {
 
               {/* ─── Action Buttons ─── */}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 4 }}>
+                <button type="button" onClick={handleResetForm}
+                  style={{ padding: "10px 22px", borderRadius: 8, border: "1.5px solid #f59e0b", background: "#fffbeb", cursor: "pointer", fontSize: "0.88rem", fontWeight: 600, color: "#b45309" }}
+                  onMouseOver={(e) => { e.currentTarget.style.background = "#fef3c7"; }}
+                  onMouseOut={(e) => { e.currentTarget.style.background = "#fffbeb"; }}
+                >🔄 Reset</button>
                 <button type="button" onClick={handleCancelForm}
                   style={{ padding: "10px 24px", borderRadius: 8, border: "1.5px solid #d1d5db", background: "white", cursor: "pointer", fontSize: "0.88rem", fontWeight: 600, color: "#374151" }}
                   onMouseOver={(e) => { e.currentTarget.style.background = "#f3f4f6"; }}

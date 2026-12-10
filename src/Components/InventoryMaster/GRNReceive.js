@@ -398,11 +398,11 @@ const buildGrnPrintHtml = (grn, items, outletName, vendorName) => {
   const grnDisplayNo = grn.grn_number || grn.draft_number || "-";
   const dateStr = formatDate(grn.date || grn.created_date);
   const timeStr = formatTime(grn.date || grn.created_date);
-  const resolvedVendor = (grn.vendor_name && !String(grn.vendor_name).startsWith("Vendor #") && !/^\d+$/.test(String(grn.vendor_name).trim()))
-    ? grn.vendor_name
-    : (vendorName && !String(vendorName).startsWith("Vendor #") && !/^\d+$/.test(String(vendorName).trim())
-        ? vendorName
-        : (grn.vendor_name || vendorName || (grn.vendor_id ? `Vendor #${grn.vendor_id}` : "-")));
+  const resolvedVendor = (vendorName && !String(vendorName).startsWith("Vendor #") && !/^\d+$/.test(String(vendorName).trim()))
+    ? vendorName
+    : (grn.vendor_name && !String(grn.vendor_name).startsWith("Vendor #") && !/^\d+$/.test(String(grn.vendor_name).trim())
+        ? grn.vendor_name
+        : (vendorName || grn.vendor_name || (grn.vendor_id ? `Vendor #${grn.vendor_id}` : "-")));
   const vendorStr = resolvedVendor;
   const outletStr = outletName || grn.purchase_category || "OP/IP Pharmacy";
   const invStr = grn.invoice_no ? `${grn.invoice_no} (${formatDate(grn.invoice_date)})` : "-";
@@ -585,11 +585,11 @@ const PrintSlipModal = ({ grn, outletName, vendorName, onClose }) => {
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
               <span>Vendor&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <strong>{
-                (grn.vendor_name && !String(grn.vendor_name).startsWith("Vendor #") && !/^\d+$/.test(String(grn.vendor_name).trim()))
-                  ? grn.vendor_name
-                  : (vendorName && !String(vendorName).startsWith("Vendor #") && !/^\d+$/.test(String(vendorName).trim())
-                      ? vendorName
-                      : (grn.vendor_name || vendorName || (grn.vendor_id ? `Vendor #${grn.vendor_id}` : "-")))
+                (vendorName && !String(vendorName).startsWith("Vendor #") && !/^\d+$/.test(String(vendorName).trim()))
+                  ? vendorName
+                  : (grn.vendor_name && !String(grn.vendor_name).startsWith("Vendor #") && !/^\d+$/.test(String(grn.vendor_name).trim())
+                      ? grn.vendor_name
+                      : (vendorName || grn.vendor_name || (grn.vendor_id ? `Vendor #${grn.vendor_id}` : "-")))
               }</strong></span>
               <span>Status : <strong>{grn.status || "Verified"}</strong></span>
             </div>
