@@ -421,14 +421,15 @@ const MasterDaywiseSalesTaxRegister = ({
                         />
                     )}
 
-                    {/* High-Definition 100% Fit Formal A4 Table Container (Zero Horizontal Overflow) */}
-                    <div style={{ width: "100%", overflowX: isModalView ? "hidden" : "auto", boxSizing: "border-box" }}>
+                    {/* Responsive Scrollable GST Table Container */}
+                    <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
                         <table 
                             style={{ 
                                 width: "100%", 
+                                minWidth: isModalView ? "1050px" : "100%",
                                 borderCollapse: "collapse",
-                                fontSize: isModalView ? "6.6px" : "11px",
-                                lineHeight: isModalView ? "1.15" : "1.25",
+                                fontSize: isModalView ? "9.5px" : "11px",
+                                lineHeight: isModalView ? "1.2" : "1.25",
                                 tableLayout: "auto",
                                 color: "#000000",
                                 border: "1.5px solid #334155"
