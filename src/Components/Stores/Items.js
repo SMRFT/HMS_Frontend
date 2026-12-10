@@ -521,11 +521,6 @@ const Items = () => {
             return;
         }
 
-        if (!stockRemark.trim()) {
-            alert("Please provide an audit remark / reason for the opening stock entry.");
-            return;
-        }
-
         const currentOpeningStock = parseFloat(selectedItemForStock.opening_stock || 0);
         const finalOpeningStock = stockAdjustmentMode === 'ADD' 
             ? currentOpeningStock + val 
@@ -1770,45 +1765,36 @@ const Items = () => {
                                 border: '1px solid #e2e8f0', 
                                 borderRadius: '10px', 
                                 padding: '14px 16px', 
-                                marginBottom: '20px' 
+                                marginBottom: '20px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '12px',
+                                flexWrap: 'wrap'
                             }}>
                                 <div style={{ fontSize: '1rem', fontWeight: '800', color: '#0f172a' }}>
                                     {selectedItemForStock.itemName}
                                 </div>
-                                <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px', fontSize: '0.82rem', color: '#64748b' }}>
-                                    <span><strong>Item ID:</strong> <code style={{ color: colors.primary, fontWeight: '700' }}>{selectedItemForStock.item_id}</code></span>
-                                    <span><strong>Department:</strong> {selectedItemForStock.department_name || selectedItemForStock.department || '-'}</span>
-                                    <span><strong>Group:</strong> {selectedItemForStock.group_name || selectedItemForStock.group || '-'}</span>
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    background: '#f1f5f9',
+                                    border: '1px solid #cbd5e1',
+                                    borderRadius: '8px',
+                                    padding: '6px 12px'
+                                }}>
+                                    <span style={{ fontSize: '0.78rem', fontWeight: '600', color: '#475569' }}>
+                                        Opening Stock Added So Far:
+                                    </span>
+                                    <span style={{ fontSize: '0.92rem', fontWeight: '800', color: '#0f172a' }}>
+                                        {Number(selectedItemForStock.opening_stock || 0).toFixed(2)} units
+                                    </span>
                                 </div>
                             </div>
 
                             <form onSubmit={handleSaveOpeningStock}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                                    {/* Field 1: So far added (NON-EDITABLE) */}
-                                    <InputWrapper style={{ marginBottom: 0 }}>
-                                        <Label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span>Opening Stock Added So Far</span>
-                                            <span style={{ fontSize: '0.72rem', background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '2px 8px', borderRadius: '4px', fontWeight: '700' }}>
-                                                NON-EDITABLE
-                                            </span>
-                                        </Label>
-                                        <Input 
-                                            value={`${Number(selectedItemForStock.opening_stock || 0).toFixed(2)} units`} 
-                                            disabled 
-                                            style={{ 
-                                                backgroundColor: '#f1f5f9', 
-                                                color: '#334155', 
-                                                fontWeight: '800', 
-                                                cursor: 'not-allowed',
-                                                border: '1px solid #cbd5e1',
-                                                fontSize: '1rem'
-                                            }} 
-                                        />
-                                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>
-                                            Locked baseline stock from Item Master for audit consistency.
-                                        </div>
-                                    </InputWrapper>
-
                                     {/* Adjustment Mode Selector */}
                                     <div style={{ 
                                         display: 'flex', 
@@ -1908,13 +1894,12 @@ const Items = () => {
 
                                     {/* Field 3: Get Remark */}
                                     <InputWrapper style={{ marginBottom: 0 }}>
-                                        <Label required>Audit Remark / Reason</Label>
+                                        <Label>Audit Remark / Reason (Optional)</Label>
                                         <Input 
                                             type="text"
                                             placeholder="e.g. Physical inventory balance count, stock adjustment, initial setup..."
                                             value={stockRemark}
                                             onChange={(e) => setStockRemark(e.target.value)}
-                                            required
                                             style={{ height: '42px', fontSize: '0.88rem' }}
                                         />
                                         <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '4px' }}>
@@ -1935,7 +1920,7 @@ const Items = () => {
                                     </Button>
                                     <Button 
                                         type="submit" 
-                                        disabled={savingStock || !newStockValue || !stockRemark.trim()}
+                                        disabled={savingStock || !newStockValue}
                                         style={{ 
                                             background: '#0284c7', 
                                             padding: '9px 24px', 

@@ -6,7 +6,7 @@ import {
     Search, Calendar, RefreshCw, FileText, ChevronDown, ChevronRight, 
     CalendarDays, Download, Printer, RotateCcw
 } from 'lucide-react';
-import { printStoresReport } from '../Stores/printStoresReport';
+import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
 import SearchSelect from '../Common/SearchSelect';
 import { getSelectedStoreDepartment, getSelectedStoreDepartmentName, useStoresDepartment } from '../Stores/storesDepartmentHelper';
 import { DepartmentFilterControl } from '../Stores/DepartmentSelectionModal';
@@ -50,6 +50,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
     const [selectedDepartment, setSelectedDepartment] = useState(propDepartment || getSelectedStoreDepartment());
     const [selectedDepartmentName, setSelectedDepartmentName] = useState(propDepartmentName || getSelectedStoreDepartmentName());
     const [selectedCategory, setSelectedCategory] = useState('ALL');
+    const [sortByGrnNo, setSortByGrnNo] = useState(false);
 
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
@@ -81,6 +82,19 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
         fetchReport();
     }, [selectedDepartment, selectedCategory]);
 
+    useEffect(() => {
+        setReportData(prev => {
+            const next = prev.map(d => ({
+                ...d,
+                grns: sortDateGrnItems(d.grns, { sortByGrnNo, sortByVendor: !sortByGrnNo }),
+                returns: sortDateReturnItems(d.returns, { sortByGrnNo, sortByVendor: !sortByGrnNo }),
+            }));
+            const printContainer = document.getElementById("stores-date-grn-printable");
+            if (printContainer) printContainer._reportData = next;
+            return next;
+        });
+    }, [sortByGrnNo]);
+
     const fetchReport = async () => {
         try {
             setLoading(true);
@@ -101,14 +115,10 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                 const sortedList = [...reportList].sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
                 sortedList.forEach(d => {
                     if (Array.isArray(d.grns)) {
-                        d.grns.sort((a, b) => {
-                            const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
-                            if (invDiff !== 0) return invDiff;
-                            return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-                        });
+                        d.grns = sortDateGrnItems(d.grns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
                     }
                     if (Array.isArray(d.returns)) {
-                        d.returns.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
+                        d.returns = sortDateReturnItems(d.returns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
                     }
                 });
                 setReportData(sortedList);
@@ -368,6 +378,34 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                             <option value="CREDIT">CREDIT</option>
                         </select>
 
+                        <label
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                height: '42px',
+                                padding: '0 14px',
+                                borderRadius: '8px',
+                                border: `1.5px solid ${sortByGrnNo ? colors.primary : colors.border}`,
+                                background: sortByGrnNo ? '#eff6ff' : '#ffffff',
+                                cursor: 'pointer',
+                                fontSize: '0.85rem',
+                                fontWeight: '600',
+                                color: sortByGrnNo ? colors.primary : colors.textMain,
+                                userSelect: 'none',
+                                whiteSpace: 'nowrap'
+                            }}
+                            title="Checked: GRN Number wise | Unchecked: Vendor Alphabetical wise"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={sortByGrnNo}
+                                onChange={(e) => setSortByGrnNo(e.target.checked)}
+                                style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: colors.primary }}
+                            />
+                            <span>GRN Number Wise</span>
+                        </label>
+
                         <Button type="submit" style={{ height: '42px', padding: '0 20px', borderRadius: '8px' }}>
                             Apply Filter
                         </Button>
@@ -377,7 +415,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                         <Button type="button" onClick={exportToExcel} style={{ background: '#16a34a', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <Download size={16} /> Export Excel
                         </Button>
-                        <Button type="button" onClick={() => printStoresReport(reportData, { isDatePurchaseFormat: true, fromDate, toDate, summary, hospitalName: 'SHANMUGA HOSPITAL LIMITED', department: selectedDepartmentName || selectedDepartment || 'ALL DEPARTMENTS' })} style={{ background: '#0284c7', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Button type="button" onClick={() => printStoresReport(reportData, { isDatePurchaseFormat: true, sortByVendor: !sortByGrnNo, sortByGrnNo, fromDate, toDate, summary, hospitalName: 'SHANMUGA HOSPITAL LIMITED', department: selectedDepartmentName || selectedDepartment || 'ALL DEPARTMENTS' })} style={{ background: '#0284c7', color: '#ffffff', height: '42px', padding: '0 18px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <Printer size={16} /> Print
                         </Button>
                     </form>
