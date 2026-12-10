@@ -1090,10 +1090,14 @@ const FrontOfficeReports = () => {
                       <option value="Cash Bills">Cash Bills</option>
                       <option value="Credit Bills">Credit Bills (All)</option>
                       {Array.from(
-                        new Set([
-                          ...(billTypesList || []).map((b) => String(b.bill_name || b.bill_type || "").trim()),
-                          ...(availableBillTypes || []).map((bt) => String(bt || "").trim()),
-                        ])
+                        new Set(
+                          selectedReport.id === "investigation_patient_register" && availableBillTypes && availableBillTypes.length > 0
+                            ? availableBillTypes.map((bt) => String(bt || "").trim())
+                            : [
+                                ...(billTypesList || []).map((b) => String(b.bill_name || b.bill_type || "").trim()),
+                                ...(availableBillTypes || []).map((bt) => String(bt || "").trim()),
+                              ]
+                        )
                       )
                         .filter((bt) => bt && bt !== "Cash Bills" && bt !== "Credit Bills")
                         .sort((a, b) => a.localeCompare(b))

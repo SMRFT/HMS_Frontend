@@ -49,6 +49,7 @@ const InsuranceBillsStatusReportPage = lazy(() => import('../Insurance_report/In
 const InsuranceBillsStatusBranchDuesReport = lazy(() => import('../Insurance_report/InsuranceBillsStatusBranchDuesReport'));
 const CompanywiseRegistrationReport = lazy(() => import('../Insurance_report/CompanywiseRegistrationReport'));
 const InsuranceDischargeBillAllReport = lazy(() => import('../Insurance_report/InsuranceDischargeBillAllReport'));
+const InsuranceDischargeBillsSummaryReport = lazy(() => import('../Insurance_report/InsuranceDischargeBillsSummaryReport'));
 
 const { RangePicker } = DatePicker;
 
@@ -838,6 +839,16 @@ const INSURANCE_REPORTS = [
         icon: Banknote,
         color: '#16a34a',
         category: 'Bills & Dues'
+    },
+    {
+        id: 'insurance_discharge_bills_summary',
+        title: 'Insurance Discharge Patient Bills Summary',
+        description: 'Date-grouped insurance inpatient discharge bills summary with admission & discharge dates, advance adjustments, and cash/credit settlements.',
+        icon: ClipboardList,
+        color: '#0284c7',
+        category: 'Discharge Bills',
+        route: '/InsuranceDischargeBillsSummaryReport',
+        component: InsuranceDischargeBillsSummaryReport
     },
 
     // 2. Discharge Bills (8)
