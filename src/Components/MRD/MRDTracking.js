@@ -427,6 +427,55 @@ const FilterControlsRow = styled.div`
   }
 `;
 
+const SelectFiltersRow = styled.div`
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  align-items: center;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const SelectFilterGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: ${theme.surface};
+  border: 1px solid ${theme.border};
+  border-radius: ${theme.radiusSm};
+  padding: 6px 10px;
+  transition: all 0.2s ease;
+
+  &:focus-within {
+    border-color: ${theme.primary};
+    box-shadow: 0 0 0 3px ${theme.primaryLight};
+  }
+
+  span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: ${theme.textMuted};
+    white-space: nowrap;
+  }
+
+  select {
+    border: none;
+    outline: none;
+    font-size: 0.81rem;
+    font-weight: 600;
+    color: ${theme.textMain};
+    width: 100%;
+    background: transparent;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+`;
+
 const SearchBox = styled.div`
   position: relative;
   width: 100%;
@@ -1308,6 +1357,16 @@ export default function MRDTracking() {
   const [searchQuery, setSearchQuery] = useState("");
   const [fromDate, setFromDate] = useState(todayStr);
   const [toDate, setToDate] = useState(todayStr);
+  const [patientTypeFilter, setPatientTypeFilter] = useState("All");
+  const [companyFilter, setCompanyFilter] = useState("All");
+  const [wardFilter, setWardFilter] = useState("All");
+  const [nursingStationFilter, setNursingStationFilter] = useState("All");
+  const [filterOptions, setFilterOptions] = useState({
+    patient_types: [],
+    company_names: [],
+    wards: [],
+    nursing_stations: [],
+  });
 
   // Error Modal State
   const [errorModal, setErrorModal] = useState({
@@ -1362,6 +1421,18 @@ export default function MRDTracking() {
       if (fromDate) url += `&from_date=${encodeURIComponent(fromDate)}`;
       if (toDate) url += `&to_date=${encodeURIComponent(toDate)}`;
       if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
+      if (patientTypeFilter && patientTypeFilter !== "All") {
+        url += `&customer_type=${encodeURIComponent(patientTypeFilter)}`;
+      }
+      if (companyFilter && companyFilter !== "All") {
+        url += `&company_name=${encodeURIComponent(companyFilter)}`;
+      }
+      if (wardFilter && wardFilter !== "All") {
+        url += `&ward=${encodeURIComponent(wardFilter)}`;
+      }
+      if (nursingStationFilter && nursingStationFilter !== "All") {
+        url += `&nursing_station=${encodeURIComponent(nursingStationFilter)}`;
+      }
 
       const res = await apiRequest(url, "GET");
       if (res && res.success) {
@@ -1375,6 +1446,22 @@ export default function MRDTracking() {
         if (payload?.stats) {
           setStats(payload.stats);
         }
+        if (payload?.filter_options) {
+          setFilterOptions({
+            patient_types: Array.isArray(payload.filter_options.patient_types)
+              ? payload.filter_options.patient_types
+              : [],
+            company_names: Array.isArray(payload.filter_options.company_names)
+              ? payload.filter_options.company_names
+              : [],
+            wards: Array.isArray(payload.filter_options.wards)
+              ? payload.filter_options.wards
+              : [],
+            nursing_stations: Array.isArray(payload.filter_options.nursing_stations)
+              ? payload.filter_options.nursing_stations
+              : [],
+          });
+        }
       } else {
         setFiles([]);
         toast.error(res?.error || "Failed to load discharged files");
@@ -1386,7 +1473,16 @@ export default function MRDTracking() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, fromDate, toDate, searchQuery]);
+  }, [
+    activeTab,
+    fromDate,
+    toDate,
+    searchQuery,
+    patientTypeFilter,
+    companyFilter,
+    wardFilter,
+    nursingStationFilter,
+  ]);
 
   useEffect(() => {
     fetchDischargedFiles();
@@ -1861,7 +1957,8 @@ export default function MRDTracking() {
                 ${(row.age || row.gender || row.mobile) ? `<div style="font-size:12px; color:#475569;">${[row.age ? `${row.age} Yrs` : null, row.gender, row.mobile].filter(Boolean).join(" • ")}</div>` : ""}
                 <div style="font-size:12px; color:#334155;"><strong>Type:</strong> ${row.customer_type || "General"}${(row.company_name || row.company_code) ? ` &nbsp;|&nbsp; <strong>Company:</strong> ${row.company_name || row.company_code}` : ""}</div>
                 ${row.doctor_name ? `<div style="font-size:12px; color:#334155;"><strong>Doc:</strong> ${row.doctor_name}</div>` : ""}
-                ${(row.ward_name || row.room_no) ? `<div style="font-size:12px; color:#334155;"><strong>Ward/Room:</strong> ${row.room_no ? `Room ${row.room_no}` : ""} ${row.ward_name ? `(${row.ward_name})` : "—"}</div>` : ""}
+                ${(row.ward_name || row.room_no) ? `<div style="font-size:12px; color:#334155;"><strong>Ward/Room:</strong> ${row.room_no ? `Room ${row.room_no}` : ""} ${row.ward_name ? `(${row.ward_name})` : ""}</div>` : ""}
+                ${row.nursing_station ? `<div style="font-size:12px; color:#334155;"><strong>Nursing Station:</strong> ${row.nursing_station}</div>` : ""}
               </div>
             </td>
             <td style="text-align:center;">
@@ -2013,6 +2110,10 @@ export default function MRDTracking() {
           <div>Status Filter: <strong style="color:#0f766e;">${activeTab}</strong></div>
           ${fromDate ? `<div>From Date: <strong>${fromDate}</strong></div>` : ""}
           ${toDate ? `<div>To Date: <strong>${toDate}</strong></div>` : ""}
+          ${patientTypeFilter !== "All" ? `<div>Patient Type: <strong>${patientTypeFilter}</strong></div>` : ""}
+          ${companyFilter !== "All" ? `<div>Company: <strong>${companyFilter}</strong></div>` : ""}
+          ${wardFilter !== "All" ? `<div>Ward: <strong>${wardFilter}</strong></div>` : ""}
+          ${nursingStationFilter !== "All" ? `<div>Nursing Station: <strong>${nursingStationFilter}</strong></div>` : ""}
           ${searchQuery ? `<div>Search Query: <strong>${searchQuery}</strong></div>` : ""}
         </div>
 
@@ -2396,7 +2497,7 @@ export default function MRDTracking() {
             <Search size={16} />
             <input
               type="text"
-              placeholder="Search by IP No, UHID, Patient Name, Doctor, MRD ID, Type, Company..."
+              placeholder="Search by IP No, UHID, Patient Name, Doctor, MRD ID, Company, Ward, Nursing Station..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -2422,7 +2523,13 @@ export default function MRDTracking() {
             />
           </DateInputGroup>
 
-          {(fromDate || toDate || searchQuery) && (
+          {(fromDate ||
+            toDate ||
+            searchQuery ||
+            patientTypeFilter !== "All" ||
+            companyFilter !== "All" ||
+            wardFilter !== "All" ||
+            nursingStationFilter !== "All") && (
             <button
               type="button"
               style={{
@@ -2439,12 +2546,100 @@ export default function MRDTracking() {
                 setFromDate("");
                 setToDate("");
                 setSearchQuery("");
+                setPatientTypeFilter("All");
+                setCompanyFilter("All");
+                setWardFilter("All");
+                setNursingStationFilter("All");
               }}
             >
               Clear Filters
             </button>
           )}
         </FilterControlsRow>
+
+        <SelectFiltersRow>
+          <SelectFilterGroup>
+            <span>Patient Type:</span>
+            <select
+              value={patientTypeFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setPatientTypeFilter(val);
+                if (val.toUpperCase() === "GENERAL") {
+                  setCompanyFilter("All");
+                }
+              }}
+            >
+              <option value="All">All Patient Types</option>
+              {patientTypeFilter !== "All" &&
+                !filterOptions.patient_types.some(
+                  (pt) => pt.toLowerCase() === patientTypeFilter.toLowerCase()
+                ) && <option value={patientTypeFilter}>{patientTypeFilter}</option>}
+              {filterOptions.patient_types.map((pt) => (
+                <option key={pt} value={pt}>
+                  {pt}
+                </option>
+              ))}
+            </select>
+          </SelectFilterGroup>
+
+          <SelectFilterGroup>
+            <span>Company:</span>
+            <select
+              value={companyFilter}
+              onChange={(e) => setCompanyFilter(e.target.value)}
+            >
+              <option value="All">All Companies</option>
+              {companyFilter !== "All" &&
+                !filterOptions.company_names.some(
+                  (cn) => cn.toLowerCase() === companyFilter.toLowerCase()
+                ) && <option value={companyFilter}>{companyFilter}</option>}
+              {filterOptions.company_names.map((cn) => (
+                <option key={cn} value={cn}>
+                  {cn}
+                </option>
+              ))}
+            </select>
+          </SelectFilterGroup>
+
+          <SelectFilterGroup>
+            <span>Ward:</span>
+            <select
+              value={wardFilter}
+              onChange={(e) => setWardFilter(e.target.value)}
+            >
+              <option value="All">All Wards</option>
+              {wardFilter !== "All" &&
+                !filterOptions.wards.some(
+                  (w) => w.toLowerCase() === wardFilter.toLowerCase()
+                ) && <option value={wardFilter}>{wardFilter}</option>}
+              {filterOptions.wards.map((w) => (
+                <option key={w} value={w}>
+                  {w}
+                </option>
+              ))}
+            </select>
+          </SelectFilterGroup>
+
+          <SelectFilterGroup>
+            <span>Nursing Station:</span>
+            <select
+              value={nursingStationFilter}
+              onChange={(e) => setNursingStationFilter(e.target.value)}
+            >
+              <option value="All">All Nursing Stations</option>
+              {nursingStationFilter !== "All" &&
+                !filterOptions.nursing_stations.some(
+                  (ns) => ns.toLowerCase() === nursingStationFilter.toLowerCase()
+                ) && <option value={nursingStationFilter}>{nursingStationFilter}</option>}
+              {filterOptions.nursing_stations.map((ns) => (
+                <option key={ns} value={ns}>
+                  {ns}
+                </option>
+              ))}
+            </select>
+          </SelectFilterGroup>
+        </SelectFiltersRow>
       </FilterCard>
 
       {/* Discharged Files Table */}
@@ -2465,7 +2660,14 @@ export default function MRDTracking() {
                 <FileCheck size={48} />
                 <h3>No Discharged Files Found</h3>
                 <p>
-                  {searchQuery || fromDate || toDate || activeTab !== "All"
+                  {searchQuery ||
+                  fromDate ||
+                  toDate ||
+                  activeTab !== "All" ||
+                  patientTypeFilter !== "All" ||
+                  companyFilter !== "All" ||
+                  wardFilter !== "All" ||
+                  nursingStationFilter !== "All"
                     ? "No records match your selected filters. Try resetting the filters."
                     : "No discharged patient files are currently available."}
                 </p>
@@ -2564,6 +2766,11 @@ export default function MRDTracking() {
                             {(row.ward_name || row.room_no) && (
                               <div style={{ fontSize: "0.74rem", color: theme.textMid }}>
                                 <strong>Ward/Room:</strong> {row.room_no ? `Room ${row.room_no}` : ""} {row.ward_name ? `(${row.ward_name})` : ""}
+                              </div>
+                            )}
+                            {row.nursing_station && (
+                              <div style={{ fontSize: "0.74rem", color: theme.textMid }}>
+                                <strong>Nursing Station:</strong> {row.nursing_station}
                               </div>
                             )}
                           </div>

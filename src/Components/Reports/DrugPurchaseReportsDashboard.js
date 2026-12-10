@@ -37,7 +37,7 @@ import apiRequest from '../../Auth/apiRequest';
 import SearchSelect from '../Common/SearchSelect';
 import { colors, PageWrapper, fadeIn } from '../GlobalStyles';
 import { getSelectedStoreDepartment, setSelectedStoreDepartment, useStoresDepartment } from '../Stores/storesDepartmentHelper';
-import { printStoresReport } from '../Stores/printStoresReport';
+import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -810,6 +810,7 @@ const DrugPurchaseReportsDashboard = () => {
     const [modalFromDate, setModalFromDate] = useState(oneMonthAgo);
     const [modalToDate, setModalToDate] = useState(today);
     const [currentPage, setCurrentPage] = useState(1);
+    const [sortByGrnNo, setSortByGrnNo] = useState(false);
     const pageSize = 15;
 
     // Sync with global store department state
@@ -848,11 +849,10 @@ const DrugPurchaseReportsDashboard = () => {
                     results.sort((a, b) => dayjs(a.date).valueOf() - dayjs(b.date).valueOf());
                     results.forEach(d => {
                         if (Array.isArray(d.grns)) {
-                            d.grns.sort((a, b) => {
-                                const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
-                                if (invDiff !== 0) return invDiff;
-                                return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-                            });
+                            d.grns = sortDateGrnItems(d.grns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
+                        }
+                        if (Array.isArray(d.returns)) {
+                            d.returns = sortDateReturnItems(d.returns, { sortByGrnNo, sortByVendor: !sortByGrnNo });
                         }
                     });
                 } else if (repKey.includes('supplier_grn') || repKey.includes('stores_supplier_grn')) {
@@ -1159,6 +1159,8 @@ const DrugPurchaseReportsDashboard = () => {
             };
             printStoresReport(reportData.data || filteredTableRows, {
                 isDatePurchaseFormat: true,
+                sortByVendor: !sortByGrnNo,
+                sortByGrnNo,
                 fromDate: fmtDate(modalFromDate),
                 toDate: fmtDate(modalToDate),
                 summary: reportData.summary || {},
@@ -1510,6 +1512,50 @@ const DrugPurchaseReportsDashboard = () => {
                                     >
                                         Filter Date
                                     </button>
+
+                                    {(activeModalReport?.id === 'DrugDateGrnReport' ||
+                                      activeModalReport?.key === 'date_grn' ||
+                                      activeModalReport?.route?.includes('drug-date-grn-report') ||
+                                      (activeModalReport?.title || '').toLowerCase().includes('date-based')) && (
+                                        <label
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '6px',
+                                                height: '36px',
+                                                padding: '0 12px',
+                                                borderRadius: '8px',
+                                                border: `1.5px solid ${sortByGrnNo ? '#059669' : '#cbd5e1'}`,
+                                                background: sortByGrnNo ? '#ecfdf5' : '#ffffff',
+                                                cursor: 'pointer',
+                                                fontSize: '0.8rem',
+                                                fontWeight: '600',
+                                                color: sortByGrnNo ? '#059669' : '#334155',
+                                                userSelect: 'none',
+                                                whiteSpace: 'nowrap'
+                                            }}
+                                            title="Checked: GRN Number wise | Unchecked: Vendor Alphabetical wise"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={sortByGrnNo}
+                                                onChange={(e) => {
+                                                    const checked = e.target.checked;
+                                                    setSortByGrnNo(checked);
+                                                    setReportData(prev => ({
+                                                        ...prev,
+                                                        data: (prev.data || []).map(d => ({
+                                                            ...d,
+                                                            grns: Array.isArray(d.grns) ? sortDateGrnItems(d.grns, { sortByGrnNo: checked, sortByVendor: !checked }) : d.grns,
+                                                            returns: Array.isArray(d.returns) ? sortDateReturnItems(d.returns, { sortByGrnNo: checked, sortByVendor: !checked }) : d.returns,
+                                                        }))
+                                                    }));
+                                                }}
+                                                style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#059669' }}
+                                            />
+                                            <span>GRN Number Wise</span>
+                                        </label>
+                                    )}
 
                                     <div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>
                                         Scope: <strong style={{ color: '#059669' }}>{selectedScope}</strong>

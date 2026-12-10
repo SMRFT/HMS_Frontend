@@ -637,6 +637,69 @@ const MetaBadge = styled.span`
   border-radius: 20px;
 `;
 
+// ─── Editable Report Heading ──────────────────────────────────────────────────
+
+const HeadingBox = styled.div`
+  background: linear-gradient(135deg, #f8fffe 0%, #e8f5e9 100%);
+  border: 1.5px solid #b2dfdb;
+  border-left: 5px solid #00897b;
+  border-radius: 14px;
+  padding: 0.9rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+`;
+
+const HeadingHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+`;
+
+const HeadingTitleRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+`;
+
+const HeadingBadge = styled.span`
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: 20px;
+  background: ${(p) => (p.edited ? "#fff3e0" : "#e0f2f1")};
+  color: ${(p) => (p.edited ? "#e65100" : "#00695c")};
+  border: 1px solid ${(p) => (p.edited ? "#ffcc80" : "#b2dfdb")};
+`;
+
+const HeadingDisplayText = styled.div`
+  font-size: 1rem;
+  font-weight: 800;
+  color: #004d40;
+  letter-spacing: 0.3px;
+  padding: 0.25rem 0.15rem;
+  word-break: break-word;
+`;
+
+const HeadingInput = styled.input`
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  border: 2px solid #00897b;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #004d40;
+  background: white;
+  box-sizing: border-box;
+  &:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 137, 123, 0.14);
+  }
+`;
+
 // ─── Buttons ──────────────────────────────────────────────────────────────────
 
 const StyledButtonContainer = styled(ButtonContainer)`
@@ -1335,6 +1398,8 @@ const RDReportForm = () => {
   const [formatLoading, setFormatLoading] = useState(false);
   const [formatError, setFormatError] = useState("");
   const [formatMeta, setFormatMeta] = useState(null);
+  const [heading, setHeading] = useState("");
+  const [isEditingHeading, setIsEditingHeading] = useState(false);
   const [sections, setSections] = useState([]);
   const [shortcuts, setShortcuts] = useState({});
 
@@ -1420,8 +1485,12 @@ const RDReportForm = () => {
         doctor_id: data.doctor_id,
         impression: data.impression,
         type: data.type || "",
+        heading: data.heading || "",
+        sub_heading: data.sub_heading || "",
       });
 
+      setHeading(data.heading || "");
+      setIsEditingHeading(false);
       setShortcuts(data.shorcuts || {});
 
       const isANCType = (data.type || "").toUpperCase() === "ANC";
@@ -1503,6 +1572,11 @@ const RDReportForm = () => {
       };
     });
 
+    const trimmedHeading = heading.trim();
+    const defaultHeading = (formatMeta?.heading || "").trim();
+    const isHeadingEdited =
+      Boolean(trimmedHeading) && trimmedHeading !== defaultHeading;
+
     const reportData = {
       investBillDate,
       investBillNo,
@@ -1513,6 +1587,7 @@ const RDReportForm = () => {
       device_id: formatMeta?.device_id || [],
       sections: apiSections,
       type: formatMeta?.type || "",
+      ...(isHeadingEdited && { heading: trimmedHeading }),
       ...(isANC && { anc_fields: ancFields }),
     };
 
@@ -1659,6 +1734,87 @@ const RDReportForm = () => {
           )}
 
           <Form onSubmit={handleSubmit}>
+            {/* ── Report Heading (display + editable) ── */}
+            {!formatLoading && (
+              <HeadingBox>
+                <HeadingHeader>
+                  <HeadingTitleRow>
+                    <FormatSectionTitle>Report Heading</FormatSectionTitle>
+                    {heading.trim() &&
+                    heading.trim() !== (formatMeta?.heading || "").trim() ? (
+                      <HeadingBadge edited>Edited</HeadingBadge>
+                    ) : formatMeta?.heading ? (
+                      <HeadingBadge>From Format</HeadingBadge>
+                    ) : null}
+                  </HeadingTitleRow>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    {isEditingHeading ? (
+                      <SmallBtn
+                        type="button"
+                        bg="linear-gradient(135deg,#00897b,#00695c)"
+                        color="white"
+                        onClick={() => setIsEditingHeading(false)}
+                      >
+                        ✓ Done
+                      </SmallBtn>
+                    ) : (
+                      <SmallBtn
+                        type="button"
+                        bg="linear-gradient(135deg,#00897b,#00695c)"
+                        color="white"
+                        onClick={() => setIsEditingHeading(true)}
+                      >
+                        ✏️ Edit
+                      </SmallBtn>
+                    )}
+                    {heading.trim() !== (formatMeta?.heading || "").trim() && (
+                      <SmallBtn
+                        type="button"
+                        bg="#f5f5f5"
+                        color="#555"
+                        onClick={() => {
+                          setHeading(formatMeta?.heading || "");
+                          setIsEditingHeading(false);
+                        }}
+                      >
+                        ↺ Reset
+                      </SmallBtn>
+                    )}
+                  </div>
+                </HeadingHeader>
+
+                {isEditingHeading ? (
+                  <HeadingInput
+                    type="text"
+                    value={heading}
+                    autoFocus
+                    placeholder="Enter report heading…"
+                    onChange={(e) => setHeading(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        setIsEditingHeading(false);
+                      }
+                    }}
+                  />
+                ) : (
+                  <HeadingDisplayText>
+                    {heading.trim() || (
+                      <span
+                        style={{
+                          color: "#999",
+                          fontWeight: 500,
+                          fontStyle: "italic",
+                        }}
+                      >
+                        No heading set in format — click Edit to add
+                      </span>
+                    )}
+                  </HeadingDisplayText>
+                )}
+              </HeadingBox>
+            )}
+
             {/* ── ANC Fields ── */}
             {isANC && (
               <div>

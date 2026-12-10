@@ -1667,7 +1667,11 @@ const StoresGRNGeneration = () => {
                 });
                 setGrnItems([]);
             } else {
-                alert("Error generating GRN: " + JSON.stringify(response.error));
+                const errObj = response.error;
+                const errMsg = typeof errObj === 'string'
+                    ? errObj
+                    : (errObj?.error || errObj?.message || JSON.stringify(errObj));
+                alert("Error generating GRN: " + errMsg);
             }
         } catch (error) {
             console.error("Error saving GRN:", error);
