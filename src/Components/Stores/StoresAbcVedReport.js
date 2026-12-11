@@ -621,7 +621,7 @@ const StoresAbcVedReport = () => {
 
         // 1. Calculate stock value for each item
         const itemsWithValue = rawItems.map(item => {
-            const qty = Number(item.total_quantity || 0) - Number(item.approved_quantity || 0);
+            const qty = Number(item.total_quantity || 0) + Number(item.opening_stock || 0) - Number(item.approved_quantity || 0);
             const availQty = qty > 0 ? qty : 0;
             const unitPrice = Number(item.unit_price || 0);
             const stockValue = availQty * unitPrice;
