@@ -1044,7 +1044,7 @@ const Items = () => {
     }
 
     const totalLowStock = items.filter(it => (Number(it.total_quantity || 0) + Number(it.opening_stock || 0) - Number(it.approved_quantity || 0)) <= Number(it.stockReorderLevel || 0)).length;
-    const totalInventoryUnits = items.reduce((acc, it) => acc + Math.max(0, Number(it.total_quantity || 0) + Number(it.opening_stock || 0) - Number(item.approved_quantity || 0)), 0);
+    const totalInventoryUnits = items.reduce((acc, it) => acc + Math.max(0, Number(it.total_quantity || 0) + Number(it.opening_stock || 0) - Number(it.approved_quantity || 0)), 0);
     const totalVmItems = items.filter(it => it.is_VM).length;
 
     return (
