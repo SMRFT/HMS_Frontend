@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import styled from "styled-components";
 import { Spin } from "antd";
@@ -13,6 +13,7 @@ import {
   Users,
   X,
   AlertCircle,
+  ChevronDown,
 } from "lucide-react";
 import apiRequest from "../../Auth/apiRequest";
 import PatientSearchModal from "../Common/PatientSearchModal";
@@ -20,6 +21,18 @@ import PatientSearchModal from "../Common/PatientSearchModal";
 const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+const MODULE_OPTIONS = [
+  { value: "Advance", label: "IP Advance", dataKey: "advances" },
+  { value: "Pharmacy Billing", label: "Pharmacy Billing", dataKey: "pharmacy_bills" },
+  { value: "Investigation Billing", label: "Investigation Billing", dataKey: "investigation_bills" },
+  { value: "Discharge Billing", label: "Discharge Billing", dataKey: "discharge_bills" },
+];
+
+const MODULE_LABEL_MAP = MODULE_OPTIONS.reduce((acc, opt) => {
+  acc[opt.value] = opt.label;
+  return acc;
+}, {});
+
 const cleanNum = (val) => {
   const n = Number(val);
   return Number.isFinite(n) ? n : 0;
@@ -30,8 +43,6 @@ const fmtAmt = (val) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-
-const formatINR = (val) => `₹${fmtAmt(val)}`;
 
 const escapeHtml = (str) =>
   String(str ?? "")
@@ -243,37 +254,93 @@ const FiltersStrip = styled.div`
   }
 `;
 
-const SummaryStrip = styled.div`
-  max-width: 860px;
-  margin: 0 auto 14px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+const MultiSelectWrap = styled.div`
+  position: relative;
+  display: inline-block;
 
-  .sum-pill {
+  button.ms-trigger {
+    height: 32px;
+    min-width: 185px;
+    max-width: 290px;
+    padding: 0 10px;
+    border: 1px solid ${(p) => (p.$open ? "#0f766e" : "#cbd5e1")};
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #0f172a;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    outline: none;
+
+    span.ms-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &:hover {
+      border-color: #0f766e;
+    }
+  }
+
+  .ms-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 240px;
     background: #ffffff;
     border: 1px solid #cbd5e1;
-    border-left: 3px solid #0f766e;
-    border-radius: 7px;
-    padding: 8px 10px;
+    border-radius: 8px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+    padding: 4px 0;
+    z-index: 60;
+  }
 
-    .lbl {
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
+  .ms-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 11px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+    user-select: none;
+
+    &:hover {
+      background: #f0fdfa;
+    }
+
+    .ms-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="checkbox"] {
+      accent-color: #0f766e;
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .ms-count {
+      font-size: 0.72rem;
       color: #64748b;
+      font-weight: 700;
     }
-    .val {
-      font-size: 0.96rem;
-      font-weight: 800;
-      color: #0f172a;
-      margin-top: 2px;
-    }
-    .sub {
-      font-size: 0.7rem;
-      color: #475569;
-      margin-top: 2px;
-    }
+  }
+
+  .ms-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 3px 0;
   }
 `;
 
@@ -431,17 +498,6 @@ const PortraitSheet = styled.div`
       padding: 5px 8px;
       font-size: 11px;
     }
-
-    tr.date-subtotal td {
-      background: #f1f5f9;
-      border-top: 1px solid #000000;
-      border-bottom: 1.5px solid #000000;
-      border-left: 1px solid #000000;
-      border-right: 1px solid #000000;
-      font-weight: 800;
-      padding: 6px 8px;
-      font-size: 11.5px;
-    }
   }
 
   .status-pill {
@@ -453,45 +509,6 @@ const PortraitSheet = styled.div`
     text-transform: uppercase;
     letter-spacing: 0.3px;
     border: 1px solid;
-  }
-
-  .grand-summary {
-    margin-top: 14px;
-    border: 1.5px solid #000000;
-    padding: 10px 12px;
-    background: #f8fafc;
-
-    .gs-title {
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      border-bottom: 1px solid #000000;
-      padding-bottom: 4px;
-      margin-bottom: 8px;
-    }
-
-    .gs-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px 24px;
-      font-size: 11.5px;
-
-      .gs-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 2px 0;
-        border-bottom: 1px dotted #cbd5e1;
-      }
-
-      .gs-total {
-        font-weight: 900;
-        font-size: 12.5px;
-        border-top: 1.5px solid #000000;
-        border-bottom: 1.5px solid #000000;
-        padding: 4px 0;
-        margin-top: 2px;
-      }
-    }
   }
 
   .sig-row {
@@ -541,11 +558,30 @@ export default function ConsolidatedBillAnalysis() {
   const [data, setData] = useState(null);
 
   // Filters
-  const [moduleFilter, setModuleFilter] = useState("all");
+  const [selectedModules, setSelectedModules] = useState([]); // [] = All Modules
+  const [moduleMenuOpen, setModuleMenuOpen] = useState(false);
+  const moduleDropdownRef = useRef(null);
   const [categoryFilter, setCategoryFilter] = useState("all"); // all | Cash | Credit
   const [statusFilter, setStatusFilter] = useState("all");
   const [quickSearch, setQuickSearch] = useState("");
   const [showIpModal, setShowIpModal] = useState(false);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (moduleDropdownRef.current && !moduleDropdownRef.current.contains(e.target)) {
+        setModuleMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const toggleModuleOption = (modVal) => {
+    setSelectedModules((prev) => {
+      const next = prev.includes(modVal) ? prev.filter((m) => m !== modVal) : [...prev, modVal];
+      return next.length === MODULE_OPTIONS.length ? [] : next;
+    });
+  };
 
   const fetchConsolidatedBills = useCallback(async (ipVal) => {
     const cleanIp = String(ipVal || "").trim();
@@ -603,7 +639,6 @@ export default function ConsolidatedBillAnalysis() {
 
   const allBills = useMemo(() => data?.bills || [], [data]);
   const patient = data?.patient || null;
-  const summary = data?.summary || null;
 
   const statusOptions = useMemo(() => {
     const s = new Set();
@@ -615,8 +650,8 @@ export default function ConsolidatedBillAnalysis() {
 
   const filteredBills = useMemo(() => {
     let list = allBills;
-    if (moduleFilter !== "all") {
-      list = list.filter((b) => b.module === moduleFilter);
+    if (selectedModules.length > 0) {
+      list = list.filter((b) => selectedModules.includes(b.module));
     }
     if (categoryFilter !== "all") {
       list = list.filter((b) => b.bill_category === categoryFilter);
@@ -638,7 +673,7 @@ export default function ConsolidatedBillAnalysis() {
       });
     }
     return list;
-  }, [allBills, moduleFilter, categoryFilter, statusFilter, quickSearch]);
+  }, [allBills, selectedModules, categoryFilter, statusFilter, quickSearch]);
 
   // Group filtered bills chronologically by Date (DD/MM/YYYY)
   const dateGroupedBills = useMemo(() => {
@@ -657,21 +692,9 @@ export default function ConsolidatedBillAnalysis() {
           dateStr: dStr,
           dateKey: dKey,
           bills: [],
-          cashTotal: 0,
-          creditTotal: 0,
-          netTotal: 0,
         };
       }
       map[dStr].bills.push(b);
-      if (!b.is_cancelled) {
-        const eff = cleanNum(b.effective_amount);
-        map[dStr].netTotal += eff;
-        if (b.bill_category === "Credit") {
-          map[dStr].creditTotal += eff;
-        } else {
-          map[dStr].cashTotal += eff;
-        }
-      }
     });
 
     const groups = Object.values(map).sort((a, b) => a.dateKey.localeCompare(b.dateKey));
@@ -679,37 +702,6 @@ export default function ConsolidatedBillAnalysis() {
       g.bills.sort((a, b) => String(a.bill_no || "").localeCompare(String(b.bill_no || "")));
     });
     return groups;
-  }, [filteredBills]);
-
-  const filteredTotals = useMemo(() => {
-    const active = filteredBills.filter((b) => !b.is_cancelled);
-    const advActive = active.filter((b) => b.module === "Advance");
-    const pharmActive = active.filter((b) => b.module === "Pharmacy Billing");
-    const invActive = active.filter((b) => b.module === "Investigation Billing");
-
-    const sumEff = (arr) => arr.reduce((s, r) => s + cleanNum(r.effective_amount), 0);
-    const cashActive = active.filter((b) => b.bill_category === "Cash");
-    const creditActive = active.filter((b) => b.bill_category === "Credit");
-    const advPaid = advActive.filter((b) => b.bill_status === "Paid");
-    const serviceCredit = active.filter((b) => b.module !== "Advance" && b.bill_category === "Credit");
-
-    return {
-      totalBills: filteredBills.length,
-      activeBills: active.length,
-      cancelledBills: filteredBills.length - active.length,
-      advanceNet: sumEff(advActive),
-      advancePaid: sumEff(advPaid),
-      pharmacyNet: sumEff(pharmActive),
-      pharmacyCash: sumEff(pharmActive.filter((b) => b.bill_category === "Cash")),
-      pharmacyCredit: sumEff(pharmActive.filter((b) => b.bill_category === "Credit")),
-      investNet: sumEff(invActive),
-      investCash: sumEff(invActive.filter((b) => b.bill_category === "Cash")),
-      investCredit: sumEff(invActive.filter((b) => b.bill_category === "Credit")),
-      totalCash: sumEff(cashActive),
-      totalCredit: sumEff(creditActive),
-      totalServices: sumEff(pharmActive) + sumEff(invActive),
-      netCreditAfterAdvance: sumEff(serviceCredit) - sumEff(advPaid),
-    };
   }, [filteredBills]);
 
   // ─── One-Click Portrait A4 Print (Repeating Header + Patient Info on Every Page) ───
@@ -738,12 +730,16 @@ export default function ConsolidatedBillAnalysis() {
         : "Admitted";
 
     const filterLabelParts = [];
-    if (moduleFilter !== "all") filterLabelParts.push(`Module: ${moduleFilter}`);
+    if (selectedModules.length > 0) {
+      filterLabelParts.push(
+        `Modules: ${selectedModules.map((m) => MODULE_LABEL_MAP[m] || m).join(", ")}`
+      );
+    }
     if (categoryFilter !== "all") filterLabelParts.push(`Type: ${categoryFilter} Bills`);
     if (statusFilter !== "all") filterLabelParts.push(`Status: ${statusFilter}`);
     const filterSubline = filterLabelParts.length
       ? `Filtered View — ${filterLabelParts.join(" | ")}`
-      : "Consolidated IP Statement (Advance • Pharmacy Billing • Investigation Billing)";
+      : "Consolidated IP Statement (Advance • Pharmacy • Investigation • Discharge)";
 
     const bodyRowsHtml =
       dateGroupedBills.length === 0
@@ -755,9 +751,7 @@ export default function ConsolidatedBillAnalysis() {
                   <td colspan="6">
                     DATE : ${escapeHtml(grp.dateStr)}
                     <span style="float:right;font-weight:700;">
-                      ${grp.bills.length} ${grp.bills.length === 1 ? "Bill" : "Bills"} &nbsp;|&nbsp;
-                      Cash: ₹${fmtAmt(grp.cashTotal)} &nbsp;|&nbsp;
-                      Credit: ₹${fmtAmt(grp.creditTotal)}
+                      ${grp.bills.length} ${grp.bills.length === 1 ? "Bill" : "Bills"}
                     </span>
                   </td>
                 </tr>`;
@@ -834,6 +828,7 @@ export default function ConsolidatedBillAnalysis() {
                           <span>
                             Gross: <strong>₹${fmtAmt(b.gross_amount)}</strong>
                             &nbsp;|&nbsp; Disc: <strong>₹${fmtAmt(b.discount_amount)}</strong>
+                            ${cleanNum(b.advance_adjusted) > 0 ? `&nbsp;|&nbsp; Adv Adj: <strong>-₹${fmtAmt(b.advance_adjusted)}</strong>` : ""}
                             ${cleanNum(b.return_refund_amount) > 0 ? `&nbsp;|&nbsp; Ret/Ref: <strong>-₹${fmtAmt(b.return_refund_amount)}</strong>` : ""}
                             &nbsp;|&nbsp; Net Bill: <strong style="font-size:10pt;">₹${fmtAmt(b.effective_amount)}</strong>
                           </span>
@@ -845,17 +840,7 @@ export default function ConsolidatedBillAnalysis() {
                 })
                 .join("");
 
-              const dateSubtotal = `
-                <tr class="date-subtotal">
-                  <td colspan="6">
-                    <div style="display:flex;justify-content:space-between;">
-                      <span>SUBTOTAL FOR DATE ${escapeHtml(grp.dateStr)} (${grp.bills.length} ${grp.bills.length === 1 ? "Bill" : "Bills"})</span>
-                      <span>Cash: ₹${fmtAmt(grp.cashTotal)} &nbsp;|&nbsp; Credit: ₹${fmtAmt(grp.creditTotal)} &nbsp;|&nbsp; Net: ₹${fmtAmt(grp.netTotal)}</span>
-                    </div>
-                  </td>
-                </tr>`;
-
-              return dateBanner + billsHtml + dateSubtotal;
+              return dateBanner + billsHtml;
             })
             .join("");
 
@@ -972,13 +957,6 @@ export default function ConsolidatedBillAnalysis() {
       padding: 4px 7px;
       font-size: 8.5pt;
     }
-    tr.date-subtotal td {
-      background: #f1f5f9 !important;
-      border: 1.5px solid #000 !important;
-      font-weight: 800;
-      padding: 4.5px 7px;
-      font-size: 8.5pt;
-    }
     .badge {
       display: inline-block;
       padding: 1px 5px;
@@ -988,17 +966,6 @@ export default function ConsolidatedBillAnalysis() {
       border: 1px solid;
       text-transform: uppercase;
     }
-    .grand-summary {
-      margin-top: 10px;
-      border: 1.5px solid #000;
-      padding: 7px 10px;
-      background: #f8fafc;
-      page-break-inside: avoid;
-    }
-    .gs-title { font-size: 9.5pt; font-weight: 800; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 3px; margin-bottom: 5px; }
-    .gs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 20px; font-size: 8.5pt; }
-    .gs-row { display: flex; justify-content: space-between; padding: 1.5px 0; border-bottom: 1px dotted #cbd5e1; }
-    .gs-total { font-weight: 900; font-size: 9.5pt; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 3px 0; margin-top: 2px; }
     .sig-row { margin-top: 26px; display: flex; justify-content: space-between; font-size: 8.5pt; font-weight: 700; page-break-inside: avoid; }
     .sig-box { width: 155px; text-align: center; border-top: 1px solid #000; padding-top: 3px; }
   </style>
@@ -1041,22 +1008,6 @@ export default function ConsolidatedBillAnalysis() {
       ${bodyRowsHtml}
     </tbody>
   </table>
-
-  <div class="grand-summary">
-    <div class="gs-title">Consolidated Summary (${filteredTotals.activeBills} Active Bills${filteredTotals.cancelledBills > 0 ? `, ${filteredTotals.cancelledBills} Cancelled Excluded` : ""})</div>
-    <div class="gs-grid">
-      <div>
-        <div class="gs-row"><span>IP Advance (Net Active):</span><strong>₹${fmtAmt(filteredTotals.advanceNet)}</strong></div>
-        <div class="gs-row"><span>Pharmacy (Cash: ₹${fmtAmt(filteredTotals.pharmacyCash)} | Credit: ₹${fmtAmt(filteredTotals.pharmacyCredit)}):</span><strong>₹${fmtAmt(filteredTotals.pharmacyNet)}</strong></div>
-        <div class="gs-row"><span>Investigation (Cash: ₹${fmtAmt(filteredTotals.investCash)} | Credit: ₹${fmtAmt(filteredTotals.investCredit)}):</span><strong>₹${fmtAmt(filteredTotals.investNet)}</strong></div>
-      </div>
-      <div>
-        <div class="gs-row"><span>Total Cash Bills (All Modules):</span><strong>₹${fmtAmt(filteredTotals.totalCash)}</strong></div>
-        <div class="gs-row"><span>Total Credit Bills (All Modules):</span><strong>₹${fmtAmt(filteredTotals.totalCredit)}</strong></div>
-        <div class="gs-row gs-total"><span>Net Credit Balance (After Paid Advance):</span><span>₹${fmtAmt(filteredTotals.netCreditAfterAdvance)}</span></div>
-      </div>
-    </div>
-  </div>
 
   <div class="sig-row">
     <div class="sig-box">Prepared By: ${escapeHtml(preparedBy)}</div>
@@ -1138,7 +1089,7 @@ export default function ConsolidatedBillAnalysis() {
           <div className="title-wrap">
             <h1>Consolidated IP Bill Analysis</h1>
             <p>
-              Date-wise itemized Cash &amp; Credit statement for IP Advance, Pharmacy Billing, and Investigation Billing
+              Date-wise itemized Cash &amp; Credit statement for IP Advance, Pharmacy, Investigation, and Discharge Billing
             </p>
           </div>
           <div className="btn-row">
@@ -1204,12 +1155,59 @@ export default function ConsolidatedBillAnalysis() {
 
         {data && (
           <FiltersStrip>
-            <select value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
-              <option value="all">All Modules ({allBills.length})</option>
-              <option value="Advance">IP Advance ({(data?.advances || []).length})</option>
-              <option value="Pharmacy Billing">Pharmacy Billing ({(data?.pharmacy_bills || []).length})</option>
-              <option value="Investigation Billing">Investigation Billing ({(data?.investigation_bills || []).length})</option>
-            </select>
+            <MultiSelectWrap ref={moduleDropdownRef} $open={moduleMenuOpen}>
+              <button
+                type="button"
+                className="ms-trigger"
+                onClick={() => setModuleMenuOpen((o) => !o)}
+                title={
+                  selectedModules.length === 0
+                    ? `All Modules (${allBills.length})`
+                    : selectedModules.map((m) => MODULE_LABEL_MAP[m] || m).join(", ")
+                }
+              >
+                <span className="ms-text">
+                  {selectedModules.length === 0
+                    ? `All Modules (${allBills.length})`
+                    : `${selectedModules.map((m) => MODULE_LABEL_MAP[m] || m).join(", ")} (${allBills.filter((b) => selectedModules.includes(b.module)).length})`}
+                </span>
+                <ChevronDown size={14} style={{ flexShrink: 0, color: "#475569" }} />
+              </button>
+
+              {moduleMenuOpen && (
+                <div className="ms-menu">
+                  <label className="ms-option">
+                    <span className="ms-left">
+                      <input
+                        type="checkbox"
+                        checked={selectedModules.length === 0}
+                        onChange={() => setSelectedModules([])}
+                      />
+                      <span>All Modules</span>
+                    </span>
+                    <span className="ms-count">({allBills.length})</span>
+                  </label>
+                  <div className="ms-divider" />
+                  {MODULE_OPTIONS.map((opt) => {
+                    const cnt = (data?.[opt.dataKey] || []).length;
+                    const checked = selectedModules.includes(opt.value);
+                    return (
+                      <label key={opt.value} className="ms-option">
+                        <span className="ms-left">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleModuleOption(opt.value)}
+                          />
+                          <span>{opt.label}</span>
+                        </span>
+                        <span className="ms-count">({cnt})</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </MultiSelectWrap>
 
             <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
               <option value="all">Cash &amp; Credit (All)</option>
@@ -1266,37 +1264,9 @@ export default function ConsolidatedBillAnalysis() {
         </EmptyBox>
       )}
 
-      {/* Compact Totals Strip + Neat Portrait Sheet */}
+      {/* Neat Portrait Sheet */}
       {!loading && data && (
         <>
-          <SummaryStrip className="no-print">
-            <div className="sum-pill" style={{ borderLeftColor: "#0f766e" }}>
-              <div className="lbl">IP Advance (Net)</div>
-              <div className="val">{formatINR(summary?.advance?.total_effective)}</div>
-              <div className="sub">Paid: {formatINR(summary?.advance?.paid_amount)}</div>
-            </div>
-            <div className="sum-pill" style={{ borderLeftColor: "#0284c7" }}>
-              <div className="lbl">Pharmacy (Net)</div>
-              <div className="val">{formatINR(summary?.pharmacy?.total_effective)}</div>
-              <div className="sub">Cash: {formatINR(summary?.pharmacy?.cash_effective)} | Cr: {formatINR(summary?.pharmacy?.credit_effective)}</div>
-            </div>
-            <div className="sum-pill" style={{ borderLeftColor: "#7c3aed" }}>
-              <div className="lbl">Investigation (Net)</div>
-              <div className="val">{formatINR(summary?.investigation?.total_effective)}</div>
-              <div className="sub">Cash: {formatINR(summary?.investigation?.cash_effective)} | Cr: {formatINR(summary?.investigation?.credit_effective)}</div>
-            </div>
-            <div className="sum-pill" style={{ borderLeftColor: "#059669" }}>
-              <div className="lbl">Total Cash Bills</div>
-              <div className="val" style={{ color: "#059669" }}>{formatINR(summary?.overall?.cash_bills_amount)}</div>
-              <div className="sub">{summary?.overall?.cash_bills_count || 0} bills</div>
-            </div>
-            <div className="sum-pill" style={{ borderLeftColor: "#2563eb" }}>
-              <div className="lbl">Total Credit Bills</div>
-              <div className="val" style={{ color: "#2563eb" }}>{formatINR(summary?.overall?.credit_bills_amount)}</div>
-              <div className="sub">After Adv: {formatINR(summary?.overall?.net_credit_after_advance)}</div>
-            </div>
-          </SummaryStrip>
-
           <PortraitSheet>
             {/* Hospital Header */}
             <div className="hosp-header">
@@ -1403,7 +1373,7 @@ export default function ConsolidatedBillAnalysis() {
                           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
                             <span>DATE : {grp.dateStr}</span>
                             <span>
-                              {grp.bills.length} {grp.bills.length === 1 ? "Bill" : "Bills"} &nbsp;|&nbsp; Cash: ₹{fmtAmt(grp.cashTotal)} &nbsp;|&nbsp; Credit: ₹{fmtAmt(grp.creditTotal)}
+                              {grp.bills.length} {grp.bills.length === 1 ? "Bill" : "Bills"}
                             </span>
                           </div>
                         </td>
@@ -1503,6 +1473,9 @@ export default function ConsolidatedBillAnalysis() {
                                   <span>
                                     Gross: <strong>₹{fmtAmt(b.gross_amount)}</strong>
                                     &nbsp;|&nbsp; Disc: <strong>₹{fmtAmt(b.discount_amount)}</strong>
+                                    {cleanNum(b.advance_adjusted) > 0 && (
+                                      <> &nbsp;|&nbsp; Adv Adj: <strong>-₹{fmtAmt(b.advance_adjusted)}</strong></>
+                                    )}
                                     {cleanNum(b.return_refund_amount) > 0 && (
                                       <> &nbsp;|&nbsp; Ret/Ref: <strong>-₹{fmtAmt(b.return_refund_amount)}</strong></>
                                     )}
@@ -1514,63 +1487,11 @@ export default function ConsolidatedBillAnalysis() {
                           </React.Fragment>
                         );
                       })}
-
-                      {/* Date Subtotal */}
-                      <tr className="date-subtotal">
-                        <td colSpan={6}>
-                          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-                            <span>
-                              SUBTOTAL FOR DATE {grp.dateStr} ({grp.bills.length} {grp.bills.length === 1 ? "Bill" : "Bills"})
-                            </span>
-                            <span>
-                              Cash: ₹{fmtAmt(grp.cashTotal)} &nbsp;|&nbsp; Credit: ₹{fmtAmt(grp.creditTotal)} &nbsp;|&nbsp; Net: ₹{fmtAmt(grp.netTotal)}
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
                     </React.Fragment>
                   ))
                 )}
               </tbody>
             </table>
-
-            {/* Grand Consolidated Summary */}
-            <div className="grand-summary">
-              <div className="gs-title">
-                Consolidated Summary ({filteredTotals.activeBills} Active Bills
-                {filteredTotals.cancelledBills > 0 ? `, ${filteredTotals.cancelledBills} Cancelled Excluded` : ""})
-              </div>
-              <div className="gs-grid">
-                <div>
-                  <div className="gs-row">
-                    <span>IP Advance (Net Active):</span>
-                    <strong>₹{fmtAmt(filteredTotals.advanceNet)}</strong>
-                  </div>
-                  <div className="gs-row">
-                    <span>Pharmacy (Cash: ₹{fmtAmt(filteredTotals.pharmacyCash)} | Credit: ₹{fmtAmt(filteredTotals.pharmacyCredit)}):</span>
-                    <strong>₹{fmtAmt(filteredTotals.pharmacyNet)}</strong>
-                  </div>
-                  <div className="gs-row">
-                    <span>Investigation (Cash: ₹{fmtAmt(filteredTotals.investCash)} | Credit: ₹{fmtAmt(filteredTotals.investCredit)}):</span>
-                    <strong>₹{fmtAmt(filteredTotals.investNet)}</strong>
-                  </div>
-                </div>
-                <div>
-                  <div className="gs-row">
-                    <span>Total Cash Bills (All Modules):</span>
-                    <strong>₹{fmtAmt(filteredTotals.totalCash)}</strong>
-                  </div>
-                  <div className="gs-row">
-                    <span>Total Credit Bills (All Modules):</span>
-                    <strong>₹{fmtAmt(filteredTotals.totalCredit)}</strong>
-                  </div>
-                  <div className="gs-row gs-total">
-                    <span>Net Credit Balance (After Paid Advance):</span>
-                    <span>₹{fmtAmt(filteredTotals.netCreditAfterAdvance)}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
 
             <div className="sig-row">
               <div className="sig-box">

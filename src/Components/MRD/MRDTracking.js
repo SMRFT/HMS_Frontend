@@ -27,7 +27,9 @@ import {
   Trash2,
   ExternalLink,
   FileUp,
+  FileSpreadsheet,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import apiRequest from "../../Auth/apiRequest";
 
 const BASE = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
@@ -157,6 +159,33 @@ const PrintBtn = styled.button`
     background: ${theme.primaryDark};
     transform: translateY(-1px);
     box-shadow: 0 4px 10px rgba(13, 148, 136, 0.35);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+`;
+
+const ExportExcelBtn = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: ${theme.emerald};
+  border: 1px solid #047857;
+  border-radius: ${theme.radiusSm};
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    background: #047857;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(5, 150, 105, 0.35);
   }
 
   &:disabled {
@@ -1900,6 +1929,80 @@ export default function MRDTracking() {
     }
   };
 
+  // Export Filtered Data to Excel Handler
+  const handleExportExcel = () => {
+    const fileList = Array.isArray(files) ? files : [];
+    if (fileList.length === 0) {
+      toast.warning("No records to export.");
+      return;
+    }
+
+    try {
+      const exportRows = fileList.map((row, idx) => ({
+        "S.No": idx + 1,
+        "MRD ID": row.mrd_id || "—",
+        "IP No": row.ip_no || "",
+        "UHID": row.uhid || "",
+        "Patient Name": row.patient_name || "",
+        "Age": row.age ? `${row.age} Yrs` : "",
+        "Gender": row.gender || "",
+        "Mobile": row.mobile || "",
+        "Patient Type": row.customer_type || "General",
+        "Company Name": row.company_name || row.company_code || "",
+        "Doctor": row.doctor_name || "",
+        "Room No": row.room_no || "",
+        "Ward": row.ward_name || "",
+        "Nursing Station": row.nursing_station || "",
+        "Status": row.status || "Pending",
+        "Error Status": row.is_error
+          ? row.is_error_resolved
+            ? "Resolved"
+            : "Pending Error"
+          : "No Error",
+        "Nurse Error": row.nurse_error || "",
+        "Doctor Error": row.doctor_error || "",
+        "Scanned PDF": row.pdf_file_id ? "Yes" : "No",
+        "PDF Filename": row.pdf_filename || "",
+        "Admitted D&T": row.admission_date ? formatDateTime(row.admission_date) : "",
+        "Discharged D&T": row.discharge_date ? formatDateTime(row.discharge_date) : "",
+        "Received D&T": row.received_date ? formatDateTime(row.received_date) : "",
+        "Received By": row.received_by || "",
+        "Error Reported D&T":
+          row.is_error && row.error_reported_date ? formatDateTime(row.error_reported_date) : "",
+        "Error Reported By": row.is_error ? row.error_reported_by || "" : "",
+        "Error Resolved D&T":
+          row.is_error && row.is_error_resolved && row.error_resolved_date
+            ? formatDateTime(row.error_resolved_date)
+            : "",
+        "Error Resolved By":
+          row.is_error && row.is_error_resolved ? row.error_resolved_by || "" : "",
+        "Scanned D&T": row.scanned_date ? formatDateTime(row.scanned_date) : "",
+        "Scanned By": row.scanned_by || "",
+      }));
+
+      const headers = Object.keys(exportRows[0] || {});
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      ws["!cols"] = headers.map((key) => {
+        const maxCellLen = exportRows.reduce(
+          (max, r) => Math.max(max, String(r[key] ?? "").length),
+          key.length
+        );
+        return { wch: Math.min(Math.max(maxCellLen + 3, 12), 40) };
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "MRD Tracking");
+
+      const dateRangePart =
+        fromDate || toDate ? `${fromDate || "Start"}_to_${toDate || "End"}` : todayStr;
+      XLSX.writeFile(wb, `MRD_Tracking_Report_${dateRangePart}.xlsx`);
+      toast.success("Excel exported successfully!");
+    } catch (err) {
+      console.error("MRD Excel export error:", err);
+      toast.error("Failed to export Excel file.");
+    }
+  };
+
   // Print Filtered Data Report Handler
   const handlePrintFilteredData = () => {
     const fileList = Array.isArray(files) ? files : [];
@@ -2240,6 +2343,11 @@ export default function MRDTracking() {
             <Printer size={15} />
             Print Report
           </PrintBtn>
+
+          <ExportExcelBtn onClick={handleExportExcel} disabled={loading || files.length === 0} title="Export filtered records to Excel">
+            <FileSpreadsheet size={15} />
+            Export Excel
+          </ExportExcelBtn>
 
           <RefreshBtn onClick={fetchDischargedFiles} disabled={loading} title="Refresh records list">
             <RefreshCw size={15} className={loading ? "spin" : ""} />
