@@ -100,6 +100,7 @@ import VelavanDashboard from "./Components/Velavan/velavanDashboard";
 
 import Dashboard from "./Components/Dashboard/Dashboard";
 import AdvancedDashboard from "./Components/Dashboard/AdvancedDashboard";
+import ChairmanHome from "./Components/ChairmanDashboard/ChairmanHome";
 import DoctorDashboard from "./Components/Dashboard/DoctorDashboard";
 import DepartmentDashboard from "./Components/Dashboard/DepartmentDashboard";
 import OPEMRDesk from "./Components/EMR/OPEMRDesk";
@@ -526,6 +527,7 @@ function App() {
       "/": "Login",
       "/Dashboard": "Dashboard",
       "/AdvancedDashboard": "Advanced Dashboard",
+      "/ChairmanDashboard": "Chairman's Dashboard",
       "/DoctorDashboard": "Doctor Dashboard",
       "/DepartmentDashboard": "Department Dashboard",
       "/OPEMRDesk": "OP EMR Consultation",
@@ -984,6 +986,13 @@ function App() {
                     element={<AdvancedDashboard />}
                   />
                 )}
+              {hasPagePermission(
+                "/ChairmanDashboard",
+                allowedActions,
+                dynamicPermissions,
+              ) && (
+                <Route path="/ChairmanDashboard" element={<ChairmanHome />} />
+              )}
               {hasPagePermission(
                 "/DoctorDashboard",
                 allowedActions,

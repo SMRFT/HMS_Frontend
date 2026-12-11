@@ -1314,24 +1314,28 @@ const PatientRegistrationForm = () => {
           handlePrintSticker(visitObj);
         }
 
-        // Prompt if staff also wants to print the registration bill
-        const resultConfirm = await Swal.fire({
-          title: isNewPatient ? 'Registration Successful!' : 'Visit Renewed!',
-          html: isNewPatient
-            ? `Patient registered with UHID: <strong>${result.data.uhid}</strong><br/><br/>Barcode label sent to printer.<br/>Do you also want to print the OP Bill receipt?`
-            : `Visit recorded for UHID: <strong>${result.data.uhid}</strong><br/><br/>Do you want to print the OP Bill receipt?`,
-          icon: 'success',
-          showCancelButton: true,
-          confirmButtonColor: '#004d40',
-          cancelButtonColor: '#64748b',
-          confirmButtonText: 'Yes, print bill receipt',
-          cancelButtonText: 'No, thanks'
-        });
-
-        if (resultConfirm.isConfirmed) {
-          handlePrintBill(visitObj);
+        if (!result.data?.bill_number && result.data?.bill_created === false) {
+          toast.success("Patient details updated successfully!");
         } else {
-          toast.success("Registration completed!");
+          // Prompt if staff also wants to print the registration bill
+          const resultConfirm = await Swal.fire({
+            title: isNewPatient ? 'Registration Successful!' : 'Visit Renewed!',
+            html: isNewPatient
+              ? `Patient registered with UHID: <strong>${result.data.uhid}</strong><br/><br/>Barcode label sent to printer.<br/>Do you also want to print the OP Bill receipt?`
+              : `Visit recorded for UHID: <strong>${result.data.uhid}</strong><br/><br/>Do you want to print the OP Bill receipt?`,
+            icon: 'success',
+            showCancelButton: true,
+            confirmButtonColor: '#004d40',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Yes, print bill receipt',
+            cancelButtonText: 'No, thanks'
+          });
+
+          if (resultConfirm.isConfirmed) {
+            handlePrintBill(visitObj);
+          } else {
+            toast.success("Registration completed!");
+          }
         }
 
         // Reset form
