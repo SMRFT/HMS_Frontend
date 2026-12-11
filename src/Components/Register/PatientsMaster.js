@@ -383,6 +383,7 @@ const PatientsMaster = () => {
   const [editBillDoctorName, setEditBillDoctorName] = useState("");
   const [editBillDepartment, setEditBillDepartment] = useState("");
   const [editBillConsultingFee, setEditBillConsultingFee] = useState("");
+  const [editBillPaymentMethod, setEditBillPaymentMethod] = useState("Cash");
   const [editBillReason, setEditBillReason] = useState("");
   const [savingBillEdit, setSavingBillEdit] = useState(false);
 
@@ -611,6 +612,8 @@ const PatientsMaster = () => {
     setEditBillDoctorName(visit.doctorName || "");
     setEditBillDepartment(visit.department || "");
     setEditBillConsultingFee(visit.consultingFee != null ? visit.consultingFee : (visit.billAmount || 0));
+    const pmRaw = String(visit.paymentMethod || visit.payment_method || "Cash").trim().toLowerCase();
+    setEditBillPaymentMethod(pmRaw === "credit" ? "Credit" : "Cash");
     setEditBillReason("");
     setShowEditBillModal(true);
   };
@@ -646,7 +649,8 @@ const PatientsMaster = () => {
         doctor_name: editBillDoctorName,
         department: editBillDepartment,
         consulting_fee: parseFloat(editBillConsultingFee) || 0,
-        reason: editBillReason || "Doctor changed in Patients Master"
+        payment_method: editBillPaymentMethod,
+        reason: editBillReason || "Bill updated in Patients Master"
       };
 
       const res = await apiRequest(
@@ -673,7 +677,9 @@ const PatientsMaster = () => {
               department: updatedDept,
               consultingFee: updatedFee,
               billAmount: regFee + updatedFee,
-              totalFees: regFee + updatedFee
+              totalFees: regFee + updatedFee,
+              paymentMethod: editBillPaymentMethod,
+              payment_method: editBillPaymentMethod
             };
           }
           return v;
@@ -2415,6 +2421,25 @@ const PatientsMaster = () => {
                       />
                     </FormGroup>
                   </FormGrid>
+
+                  <FormGroup style={{ marginTop: "12px" }}>
+                    <label>
+                      Payment Method{" "}
+                      {String(selectedBillForEdit.paymentStatus || "").toLowerCase() === "paid" && (
+                        <span style={{ color: "#d97706", fontWeight: 500, fontSize: "0.75rem" }}>
+                          (Locked — bill is already Paid)
+                        </span>
+                      )}
+                    </label>
+                    <Select
+                      value={editBillPaymentMethod}
+                      onChange={(e) => setEditBillPaymentMethod(e.target.value)}
+                      disabled={String(selectedBillForEdit.paymentStatus || "").toLowerCase() === "paid"}
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="Credit">Credit</option>
+                    </Select>
+                  </FormGroup>
 
                   <FormGroup style={{ marginTop: "12px" }}>
                     <label>Reason for Doctor Change / Remarks</label>
