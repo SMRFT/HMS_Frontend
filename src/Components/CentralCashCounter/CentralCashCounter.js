@@ -1544,11 +1544,10 @@ export default function CentralCashCounter() {
     return rows;
   };
 
-  const rawNetVal = parseFloat(selectedBill?.total ?? selectedBill?.amount ?? 0);
+  const rawNetVal = parseFloat(selectedBill?.total ?? selectedBill?.amount ?? 0) || 0;
   const isRefundBill = rawNetVal < 0 || selectedBill?.is_refund || selectedBill?.source === "ReturnBill";
   const netAmount = isRefundBill ? Math.abs(rawNetVal) : rawNetVal;
-  const isDischargeBill = String(selectedBill?.type || selectedBill?.bill_category || selectedBill?.category || "").trim().toLowerCase() === "discharge" || Number(selectedBill?.bill_type_id ?? selectedBill?.raw?.bill_type ?? selectedBill?.raw_bill_type) === 2;
-  const isZeroDischarge = isDischargeBill && Math.abs(netAmount) < 0.01;
+  const isZeroDischarge = !isRefundBill && Math.abs(netAmount) < 0.01;
 
   const paidAmount =
     (selectedMethods.cash ? parseFloat(payments.cash) || 0 : 0) +
@@ -1563,11 +1562,10 @@ export default function CentralCashCounter() {
       ? { ...bill, source: "ReturnBill" }
       : bill;
     setSelectedBill(enrichedBill);
-    const rawVal = parseFloat(bill?.total ?? bill?.amount ?? 0);
+    const rawVal = parseFloat(bill?.total ?? bill?.amount ?? 0) || 0;
     const isRefund = rawVal < 0 || bill?.is_refund || enrichedBill?.source === "ReturnBill";
     const totalAmt = isRefund ? Math.abs(rawVal) : Math.max(rawVal, 0);
-    const isDis = String(bill?.type || bill?.bill_category || bill?.category || "").trim().toLowerCase() === "discharge" || Number(bill?.bill_type_id ?? bill?.raw?.bill_type ?? bill?.raw_bill_type) === 2;
-    const isZeroDis = isDis && Math.abs(totalAmt) < 0.01;
+    const isZeroDis = !isRefund && Math.abs(totalAmt) < 0.01;
 
     setIsMultipleMode(false);
     setSelectedMethods({ cash: true, card: false });

@@ -682,7 +682,7 @@ export default function JRDReport() {
         "PRE-CONSEPTION",
       ) || "—";
     const cTransvag =
-      getCount(typeCounts, "TRANSVAGINAL STUDIES", "TRANSVAGINAL") || "—";
+      getCount(typeCounts, "TVS", "TRANSVAGINAL") || "—";
 
     // COMMON columns (3)
     // Doppler Study | Other ultrasound studies | Small parts
@@ -700,7 +700,7 @@ export default function JRDReport() {
       "FOLLICULAR STUDY",
       "FOLLICULAR",
       "PRE-CONSEPTION",
-      "TRANSVAGINAL STUDIES",
+      "TVS",
       "TRANSVAGINAL",
       "DOPPLER",
       "SMALL PART",
@@ -1076,7 +1076,7 @@ export default function JRDReport() {
     setTimeout(() => {
       try {
         pw.print();
-      } catch (e) {}
+      } catch (e) { }
     }, 600);
   };
 
