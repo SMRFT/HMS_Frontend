@@ -631,7 +631,7 @@ const Items = () => {
             // Low Stock Filter
             let matchesLowStock = true;
             if (filterLowStock && activeTab.id === 'item') {
-                const availQty = Number(item.total_quantity || 0) - Number(item.approved_quantity || 0);
+                const availQty = Number(item.total_quantity || 0) + Number(item.opening_stock || 0) - Number(item.approved_quantity || 0);
                 matchesLowStock = availQty <= Number(item.stockReorderLevel || 0);
             }
 
@@ -1043,8 +1043,8 @@ const Items = () => {
         );
     }
 
-    const totalLowStock = items.filter(it => (Number(it.total_quantity || 0) - Number(it.approved_quantity || 0)) <= Number(it.stockReorderLevel || 0)).length;
-    const totalInventoryUnits = items.reduce((acc, it) => acc + Math.max(0, Number(it.total_quantity || 0) - Number(it.approved_quantity || 0)), 0);
+    const totalLowStock = items.filter(it => (Number(it.total_quantity || 0) + Number(it.opening_stock || 0) - Number(it.approved_quantity || 0)) <= Number(it.stockReorderLevel || 0)).length;
+    const totalInventoryUnits = items.reduce((acc, it) => acc + Math.max(0, Number(it.total_quantity || 0) + Number(it.opening_stock || 0) - Number(item.approved_quantity || 0)), 0);
     const totalVmItems = items.filter(it => it.is_VM).length;
 
     return (
@@ -1401,7 +1401,7 @@ const Items = () => {
                                             {pageData.map((item, idx) => {
                                                 const idField = getIdField();
                                                 const nameField = getNameField();
-                                                const availQty = Number(item.total_quantity || 0) - Number(item.approved_quantity || 0);
+                                                const availQty = Number(item.total_quantity || 0) + Number(item.opening_stock || 0) - Number(item.approved_quantity || 0);
                                                 const reorderLvl = Number(item.stockReorderLevel || 0);
                                                 const isLowStock = activeTab.id === 'item' && availQty <= reorderLvl;
 
