@@ -2263,8 +2263,57 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [substDropOpen, setSubstDropOpen]     = useState(false);
   const [medicines, setMedicines]             = useState([]);
   const [substLoading, setSubstLoading]       = useState(false);
+  const [substShowNilStock, setSubstShowNilStock] = useState(false);
+  const [modalItemStockMap, setModalItemStockMap] = useState({});
+  const [modalStockLoading, setModalStockLoading] = useState(false);
 
   const HmsBaseUrl = Hmsbaseurl;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedPatientModal || !HmsBaseUrl) {
+      setModalItemStockMap({});
+      setModalStockLoading(false);
+      return;
+    }
+    const rawItems = [
+      ...(Array.isArray(selectedPatientModal.medicine_particulars) ? selectedPatientModal.medicine_particulars : []),
+      ...(Array.isArray(selectedPatientModal.items) ? selectedPatientModal.items : []),
+    ];
+    const itemIds = Array.from(
+      new Set(rawItems.map((it) => it?.item_id).filter((id) => id != null && id !== ""))
+    );
+    if (itemIds.length === 0) {
+      setModalItemStockMap({});
+      setModalStockLoading(false);
+      return;
+    }
+    setModalStockLoading(true);
+    apiRequest(`${HmsBaseUrl}get_pharmacy_stock/`, "POST", {
+      item_ids: itemIds,
+      include_zero_stock: false,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const map = {};
+        const itemsList = Array.isArray(res?.data?.items) ? res.data.items : [];
+        for (const it of itemsList) {
+          if (it?.item_id != null) {
+            map[String(it.item_id)] = Number(it.overall_available_stock ?? it.available_stock ?? 0);
+          }
+        }
+        setModalItemStockMap(map);
+      })
+      .catch(() => {
+        if (!cancelled) setModalItemStockMap({});
+      })
+      .finally(() => {
+        if (!cancelled) setModalStockLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPatientModal, HmsBaseUrl]);
 
   // --------- Patient details fetcher ------------------------------------------------------------------------------------------------------------------------------------------
   const fetchPatientDetails = async (uhid) => {
@@ -2949,6 +2998,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     setSubstSelected(null);
     setSubstItems([]);
     setSubstDropOpen(false);
+    setSubstShowNilStock(false);
     setMedicines([]);
   };
 
@@ -3215,7 +3265,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     }
   };
 
-  const substSuggestions = useMemo(() => {
+  const substMatchedAll = useMemo(() => {
     const q = substSearch.trim().toLowerCase();
     if (q.length < 2) return [];
     const startsWith = [];
@@ -3228,8 +3278,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         others.push(med);
       }
     }
-    const combined = [...startsWith, ...others];
-    return combined.sort((a, b) => {
+    return [...startsWith, ...others].sort((a, b) => {
       const aStock = Number(a.available_stock || 0);
       const bStock = Number(b.available_stock || 0);
       if (aStock > 0 && bStock <= 0) return -1;
@@ -3237,6 +3286,17 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return 0;
     });
   }, [substSearch, medicines]);
+
+  const substNilCount = useMemo(
+    () => substMatchedAll.filter((m) => Number(m.available_stock || 0) <= 0).length,
+    [substMatchedAll]
+  );
+
+  const substSuggestions = useMemo(() => {
+    return substShowNilStock
+      ? substMatchedAll.filter((m) => Number(m.available_stock || 0) <= 0)
+      : substMatchedAll.filter((m) => Number(m.available_stock || 0) > 0);
+  }, [substMatchedAll, substShowNilStock]);
 
   return (
     <>
@@ -4026,15 +4086,58 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
               const rawItems = Array.isArray(patient.medicine_items)
                 ? patient.medicine_items
                 : (Array.isArray(patient.medicine_particulars) ? patient.medicine_particulars : []);
-              const pendingItems = rawItems.filter((it) => {
-                if (it.deleted_is || it.is_deleted) return false;
+              const activeRawItems = rawItems.filter((it) => !it.deleted_is && !it.is_deleted);
+              const subsByOrigId = {};
+              const usedSubIndices = new Set();
+              activeRawItems.forEach((it, idx) => {
+                if (it.substitute_for != null && it.substitute_for !== "") {
+                  const key = String(it.substitute_for);
+                  if (!subsByOrigId[key]) subsByOrigId[key] = [];
+                  subsByOrigId[key].push({ item: it, idx });
+                }
+              });
+              const isItemSubstitutedOut = (it) => {
+                const subQ = Number(it.substituted_qty || 0);
+                if (subQ <= 0 && String(it.dispatch_status || "").toLowerCase() !== "substituted") return false;
+                const reqQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
+                const dispQ = Number(it.dispatched_qty ?? 0);
+                const delQ = Number(it.deleted_qty ?? 0);
+                const transQ = Number(it.transferred_qty ?? 0);
+                const rem = Math.max(0, reqQ - dispQ - subQ - delQ - transQ);
+                return rem <= 0;
+              };
+              const resolveSubstituted = (it, visited = new Set()) => {
+                const idKey = String(it.item_id ?? "");
+                if (!idKey || visited.has(idKey) || !isItemSubstitutedOut(it)) return [it];
+                const matches = (subsByOrigId[idKey] || []).filter((entry) => !usedSubIndices.has(entry.idx));
+                if (matches.length === 0) return [it];
+                const nextVisited = new Set(visited);
+                nextVisited.add(idKey);
+                const out = [];
+                matches.forEach((entry) => {
+                  usedSubIndices.add(entry.idx);
+                  out.push(...resolveSubstituted(entry.item, nextVisited));
+                });
+                return out;
+              };
+              const displayRawItems = [];
+              activeRawItems.forEach((it, idx) => {
+                if (it.substitute_for != null && it.substitute_for !== "") return;
+                displayRawItems.push(...resolveSubstituted(it));
+              });
+              activeRawItems.forEach((it, idx) => {
+                if (it.substitute_for != null && it.substitute_for !== "" && !usedSubIndices.has(idx)) {
+                  displayRawItems.push(it);
+                }
+              });
+              const pendingItems = displayRawItems.filter((it) => {
                 const reqQ = Number(it.qty ?? it.requested_qty ?? it.quantity ?? 0);
                 const dispQ = Number(it.dispatched_qty ?? 0);
                 const pendQ = Math.max(0, reqQ - dispQ);
                 return pendQ > 0;
               });
               const items = isBilled || pendingItems.length === 0
-                ? rawItems.filter((it) => !it.deleted_is && !it.is_deleted)
+                ? displayRawItems
                 : pendingItems;
 
               let modalPrescriptionTotal = 0;
@@ -4228,8 +4331,8 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         <tr>
                           <th>Medicine</th>
                           <th>Type</th>
+                          <th style={{ textAlign: "center" }}>Avail Stock</th>
                           <th style={{ textAlign: "center" }}>Qty</th>
-                          <th>Dosage</th>
                           <th>Requested</th>
                           <th style={{ textAlign: "center" }}>Action</th>
                         </tr>
@@ -4330,14 +4433,36 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                   </div>
                                 </td>
                                 <td style={{ color: "#475569" }}>{typeName}</td>
+                                <td style={{ textAlign: "center", fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", fontSize: "0.82rem" }}>
+                                  {modalStockLoading ? (
+                                    <span style={{ color: "#94a3b8" }}>...</span>
+                                  ) : (() => {
+                                    const avail = modalItemStockMap[String(item.item_id)] ?? 0;
+                                    const isNil = avail <= 0;
+                                    return (
+                                      <span
+                                        style={{
+                                          display: "inline-block",
+                                          padding: "2px 8px",
+                                          borderRadius: 9999,
+                                          background: isNil ? "#fef2f2" : "#f0fdfa",
+                                          color: isNil ? "#dc2626" : "#0f766e",
+                                          border: `1px solid ${isNil ? "#fecaca" : "#99f6e4"}`,
+                                        }}
+                                      >
+                                        {isNil ? "0 (Nil)" : avail}
+                                      </span>
+                                    );
+                                  })()}
+                                </td>
                                 <td style={{ textAlign: "center", fontWeight: 600 }}>
                                   {isBilled ? (
                                     <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
                                       <span style={{ fontWeight: 700, color: "#0f766e", fontSize: "0.86rem" }}>
-                                        {dispQty > 0 ? `${dispQty} Dispatched` : `${reqQty}`}
+                                        Req: {reqQty}
                                       </span>
                                       <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
-                                        (Req: {reqQty})
+                                        (Disp: {dispQty})
                                       </span>
                                     </div>
                                   ) : (() => {
@@ -4349,33 +4474,21 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                     const isTransferredOnly = !patient.is_transferred && pendingQty <= 0 && transQty > 0 && dispQty <= 0;
                                     return (
                                       <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#d97706" : (isDeletedOnly ? "#dc2626" : (isTransferredOnly ? "#0284c7" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e"))), fontSize: "0.86rem" }}>
-                                          {pendingQty > 0 ? `${pendingQty} Pending` : (isDeletedOnly ? `${delQty || reqQty} Deleted` : (isTransferredOnly ? `${transQty} Transferred` : (isSubstitutedOnly ? `${subQty} Substituted` : `${dispQty} Dispatched`)))}
+                                        <span style={{ fontWeight: 700, color: pendingQty > 0 ? "#0f172a" : (isDeletedOnly ? "#dc2626" : (isTransferredOnly ? "#0284c7" : (isSubstitutedOnly ? "#7c3aed" : "#0f766e"))), fontSize: "0.86rem" }}>
+                                          Req: {reqQty}
                                         </span>
-                                        <span style={{ fontSize: "0.68rem", color: "#64748b", whiteSpace: "nowrap" }}>
+                                        <span style={{ fontSize: "0.68rem", color: pendingQty > 0 ? "#d97706" : "#64748b", whiteSpace: "nowrap", fontWeight: pendingQty > 0 ? 600 : 500 }}>
                                           {isDeletedOnly
-                                            ? `(Req: ${reqQty} | Del: ${delQty || reqQty})`
+                                            ? `(${delQty || reqQty} Deleted)`
                                             : isTransferredOnly
-                                              ? `(Req: ${reqQty} | Trans: ${transQty})`
+                                              ? `(${transQty} Transferred)`
                                               : isSubstitutedOnly
-                                                ? `(Req: ${reqQty} | Sub: ${subQty})`
-                                                : `(Req: ${reqQty} | Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""}${delQty > 0 ? ` | Del: ${delQty}` : ""}${!patient.is_transferred && transQty > 0 ? ` | Trans: ${transQty}` : ""})`}
+                                                ? `(${subQty} Substituted)`
+                                                : `(${pendingQty > 0 ? `${pendingQty} Pending | ` : ""}Disp: ${dispQty}${subQty > 0 ? ` | Sub: ${subQty}` : ""}${delQty > 0 ? ` | Del: ${delQty}` : ""}${!patient.is_transferred && transQty > 0 ? ` | Trans: ${transQty}` : ""})`}
                                         </span>
                                       </div>
                                     );
                                   })()}
-                                </td>
-                                <td style={{ color: "#475569" }}>
-                                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                    <span style={{ fontWeight: 600, color: item.dosage ? "#15803d" : "#475569" }}>
-                                      {item.dosage || item.dose || "—"}
-                                    </span>
-                                    {item.noOfDays && (
-                                      <span style={{ fontSize: "0.68rem", color: "#64748b" }}>
-                                        {item.noOfDays} Days
-                                      </span>
-                                    )}
-                                  </div>
                                 </td>
                                 <td style={{ fontSize: "0.73rem", color: "#64748b" }}>{requestedTime}</td>
                                 <td style={{ textAlign: "center" }}>
@@ -4785,14 +4898,57 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 </div>
               </div>
 
-              <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: T.slateMid, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
-                Search Available Replacement
-                {substLoading && (
-                  <span style={{ marginLeft: 8, fontSize: "0.72rem", color: T.primary, textTransform: "none", fontWeight: 600 }}>
-                    (Searching pharmacy stock...)
-                  </span>
-                )}
-              </label>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
+                <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: T.slateMid, textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>
+                  Search Available Replacement
+                  {substLoading && (
+                    <span style={{ marginLeft: 8, fontSize: "0.72rem", color: T.primary, textTransform: "none", fontWeight: 600 }}>
+                      (Searching pharmacy stock...)
+                    </span>
+                  )}
+                </label>
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 10px",
+                    borderRadius: 9999,
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    userSelect: "none",
+                    backgroundColor: substShowNilStock ? "#fef2f2" : "#f1f5f9",
+                    border: `1px solid ${substShowNilStock ? "#fca5a5" : "#cbd5e1"}`,
+                    color: substShowNilStock ? "#dc2626" : "#475569",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={substShowNilStock}
+                    onChange={(e) => {
+                      setSubstShowNilStock(e.target.checked);
+                      if (substSearch.trim().length >= 2) setSubstDropOpen(true);
+                    }}
+                    style={{ width: 13, height: 13, accentColor: "#dc2626", cursor: "pointer", margin: 0 }}
+                  />
+                  <span>List the Nil Stock</span>
+                  {substSearch.trim().length >= 2 && (
+                    <span
+                      style={{
+                        background: substShowNilStock ? "#dc2626" : "#94a3b8",
+                        color: "#fff",
+                        borderRadius: 9999,
+                        padding: "0 6px",
+                        fontSize: "0.66rem",
+                        fontWeight: 800,
+                      }}
+                    >
+                      {substNilCount}
+                    </span>
+                  )}
+                </label>
+              </div>
               <div style={{ position: "relative" }}>
                 <SearchInput
                   type="text"
@@ -4816,10 +4972,13 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                         <span>Searching available stock...</span>
                       </div>
                     ) : substSuggestions.length > 0 ? (
-                      substSuggestions.map((med, idx) => (
+                      substSuggestions.map((med, idx) => {
+                        const isNil = Number(med.available_stock || 0) <= 0;
+                        return (
                         <DropdownItem
                           key={`${med.item_id}-${med.batch_number || idx}-${idx}`}
                           onMouseDown={e => e.preventDefault()}
+                          style={isNil ? { cursor: "not-allowed", opacity: 0.72, background: "#fff5f5" } : undefined}
                           onClick={() => {
                             const batchStock = Number(med.available_stock || 0);
                             if (batchStock <= 0) {
@@ -4860,15 +5019,20 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             fontFamily: "'JetBrains Mono', monospace",
                             fontSize: "0.75rem",
                             fontWeight: 700,
-                            color: Number(med.available_stock || 0) > 0 ? T.primary : "#ef4444"
+                            color: isNil ? "#dc2626" : T.primary
                           }}>
-                            Stock: {med.available_stock}
+                            {isNil ? "Stock: 0 (Nil)" : `Stock: ${med.available_stock}`}
                           </span>
                         </DropdownItem>
-                      ))
+                        );
+                      })
                     ) : (
                       <div style={{ padding: "12px 14px", fontSize: "0.82rem", color: T.slateMuted }}>
-                        No medicines in stock matching &quot;{substSearch.trim()}&quot;
+                        {substShowNilStock
+                          ? `No nil-stock medicines matching "${substSearch.trim()}"`
+                          : substNilCount > 0
+                            ? `No available stock matching "${substSearch.trim()}" (${substNilCount} nil-stock hidden — tick List the Nil Stock to view)`
+                            : `No medicines in stock matching "${substSearch.trim()}"`}
                       </div>
                     )}
                   </DropdownList>
