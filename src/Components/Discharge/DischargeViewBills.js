@@ -1081,6 +1081,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
         const b = paginated.find(x => x.id === openMenu);
         if (!b) return null;
         const isCanc = b.is_cancelled || b.status === "Cancelled";
+        const isPaid = String(b.status || "").trim().toLowerCase() === "paid";
         return (
           <Drop
             ref={menuRef}
@@ -1090,7 +1091,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
             placement={menuPos.placement}
             maxHeight={menuPos.maxHeight}
           >
-            {!isCanc && onEditBill && (
+            {!isCanc && !isPaid && onEditBill && (
               <DI onClick={() => { setOpenMenu(null); onEditBill(b); }}>
                 ✏️ Edit Bill
               </DI>

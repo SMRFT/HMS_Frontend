@@ -1833,7 +1833,11 @@ const DischargeBilling = () => {
     };
     setInsuranceData(updated);
 
-    if (editingEst?.id && editingEst.status === "Billed") {
+    if (String(editingEst?.status || "").trim().toLowerCase() === "paid") {
+      showToast("Paid bills cannot be edited", true);
+      return;
+    }
+    if (editingEst?.id && ["Billed", "Paid", "Partial"].includes(editingEst.status)) {
       setEditReasonText("");
       setEditReasonModal({ actionType: "insurance_bill", insurance: updated });
     } else {
@@ -2481,7 +2485,12 @@ const DischargeBilling = () => {
 
   // ── Edit / Convert from estimates list ─────────────────────────────────────
   const handleEditConvert = useCallback(async est => {
-    if (!est?.id) return;
+    const estId = est?.id ?? est?.discharge_id;
+    if (!estId) return;
+    if (String(est?.status || "").trim().toLowerCase() === "paid") {
+      showToast("Paid bills cannot be edited", true);
+      return;
+    }
     const pd = est.patient_details || {};
     const initCust = pd.customer_type || pd.patient_type || est.customer_type || "";
     const isInitialIns = String(initCust).trim().toUpperCase().includes("INSURANCE");
@@ -2516,7 +2525,7 @@ const DischargeBilling = () => {
     })));
     setNewItem(EMPTY_ITEM);
     setFormRaw(estToForm(est));
-    setEditingEst({ id: est.id, estimate_number: est.estimate_number, bill_no: est.bill_no, status: est.status });
+    setEditingEst({ id: estId, estimate_number: est.estimate_number, bill_no: est.bill_no, status: est.status });
     setInsuranceData({
       isInsuranceBill: isInitialIns,
       claimNumber: isInitialIns ? (est.claim_number || pd.claim_number || pd.referral_number || "") : "",
@@ -2748,7 +2757,7 @@ const DischargeBilling = () => {
   };
 
   const isAlreadyBilled = Boolean(
-    editingEst?.status === "Billed" ||
+    ["Billed", "Paid", "Partial"].includes(editingEst?.status) ||
     patient?.is_billed === true ||
     patient?.is_discharged === true ||
     String(patient?.ward_status || "").trim().toLowerCase() === "discharged" ||
@@ -2775,7 +2784,11 @@ const DischargeBilling = () => {
       return;
     }
     if (!items.length) { showToast("Add at least one item", true); return; }
-    if (editingEst?.id && editingEst.status === "Billed") {
+    if (String(editingEst?.status || "").trim().toLowerCase() === "paid") {
+      showToast("Paid bills cannot be edited", true);
+      return;
+    }
+    if (editingEst?.id && ["Billed", "Paid", "Partial"].includes(editingEst.status)) {
       setEditReasonText("");
       setEditReasonModal({ actionType: "bill" });
     } else {
@@ -2817,8 +2830,8 @@ const DischargeBilling = () => {
           handleReset(); setEstRefresh(n => n + 1); setTab("estimates");
         } else showToast(JSON.stringify(res?.error || res), true);
       } else {
-        if (editingEst?.id && editingEst.status === "Billed") {
-          const res = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/`, "PATCH", buildPayload(items, form, t, "Billed", patient, reason, insPayload, paymentMethod));
+        if (editingEst?.id && ["Billed", "Paid", "Partial"].includes(editingEst.status)) {
+          const res = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/`, "PATCH", buildPayload(items, form, t, editingEst.status, patient, reason, insPayload, paymentMethod));
           const d = res.success && res.data && res.data.success ? res.data.data : (res.success ? res.data : null);
           if (d?.id || d?.bill_no) {
             showToast(isIns ? `✓ Insurance Bill updated — ${d.insurance_bill_number || d.bill_no || ""}` : `✓ Bill updated — ${d.bill_no || ""}`);
@@ -2831,25 +2844,10 @@ const DischargeBilling = () => {
             handleReset(); setBillRefresh(n => n + 1); setTab("bills");
           } else showToast(JSON.stringify(res?.error || res), true);
         } else if (editingEst?.id) {
-          await apiRequest(`${BASE}discharge-billing/${editingEst.id}/`, "PATCH", buildPayload(items, form, t, "Estimate", patient, reason, insPayload, paymentMethod));
-          const res = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/convert-to-bill/`, "POST", {
-            payment_method: paymentMethod,
-            discharge_date: form.discharge_date || null,
-            bill_date: form.bill_date || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-          });
-          let d = res.success && res.data && res.data.success ? res.data.data : (res.success ? res.data : null);
+          // Convert Estimate -> Billed in-place on the same document (no intermediate bill_no wasted)
+          const res = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/`, "PATCH", buildPayload(items, form, t, "Billed", patient, reason, insPayload, paymentMethod));
+          const d = res.success && res.data && res.data.success ? res.data.data : (res.success ? res.data : null);
           if (d?.id || d?.bill_no) {
-            if (isIns) {
-              const insRes = await apiRequest(`${BASE}discharge-billing/${editingEst.id}/convert-to-insurance/`, "POST", {
-                claim_number: insPayload.claimNumber,
-                id_card_number: insPayload.idCardNumber,
-                insurance_bill_number: insPayload.insuranceBillNumber || d.insurance_bill_number || "",
-                company_name: insPayload.companyName,
-              });
-              if (insRes && (insRes.data?.data || insRes.data)) {
-                d = { ...d, ...(insRes.data?.data || insRes.data) };
-              }
-            }
             showToast(isIns ? `✓ Converted to Insurance Bill — ${d.insurance_bill_number || d.bill_no || ""}` : `✓ Converted to Bill — ${d.bill_no || ""}`);
             setPrintBillModal({
               ...d,
