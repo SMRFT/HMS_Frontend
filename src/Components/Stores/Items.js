@@ -1828,7 +1828,7 @@ const Items = () => {
                                                     <Tr key={idx}>
                                                         <Td>{record.date || '-'}</Td>
                                                         <Td style={{ fontWeight: '500' }}>{record.grn_number}</Td>
-                                                        <Td>{getVendorName(record.vendor_id)}</Td>
+                                                        <Td>{record.vendor_name || getVendorName(record.vendor_id)}</Td>
                                                         <Td style={{ textAlign: 'right' }}>{record.quantity || 0}</Td>
                                                         <Td style={{ textAlign: 'right', fontWeight: 'bold', color: colors.primary }}>₹{record.rate}</Td>
                                                     </Tr>
