@@ -27,6 +27,7 @@ import Admission from "./Components/NursingStation/Admission";
 import RoomShifting from "./Components/NursingStation/RoomShifting";
 import Vaccination from "./Components/NursingStation/Vaccination";
 import RoomEnquiry from "./Components/Rooms/EnquiryRoom";
+import RoomDischargeCleaningChecklist from "./Components/Rooms/RoomDischargeCleaningChecklist";
 import RoomCategory from "./Components/Rooms/RoomCategory";
 import Room from "./Components/Rooms/Room";
 import Block from "./Components/Rooms/Block";
@@ -560,6 +561,8 @@ function App() {
       "/IPAdvance": "IPAdvance",
       "/RoomShifting": "Room Shifting",
       "/RoomEnquiry": "Room Enquiry",
+      "/RoomCleaningChecklist": "Room Discharge Cleaning Checklist",
+      "/RoomDischargeCleaningChecklist": "Room Discharge Cleaning Checklist",
       "/RoomCategory": "Room Category",
       "/Room": "Room Master",
       "/Block": "Block Master",
@@ -1284,6 +1287,9 @@ function App() {
                 allowedActions,
                 dynamicPermissions,
               ) && <Route path="/RoomEnquiry" element={<RoomEnquiry />} />}
+              <Route path="/RoomCleaningChecklist" element={<RoomDischargeCleaningChecklist />} />
+              <Route path="/roomcleaningchecklist" element={<RoomDischargeCleaningChecklist />} />
+              <Route path="/RoomDischargeCleaningChecklist" element={<RoomDischargeCleaningChecklist />} />
               {hasPagePermission(
                 "/RoomCategory",
                 allowedActions,
