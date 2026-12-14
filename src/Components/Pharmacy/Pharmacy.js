@@ -4666,7 +4666,9 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     }
 
     // ── Step 4: Resolve medicine rows ─────────────────────────────────────────
-    const rawMeds = parseOrderedDictMeds(estimate.medicine_particulars);
+    const rawMeds = parseOrderedDictMeds(estimate.medicine_particulars).filter(
+      (item) => item && !item.is_deleted && !item.deleted_is && item.is_active !== false
+    );
 
     // ── Fix: in convertWardRequest, replace the loadedMedicines map ──────────
     const loadedMedicines = rawMeds.map((item) => {
@@ -4707,19 +4709,24 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       }
       const qty = billingQty;
 
-      // Get MRP directly from hospital_pharmacystock without calculation
-      const mrp = parseFloat(stockMatch?.mrp || item.mrp || 0);
+      // Preserve Estimate MRP first; only fall back to stockMatch if estimate item has no MRP
+      const mrp = parseFloat(item.mrp || item.price || stockMatch?.mrp || 0);
       const price = mrp;
 
-      const discVal = parseFloat(item.discount_value ?? item.discount_percent ?? item.discount ?? 0);
-      const discType = item.discount_type || "percent";
+      let discVal = parseFloat(item.discount_value ?? item.discount_percent ?? item.discount ?? 0);
+      let discType = item.discount_type || "percent";
+      if ((!discVal || isNaN(discVal)) && parseFloat(item.discount_amount || 0) > 0) {
+        discVal = parseFloat(item.discount_amount);
+        discType = "amount";
+      }
 
       // Reverse calculate pricing accurately
       const pricing = calculateMedicinePricing({
         ...stockMatch,
         ...item,
-        unit_cgst_amt: stockMatch?.unit_cgst_amt ?? stockMatch?.CGST_Amt ?? stockMatch?.cgst_amount ?? item.unit_cgst_amt ?? item.CGST_Amt,
-        unit_sgst_amt: stockMatch?.unit_sgst_amt ?? stockMatch?.SGST_Amt ?? stockMatch?.sgst_amount ?? item.unit_sgst_amt ?? item.SGST_Amt,
+        is_saved_bill: !isCapped,
+        unit_cgst_amt: stockMatch?.unit_cgst_amt ?? stockMatch?.CGST_Amt ?? stockMatch?.cgst_amount ?? item.unit_cgst_amt,
+        unit_sgst_amt: stockMatch?.unit_sgst_amt ?? stockMatch?.SGST_Amt ?? stockMatch?.sgst_amount ?? item.unit_sgst_amt,
         mrp: mrp,
         price: price,
         discount_type: discType,
