@@ -6828,7 +6828,25 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                                 </div>
                               )}
                             </Td>
-                            <Td style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>{medicine.mrp_display}</Td>
+                            <Td style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
+                              {Number(medicine.batch_count || 0) > 1 ? (
+                                <span
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    fontWeight: 600,
+                                    color: "#0f766e",
+                                    background: "#f0fdfa",
+                                    border: "1px solid #99f6e4",
+                                    borderRadius: 6,
+                                    padding: "2px 8px",
+                                  }}
+                                >
+                                  See Batches
+                                </span>
+                              ) : (
+                                medicine.mrp_display
+                              )}
+                            </Td>
                             <Td style={{ textAlign: "center", verticalAlign: "middle", whiteSpace: "nowrap" }}>
                               <StockBadge
                                 low={isNilStock}
