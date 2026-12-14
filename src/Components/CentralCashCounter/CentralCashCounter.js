@@ -1334,34 +1334,50 @@ export default function CentralCashCounter() {
     { label: "Receipt / Payment", id: "receipt-payment" },
   ];
 
+  const cashCounterIdRef = useRef(cashCounterId);
+  useEffect(() => {
+    cashCounterIdRef.current = cashCounterId;
+  }, [cashCounterId]);
+
+  const updateAllowedBillTypesIfChanged = useCallback((nextList) => {
+    if (!Array.isArray(nextList) || nextList.length === 0) return;
+    setAllowedBillTypes((prev) => {
+      try {
+        if (JSON.stringify(prev) === JSON.stringify(nextList)) return prev;
+      } catch {}
+      return nextList;
+    });
+  }, []);
+
   const refreshActiveShift = useCallback(async () => {
     try {
       const outletCode = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code") || "";
       const userEmpId = localStorage.getItem("user_id") || localStorage.getItem("employee_id") || localStorage.getItem("employeeId") || "";
+      const curCounterId = cashCounterIdRef.current;
       const res = await apiRequest(
         `${HmsBaseUrl}get_active_shift/`,
         "POST",
         {
-          CashCounter: cashCounterId || outletCode,
+          CashCounter: curCounterId || outletCode,
           "auth-user-id": userEmpId,
           "auth-outlet-code": outletCode,
         }
       );
       const resData = res?.data;
       if (res?.success && resData?.success && resData?.data && (resData.data.is_active === true || resData.data.is_active === "true") && resData.data.ShiftStatus === "active") {
-        if (resData.cashcounter?.counter_id && resData.cashcounter.counter_id !== cashCounterId) {
+        if (resData.cashcounter?.counter_id && resData.cashcounter.counter_id !== cashCounterIdRef.current) {
           setCashCounterId(resData.cashcounter.counter_id);
         }
         if (resData.allowed_bill_type_details?.length) {
-          setAllowedBillTypes(resData.allowed_bill_type_details);
+          updateAllowedBillTypesIfChanged(resData.allowed_bill_type_details);
         }
         setActiveShift(resData.data);
       } else if (res?.success && (resData?.shift_active === false || resData?.data?.is_active === false || resData?.data?.ShiftStatus === "closed")) {
-        if (resData?.cashcounter?.counter_id && resData.cashcounter.counter_id !== cashCounterId) {
+        if (resData?.cashcounter?.counter_id && resData.cashcounter.counter_id !== cashCounterIdRef.current) {
           setCashCounterId(resData.cashcounter.counter_id);
         }
         if (resData?.allowed_bill_type_details?.length) {
-          setAllowedBillTypes(resData.allowed_bill_type_details);
+          updateAllowedBillTypesIfChanged(resData.allowed_bill_type_details);
         }
         setActiveShift(null);
         setPendingBills([]);
@@ -1376,7 +1392,7 @@ export default function CentralCashCounter() {
     } catch (err) {
       console.error("Failed to refresh active shift:", err);
     }
-  }, [cashCounterId]);
+  }, [updateAllowedBillTypesIfChanged]);
 
   useEffect(() => {
     refreshActiveShift();
@@ -1950,10 +1966,11 @@ export default function CentralCashCounter() {
         ? response.data.allowed_bill_type_details
         : [];
       if (billTypeDetails.length > 0) {
-        setAllowedBillTypes(billTypeDetails);
+        updateAllowedBillTypesIfChanged(billTypeDetails);
       }
-      if (response?.data?.cashcounter?.counter_id || response?.cashcounter?.counter_id) {
-        setCashCounterId(response?.data?.cashcounter?.counter_id || response?.cashcounter?.counter_id);
+      const respCounterId = response?.data?.cashcounter?.counter_id || response?.cashcounter?.counter_id;
+      if (respCounterId && !cashCounterIdRef.current) {
+        setCashCounterId(respCounterId);
       }
 
       // Parse payment_details (JSON or Python OrderedDict string) into structured data
