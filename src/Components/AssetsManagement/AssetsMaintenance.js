@@ -293,8 +293,11 @@ const Assetsmaintenance = () => {
 
     // Assets State
     const [assets, setAssets] = useState([]);
+    const [managedAssets, setManagedAssets] = useState([]);
     const [departments, setDepartments] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [machineSearch, setMachineSearch] = useState('');
+    const [showMachineDropdown, setShowMachineDropdown] = useState(false);
 
     // Requests State
     const [requests, setRequests] = useState([]);
@@ -319,6 +322,7 @@ const Assetsmaintenance = () => {
     });
 
     const initialForm = {
+        asset_id: '',
         asset_name: '',
         serial_number: '',
         barcode: '',
@@ -395,6 +399,13 @@ const Assetsmaintenance = () => {
         }
     }, []);
 
+    const fetchManagedAssets = useCallback(async () => {
+        const res = await apiRequest(`${baseurl}stores-assets-management/`);
+        if (res.success && Array.isArray(res.data)) {
+            setManagedAssets(res.data);
+        }
+    }, []);
+
     const getDepartmentName = useCallback((deptId) => {
         if (!deptId) return '-';
         const dept = departments.find(d => String(d.department_id) === String(deptId) || String(d.department_name) === String(deptId));
@@ -405,7 +416,8 @@ const Assetsmaintenance = () => {
         fetchAssets();
         fetchRequests();
         fetchDepartments();
-    }, [fetchAssets, fetchRequests, fetchDepartments]);
+        fetchManagedAssets();
+    }, [fetchAssets, fetchRequests, fetchDepartments, fetchManagedAssets]);
 
     const handleUniversalSearch = async () => {
         if (!filters.search_barcode) return fetchAssets();
@@ -427,7 +439,10 @@ const Assetsmaintenance = () => {
         setFormLoading(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         const res = await apiRequest(`${baseurl}stores-assets-maintenance/${encodeURIComponent(pk)}/`);
-        if (res.success) setFormData(res.data);
+        if (res.success) {
+            setFormData(res.data);
+            setMachineSearch(res.data?.asset_name || '');
+        }
         setFormLoading(false);
     };
 
@@ -435,6 +450,8 @@ const Assetsmaintenance = () => {
         setIsEditing(false);
         setCurrentId(null);
         setFormData(initialForm);
+        setMachineSearch('');
+        setShowMachineDropdown(false);
         setShowForm(false);
     };
 
@@ -839,9 +856,103 @@ const Assetsmaintenance = () => {
                                             </h3>
                                             <FlexRow>
                                                 <FlexCol flex={2}>
-                                                    <InputWrapper>
+                                                    <InputWrapper style={{ position: 'relative' }}>
                                                         <Label required>Machine Name (Asset Name)</Label>
-                                                        <Input name="asset_name" value={formData.asset_name} onChange={handleInputChange} />
+                                                        {isEditing ? (
+                                                            <Input name="asset_name" value={formData.asset_name} onChange={handleInputChange} />
+                                                        ) : (
+                                                            <>
+                                                                <Input
+                                                                    name="asset_name"
+                                                                    placeholder="Select or search asset from Asset Management..."
+                                                                    value={machineSearch || formData.asset_name}
+                                                                    onFocus={() => setShowMachineDropdown(true)}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        setMachineSearch(val);
+                                                                        setFormData(prev => ({ ...prev, asset_name: val, asset_id: '', barcode: '' }));
+                                                                        setShowMachineDropdown(true);
+                                                                    }}
+                                                                    autoComplete="off"
+                                                                />
+                                                                {showMachineDropdown && (
+                                                                    <div style={{
+                                                                        position: 'absolute',
+                                                                        top: '100%',
+                                                                        left: 0,
+                                                                        right: 0,
+                                                                        zIndex: 1000,
+                                                                        background: '#fff',
+                                                                        border: '1px solid #cbd5e1',
+                                                                        borderRadius: '6px',
+                                                                        boxShadow: '0 6px 16px rgba(0,0,0,0.12)',
+                                                                        maxHeight: '220px',
+                                                                        overflowY: 'auto',
+                                                                        marginTop: '2px'
+                                                                    }}>
+                                                                        {(managedAssets || [])
+                                                                            .filter(a => {
+                                                                                const q = (machineSearch || '').trim().toLowerCase();
+                                                                                if (!q) return true;
+                                                                                return String(a.asset_name || '').toLowerCase().includes(q) ||
+                                                                                    String(a.asset_id || '').toLowerCase().includes(q);
+                                                                            })
+                                                                            .map((a, idx) => {
+                                                                                const deptObj = departments.find(d =>
+                                                                                    String(d.department_id) === String(a.department) ||
+                                                                                    String(d.department_name).toLowerCase() === String(a.department || '').toLowerCase()
+                                                                                );
+                                                                                const resolvedDeptId = deptObj ? (deptObj.department_id || a.department) : (a.department || '');
+                                                                                const deptLabel = deptObj ? deptObj.department_name : (a.department || '-');
+                                                                                return (
+                                                                                    <div
+                                                                                        key={a.asset_id || idx}
+                                                                                        onClick={() => {
+                                                                                            setMachineSearch(a.asset_name || '');
+                                                                                            setFormData(prev => ({
+                                                                                                ...prev,
+                                                                                                asset_id: a.asset_id || '',
+                                                                                                barcode: a.barcode || a.asset_id || '',
+                                                                                                asset_name: a.asset_name || '',
+                                                                                                department: resolvedDeptId
+                                                                                            }));
+                                                                                            setShowMachineDropdown(false);
+                                                                                        }}
+                                                                                        style={{
+                                                                                            padding: '8px 12px',
+                                                                                            cursor: 'pointer',
+                                                                                            borderBottom: '1px solid #f1f5f9',
+                                                                                            fontSize: '0.82rem',
+                                                                                            display: 'flex',
+                                                                                            justifyContent: 'space-between',
+                                                                                            alignItems: 'center'
+                                                                                        }}
+                                                                                        onMouseEnter={e => e.currentTarget.style.background = '#eff6ff'}
+                                                                                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                                                                                    >
+                                                                                        <div>
+                                                                                            <div style={{ fontWeight: 600, color: '#0f172a' }}>{a.asset_name}</div>
+                                                                                            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                                                                                ID: {a.asset_id} • Dept: {deptLabel}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        {(managedAssets || []).filter(a => {
+                                                                            const q = (machineSearch || '').trim().toLowerCase();
+                                                                            if (!q) return true;
+                                                                            return String(a.asset_name || '').toLowerCase().includes(q) ||
+                                                                                String(a.asset_id || '').toLowerCase().includes(q);
+                                                                        }).length === 0 && (
+                                                                            <div style={{ padding: '10px', textAlign: 'center', color: '#94a3b8', fontSize: '0.8rem' }}>
+                                                                                No matching assets found
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </>
+                                                        )}
                                                     </InputWrapper>
                                                 </FlexCol>
                                                 <FlexCol flex={1.5}>
