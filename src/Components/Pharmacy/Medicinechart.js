@@ -1642,7 +1642,7 @@ const ModalBox = styled.div`
   width: 540px;
   max-width: 100%;
   animation: ${fadeIn} 0.2s ease;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid ${T.border};
 `;
 
@@ -1653,6 +1653,7 @@ const ModalHeader = styled.div`
   padding: 16px 22px;
   background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
   color: #fff;
+  border-radius: 17px 17px 0 0;
 `;
 
 const ModalTitle = styled.div`
@@ -1692,6 +1693,7 @@ const ModalFooter = styled.div`
   padding: 14px 24px;
   border-top: 1px solid ${T.border};
   background: ${T.surfaceAlt};
+  border-radius: 0 0 17px 17px;
 `;
 
 const PrimaryBtn = styled.button`
@@ -1736,7 +1738,7 @@ const DropdownList = styled.ul`
   border: 1.5px solid #99f6e4;
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(13, 148, 136, 0.18);
-  max-height: 220px;
+  max-height: min(360px, 52vh);
   overflow-y: auto;
   z-index: 1000;
   margin: 0;

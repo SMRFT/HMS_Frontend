@@ -577,7 +577,6 @@ export default function WardReturnApprovals() {
 
   const handleAction = async (billId, returnRequestId, action) => {
     const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
-    const employeeId = localStorage.getItem("employee_id") || "50886";
 
     setActionLoading(returnRequestId);
     setConfirmModal(null);
@@ -585,8 +584,7 @@ export default function WardReturnApprovals() {
       const payload = {
         Bill_id: billId,
         return_request_id: returnRequestId,
-        action: action,
-        "auth-user-id": employeeId
+        action: action
       };
 
       const res = await apiRequest(`${HmsBaseUrl}approve_ward_return/`, "POST", payload);
@@ -1254,7 +1252,7 @@ export default function WardReturnApprovals() {
 
                 {/* DL NO, CIN, GST NO */}
                 <div style={{ borderTop: "1px solid #cbd5e0", paddingTop: 3, marginBottom: 2, display: "flex", justifyContent: "space-between", fontSize: 10.5, fontWeight: 700, color: "#111" }}>
-                  <span>DL NO : TN-01-20-21-00202</span>
+                  <span>DL NO : TN/SLE/20/01107</span>
                   <span>PHARMACY IP WARD RETURN</span>
                 </div>
                 <div style={{ borderBottom: "1px solid #cbd5e0", paddingBottom: 3, marginBottom: 8, display: "flex", justifyContent: "space-between", fontSize: 10.5, fontWeight: 700, color: "#111" }}>
@@ -1320,7 +1318,7 @@ export default function WardReturnApprovals() {
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5 }}>{idx + 1}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, fontWeight: 600 }}>{med.item_name || `Item #${med.item_id}`}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5 }}>{med.batch_number || "—"}</td>
-                          <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center" }}>{med.expiry_date || "—"}</td>
+                          <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center" }}>{med.expiry_date ? formatDate(med.expiry_date) : "—"}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "center", fontWeight: 700 }}>{retQty}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right" }}>{mrpVal.toFixed(2)}</td>
                           <td style={{ padding: "3.5px 6px", fontSize: 10.5, textAlign: "right" }}>{baseRate.toFixed(2)}</td>
@@ -1334,13 +1332,7 @@ export default function WardReturnApprovals() {
                 </table>
 
                 {/* Amount Comparison Box */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: 6 }}>
-                  <div style={{ fontSize: 10.5, color: "#475569", maxWidth: 350 }}>
-                    <div style={{ fontWeight: 700, marginBottom: 1 }}>Ward Return Credit Note</div>
-                    <div>Stock has been automatically restored/adjusted in IP Pharmacy blocked stock.</div>
-                    <div style={{ marginTop: 4, fontStyle: "italic", fontSize: 9.5 }}>E &amp; OE. Verified and approved by Pharmacy Department.</div>
-                  </div>
-
+                <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "flex-start", marginTop: 6 }}>
                   <div style={{ background: "#F8FAFC", border: "1.5px solid #CBD5E1", borderRadius: 6, padding: "6px 14px", minWidth: 300 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3, fontSize: 11 }}>
                       <span style={{ color: "#334155", fontWeight: 600 }}>Actual / Original Bill Amount:</span>
@@ -1353,9 +1345,9 @@ export default function WardReturnApprovals() {
                     </div>
 
                     <div style={{ borderTop: "1.5px solid #94A3B8", paddingTop: 4, display: "flex", justifyContent: "space-between", fontSize: 12, color: colors.success }}>
-                      <span style={{ fontWeight: 800 }}>Net Adjusted Bill Amount:</span>
+                      <span style={{ fontWeight: 800 }}>Return Amount:</span>
                       <span style={{ fontWeight: 800 }}>
-                        ₹{Number(selectedPrintBill.balance_amount ?? (selectedPrintBill.original_bill_amount - selectedPrintBill.return_amount) ?? 0).toFixed(2)}
+                        ₹{Number(selectedPrintBill.return_amount || 0).toFixed(2)}
                       </span>
                     </div>
                   </div>
@@ -1366,14 +1358,6 @@ export default function WardReturnApprovals() {
                   <div>
                     <div>Prepared By: <strong>{selectedPrintBill.pharmacist_name || selectedPrintBill.created_by || "Pharmacist"}</strong></div>
                     <div style={{ fontSize: 9.5, color: "#64748b" }}>Date: {new Date().toLocaleDateString("en-IN")}</div>
-                  </div>
-                  <div style={{ textAlign: "center" }}>
-                    <div>Ward Incharge / Sister Sign</div>
-                    <div style={{ fontSize: 9.5, color: "#64748b", marginTop: 12 }}>____________________</div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div>Authorised Pharmacist Sign</div>
-                    <div style={{ fontSize: 9.5, color: "#64748b", marginTop: 12 }}>____________________</div>
                   </div>
                 </div>
               </div>
@@ -1463,7 +1447,7 @@ export default function WardReturnApprovals() {
                     const price = Number(med.price || med.mrp || 0);
                     const retAmt = Number(med.return_amount || (retQty * price) || 0);
                     const batchNum = med.batch_number || med.batch || "—";
-                    const exp = med.expiry_date || med.expiry || "—";
+                    const exp = (med.expiry_date || med.expiry) ? formatDate(med.expiry_date || med.expiry) : "—";
 
                     return (
                       <tr key={idx}>

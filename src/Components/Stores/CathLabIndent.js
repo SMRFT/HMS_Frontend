@@ -30,7 +30,7 @@ import {
     Eye,
     Printer,
     AlertCircle,
-    Edit3,
+    RotateCcw,
     Package,
     Lock
 } from 'lucide-react';
@@ -189,6 +189,12 @@ const CathLabIndent = () => {
         search: ''
     });
     const [selectedIntentForModal, setSelectedIntentForModal] = useState(null);
+
+    // Return Modal State
+    const [returningIntent, setReturningIntent] = useState(null);
+    const [returnQtyMap, setReturnQtyMap] = useState({});
+    const [returnRemarks, setReturnRemarks] = useState('');
+    const [isReturning, setIsReturning] = useState(false);
 
     // Stock Report State
     const [stockReportData, setStockReportData] = useState([]);
@@ -479,12 +485,89 @@ const CathLabIndent = () => {
             if (res && (res.status === 200 || res.data?.status === 'success')) {
                 toast.success(`Cath Lab Intent requisition ${intent.intent_id} deleted successfully!`);
                 loadCathLabIntents();
+                loadCathLabItems();
             } else {
                 toast.error(res?.data?.error || res?.data?.message || 'Failed to delete requisition');
             }
         } catch (err) {
             console.error('Error deleting Cath Lab Intent:', err);
             toast.error(err.response?.data?.error || err.message || 'Error deleting requisition');
+        }
+    };
+
+    const handleOpenReturnModal = (intent) => {
+        if (!intent) return;
+        if (intent.is_billed) {
+            toast.error('Cannot return items: Requisition has already been billed.');
+            return;
+        }
+        const hasReturnable = (intent.items || []).some(it => Number(it.quantity || 0) > 0);
+        if (!hasReturnable) {
+            toast.info('All items in this requisition have already been returned.');
+            return;
+        }
+        const initialMap = {};
+        (intent.items || []).forEach(it => {
+            if (it.item_id) {
+                initialMap[it.item_id] = 0;
+            }
+        });
+        setReturnQtyMap(initialMap);
+        setReturnRemarks('');
+        setReturningIntent(intent);
+        if (selectedIntentForModal) {
+            setSelectedIntentForModal(null);
+        }
+    };
+
+    const handleSubmitReturn = async () => {
+        if (!returningIntent) return;
+        const itemsToReturn = (returningIntent.items || [])
+            .map(it => ({
+                item_id: it.item_id,
+                return_qty: Number(returnQtyMap[it.item_id] || 0),
+                max_qty: Number(it.quantity || 0),
+                name: it.name || it.item_id
+            }))
+            .filter(it => it.return_qty > 0);
+
+        if (itemsToReturn.length === 0) {
+            toast.warning('Please enter a return quantity greater than 0 for at least one item.');
+            return;
+        }
+
+        for (const it of itemsToReturn) {
+            if (it.return_qty > it.max_qty) {
+                toast.error(`Return quantity for "${it.name}" cannot exceed remaining quantity (${it.max_qty}).`);
+                return;
+            }
+        }
+
+        setIsReturning(true);
+        try {
+            const payload = {
+                items: itemsToReturn.map(it => ({ item_id: it.item_id, return_qty: it.return_qty })),
+                remarks: returnRemarks.trim()
+            };
+            const res = await apiRequest(`${Hmsbaseurl}cathlab-intent/return/${returningIntent.intent_id}/`, 'POST', payload);
+            if (res && (res.status === 200 || res.data?.status === 'success')) {
+                toast.success(`Items returned for ${returningIntent.intent_id} successfully!`);
+                setReturningIntent(null);
+                setReturnQtyMap({});
+                setReturnRemarks('');
+                loadCathLabIntents();
+                loadCathLabItems();
+                if (activeTab === 'stock') {
+                    loadCathLabStockReport();
+                }
+            } else {
+                toast.error(res?.data?.error || res?.data?.message || 'Failed to return items');
+            }
+        } catch (err) {
+            console.error('Error returning Cath Lab Intent items:', err);
+            toast.error(err.response?.data?.error || err.message || 'Error returning items');
+        } finally {
+            setIsReturning(false);
         }
     };
 
@@ -1458,26 +1541,28 @@ const CathLabIndent = () => {
 
                                                             {canModify ? (
                                                                 <>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleEditIntent(intent)}
-                                                                        style={{
-                                                                            background: '#eff6ff',
-                                                                            border: '1px solid #bfdbfe',
-                                                                            color: '#2563eb',
-                                                                            borderRadius: '6px',
-                                                                            padding: '5px 8px',
-                                                                            cursor: 'pointer',
-                                                                            display: 'inline-flex',
-                                                                            alignItems: 'center',
-                                                                            gap: '4px',
-                                                                            fontSize: '0.78rem',
-                                                                            fontWeight: 600
-                                                                        }}
-                                                                        title="Edit this requisition"
-                                                                    >
-                                                                        <Edit3 size={13} /> Edit
-                                                                    </button>
+                                                                    {(intent.items || []).some(it => Number(it.quantity || 0) > 0) && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleOpenReturnModal(intent)}
+                                                                            style={{
+                                                                                background: '#fff7ed',
+                                                                                border: '1px solid #fed7aa',
+                                                                                color: '#c2410c',
+                                                                                borderRadius: '6px',
+                                                                                padding: '5px 8px',
+                                                                                cursor: 'pointer',
+                                                                                display: 'inline-flex',
+                                                                                alignItems: 'center',
+                                                                                gap: '4px',
+                                                                                fontSize: '0.78rem',
+                                                                                fontWeight: 600
+                                                                            }}
+                                                                            title="Return unbilled items to stock"
+                                                                        >
+                                                                            <RotateCcw size={13} /> Return
+                                                                        </button>
+                                                                    )}
 
                                                                     <button
                                                                         type="button"
@@ -2043,12 +2128,12 @@ const CathLabIndent = () => {
                                 >
                                     <Printer size={14} /> Print Slip
                                 </S.Button>
-                                {!selectedIntentForModal.is_billed && (
+                                {!selectedIntentForModal.is_billed && (selectedIntentForModal.items || []).some(it => Number(it.quantity || 0) > 0) && (
                                     <S.Button
-                                        onClick={() => handleEditIntent(selectedIntentForModal)}
-                                        style={{ background: '#2563eb', color: '#ffffff', padding: '6px 16px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
+                                        onClick={() => handleOpenReturnModal(selectedIntentForModal)}
+                                        style={{ background: '#ea580c', color: '#ffffff', padding: '6px 16px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}
                                     >
-                                        <Edit3 size={14} /> Edit Requisition
+                                        <RotateCcw size={14} /> Return Items
                                     </S.Button>
                                 )}
                                 <S.Button
@@ -2056,6 +2141,119 @@ const CathLabIndent = () => {
                                     style={{ background: '#64748b', color: '#ffffff', padding: '6px 16px', borderRadius: '6px' }}
                                 >
                                     Close
+                                </S.Button>
+                            </div>
+                        </S.ModalContainer>
+                    </S.ModalOverlay>
+                )}
+
+                {/* Return Cath Lab Items Modal */}
+                {returningIntent && (
+                    <S.ModalOverlay onClick={() => !isReturning && setReturningIntent(null)}>
+                        <S.ModalContainer style={{ maxWidth: '820px', width: '95%' }} onClick={e => e.stopPropagation()}>
+                            <S.ModalHeader>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                    <RotateCcw size={20} color="#ea580c" />
+                                    <span>Return Cath Lab Items ({returningIntent.intent_id})</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => !isReturning && setReturningIntent(null)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </S.ModalHeader>
+                            <S.ModalBody>
+                                <div style={{ marginBottom: '12px', fontSize: '0.85rem', color: '#475569' }}>
+                                    Patient: <strong>{returningIntent.patient_name || '—'}</strong> ({returningIntent.ipnumber || '—'})
+                                </div>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                                    <thead>
+                                        <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1', textAlign: 'left' }}>
+                                            <th style={{ padding: '8px 10px' }}>Item</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Issued Qty</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Returned</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center' }}>Remaining</th>
+                                            <th style={{ padding: '8px 10px', textAlign: 'center', width: '120px' }}>Return Qty</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(returningIntent.items || []).map((it, idx) => {
+                                            const remaining = Number(it.quantity || 0);
+                                            const issued = it.issued_quantity !== undefined ? Number(it.issued_quantity) : (remaining + Number(it.returned_quantity || 0));
+                                            const returned = Number(it.returned_quantity || 0);
+                                            const currentVal = returnQtyMap[it.item_id] ?? 0;
+                                            return (
+                                                <tr key={it.item_id || idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                                                    <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0f172a' }}>
+                                                        {it.name}
+                                                        {it.batch ? <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 400 }}>Batch: {it.batch}</div> : null}
+                                                    </td>
+                                                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>{issued}</td>
+                                                    <td style={{ padding: '8px 10px', textAlign: 'center', color: '#ea580c' }}>{returned}</td>
+                                                    <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, color: '#0d9488' }}>{remaining}</td>
+                                                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            max={remaining}
+                                                            step="1"
+                                                            disabled={remaining <= 0 || isReturning}
+                                                            value={currentVal}
+                                                            onChange={(e) => {
+                                                                const raw = parseInt(e.target.value, 10);
+                                                                const clamped = Number.isNaN(raw) ? 0 : Math.max(0, Math.min(remaining, raw));
+                                                                setReturnQtyMap(prev => ({ ...prev, [it.item_id]: clamped }));
+                                                            }}
+                                                            style={{
+                                                                width: '80px',
+                                                                padding: '4px 8px',
+                                                                borderRadius: '6px',
+                                                                border: '1px solid #cbd5e1',
+                                                                textAlign: 'center'
+                                                            }}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                                <div style={{ marginTop: '14px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                                        Return Remarks (Optional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={returnRemarks}
+                                        onChange={(e) => setReturnRemarks(e.target.value)}
+                                        placeholder="Enter reason for return..."
+                                        disabled={isReturning}
+                                        style={{
+                                            width: '100%',
+                                            padding: '8px 12px',
+                                            borderRadius: '6px',
+                                            border: '1px solid #cbd5e1',
+                                            fontSize: '0.85rem'
+                                        }}
+                                    />
+                                </div>
+                            </S.ModalBody>
+                            <div style={{ padding: '16px 24px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                                <S.Button
+                                    onClick={() => setReturningIntent(null)}
+                                    disabled={isReturning}
+                                    style={{ background: '#64748b', color: '#ffffff', padding: '6px 16px', borderRadius: '6px' }}
+                                >
+                                    Cancel
+                                </S.Button>
+                                <S.Button
+                                    onClick={handleSubmitReturn}
+                                    disabled={isReturning}
+                                    style={{ background: '#ea580c', color: '#ffffff', padding: '6px 18px', borderRadius: '6px', fontWeight: 600 }}
+                                >
+                                    {isReturning ? 'Returning...' : 'Confirm Return'}
                                 </S.Button>
                             </div>
                         </S.ModalContainer>
