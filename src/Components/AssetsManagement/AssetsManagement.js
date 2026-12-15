@@ -127,22 +127,18 @@ const BarcodeDisplay = ({ value }) => {
 const AssetsManagement = () => {
   const [assets, setAssets] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [nursingStations, setNursingStations] = useState([]);
   const [itemMasters, setItemMasters] = useState([]);
   const [formData, setFormData] = useState({
     asset_name: "",
     date: new Date().toISOString().split("T")[0],
     department: "",
+    nursing_station: "",
   });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // all, active, inactive
+  const [departmentFilter, setDepartmentFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(false);
-
-  // Date filter — default: last 1 month to today
-  const today = new Date();
-  const oneMonthAgo = new Date(today);
-  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-  const [fromDate, setFromDate] = useState(oneMonthAgo.toISOString().split("T")[0]);
-  const [toDate, setToDate] = useState(today.toISOString().split("T")[0]);
 
   // Searchable item dropdown
   const [itemSearch, setItemSearch] = useState("");
@@ -167,11 +163,6 @@ const AssetsManagement = () => {
     fetchDepartments();
     fetchItemMasters();
   }, []);
-
-  // Re-fetch when date range changes
-  useEffect(() => {
-    fetchAssets();
-  }, [fromDate, toDate]);
 
   // Close item dropdown on outside click
   useEffect(() => {
@@ -202,11 +193,7 @@ const AssetsManagement = () => {
 
   const fetchAssets = async () => {
     try {
-      const params = {};
-      if (fromDate) params.from_date = fromDate;
-      if (toDate) params.to_date = toDate;
-      const query = new URLSearchParams(params).toString();
-      const resp = await apiRequest(`${backendUrl}stores-assets-management/${query ? `?${query}` : ''}`, 'GET');
+      const resp = await apiRequest(`${backendUrl}stores-assets-management/`, 'GET');
       if (resp && resp.success && Array.isArray(resp.data)) {
         setAssets(resp.data);
       } else {
@@ -232,6 +219,32 @@ const AssetsManagement = () => {
     }
   };
 
+  const fetchNursingStations = async () => {
+    try {
+      const resp = await apiRequest(`${backendUrl}hospital_nursingstation/`, 'GET');
+      const list = Array.isArray(resp?.data?.data)
+        ? resp.data.data
+        : Array.isArray(resp?.data)
+          ? resp.data
+          : [];
+      setNursingStations(list);
+    } catch (error) {
+      console.error("Error fetching nursing stations:", error);
+      setNursingStations([]);
+    }
+  };
+
+  const getDepartmentName = (deptVal) => {
+    if (!deptVal) return "-";
+    const found = (Array.isArray(departments) ? departments : []).find(
+      d => String(d.department_id) === String(deptVal) || String(d.department_name).toLowerCase() === String(deptVal).toLowerCase()
+    );
+    return found ? found.department_name : deptVal;
+  };
+
+  const isNursingDepartment = (deptVal) =>
+    String(getDepartmentName(deptVal) || "").trim().toLowerCase().includes("nursing");
+
   const fetchItemMasters = async () => {
     try {
       const resp = await apiRequest(`${backendUrl}item-master/`, 'GET');
@@ -247,13 +260,30 @@ const AssetsManagement = () => {
   };
 
   const handleInputChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    if (name === "department") {
+      const isNursing = isNursingDepartment(value);
+      if (isNursing && nursingStations.length === 0) {
+        fetchNursingStations();
+      }
+      setFormData({
+        ...formData,
+        department: value,
+        nursing_station: isNursing ? formData.nursing_station : "",
+      });
+      return;
+    }
+    setFormData({ ...formData, [name]: value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.asset_name || !formData.date || !formData.department) {
       toast.warning("Please fill all fields");
+      return;
+    }
+    if (isNursingDepartment(formData.department) && !formData.nursing_station) {
+      toast.warning("Please select a Nursing Station");
       return;
     }
 
@@ -265,6 +295,7 @@ const AssetsManagement = () => {
         asset_name: "",
         date: new Date().toISOString().split("T")[0],
         department: "",
+        nursing_station: "",
       });
       setItemSearch("");
       fetchAssets();
@@ -447,7 +478,8 @@ const AssetsManagement = () => {
       "S.No": idx + 1,
       "Asset ID": asset.asset_id,
       "Asset Name": asset.asset_name,
-      "Department": asset.department || "-",
+      "Department": getDepartmentName(asset.department),
+      "Nursing Station": asset.nursing_station || "-",
       "Date": asset.date,
       "Status": asset.is_active === false ? "Inactive" : "Active",
       "Deactivated Date": asset.deactivated_date
@@ -458,16 +490,27 @@ const AssetsManagement = () => {
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Assets");
-    const fileName = `Assets_${fromDate}_to_${toDate}.xlsx`;
+    const fileName = `Assets_All.xlsx`;
     XLSX.writeFile(wb, fileName);
     toast.success("Exported successfully!");
   };
 
   const filteredAssets = (Array.isArray(assets) ? assets : []).filter(asset => {
     if (!asset) return false;
+    const deptName = getDepartmentName(asset.department);
     const matchesSearch = asset.asset_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       asset.asset_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      asset.department?.toLowerCase().includes(searchTerm.toLowerCase());
+      String(asset.department || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      deptName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      asset.nursing_station?.toLowerCase().includes(searchTerm.toLowerCase());
+
+    if (departmentFilter !== "all") {
+      const filterDeptName = getDepartmentName(departmentFilter);
+      const matchesDept =
+        String(asset.department || "") === String(departmentFilter) ||
+        deptName.toLowerCase() === filterDeptName.toLowerCase();
+      if (!matchesDept) return false;
+    }
 
     if (statusFilter === "active") return matchesSearch && asset.is_active !== false;
     if (statusFilter === "inactive") return matchesSearch && asset.is_active === false;
@@ -564,12 +607,34 @@ const AssetsManagement = () => {
                 >
                   <option value="">Select Department</option>
                   {(Array.isArray(departments) ? departments : []).map(dept => (
-                    <option key={dept.department_id} value={dept.department_name}>
+                    <option key={dept.department_id} value={dept.department_id}>
                       {dept.department_name}
                     </option>
                   ))}
                 </Select>
               </InputWrapper>
+
+              {isNursingDepartment(formData.department) && (
+                <InputWrapper>
+                  <Label required>Nursing Station</Label>
+                  <Select
+                    name="nursing_station"
+                    value={formData.nursing_station}
+                    onChange={handleInputChange}
+                    required
+                  >
+                    <option value="">Select Nursing Station</option>
+                    {(Array.isArray(nursingStations) ? nursingStations : []).map((ns, idx) => {
+                      const nsName = ns.nursing_station_name || ns.ward_name || "";
+                      return (
+                        <option key={ns.id || ns.ward_id || idx} value={nsName}>
+                          {nsName}
+                        </option>
+                      );
+                    })}
+                  </Select>
+                </InputWrapper>
+              )}
 
               <InputWrapper>
                 <Label required>Date</Label>
@@ -616,23 +681,20 @@ const AssetsManagement = () => {
               </div>
             </div>
 
-            {/* Date Filter */}
+            {/* Department Filter */}
             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <Calendar size={15} color={colors.textMuted} />
-              <span style={{ fontSize: "0.78rem", color: colors.textMuted, whiteSpace: "nowrap" }}>From</span>
-              <Input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                style={{ width: "140px", fontSize: "0.82rem", padding: "5px 8px" }}
-              />
-              <span style={{ fontSize: "0.78rem", color: colors.textMuted, whiteSpace: "nowrap" }}>To</span>
-              <Input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                style={{ width: "140px", fontSize: "0.82rem", padding: "5px 8px" }}
-              />
+              <Select
+                value={departmentFilter}
+                onChange={(e) => setDepartmentFilter(e.target.value)}
+                style={{ width: "210px", fontSize: "0.82rem", padding: "6px 10px" }}
+              >
+                <option value="all">All Departments</option>
+                {(Array.isArray(departments) ? departments : []).map(dept => (
+                  <option key={dept.department_id} value={dept.department_id}>
+                    {dept.department_name}
+                  </option>
+                ))}
+              </Select>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "10px", marginLeft: "auto" }}>
@@ -698,8 +760,13 @@ const AssetsManagement = () => {
                           fontWeight: "600",
                           color: colors.primaryDark
                         }}>
-                          {asset.department}
+                          {getDepartmentName(asset.department)}
                         </span>
+                        {asset.nursing_station && (
+                          <div style={{ fontSize: "0.72rem", color: colors.textMuted, marginTop: "4px", fontWeight: "500" }}>
+                            Station: {asset.nursing_station}
+                          </div>
+                        )}
                       </Td>
                       <Td>{asset.date}</Td>
                       <Td>
