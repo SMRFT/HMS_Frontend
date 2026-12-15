@@ -897,7 +897,7 @@ const SearchableDropdown = ({
   );
 };
 
-const MedicineWardRequest = ({ patient, onClose, onBack }) => {
+const MedicineWardRequest = ({ patient, onClose, onBack, isNewRequestRestricted = false, restrictionMessage = "" }) => {
   const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
   // Map incoming patient prop to display fields
@@ -1566,6 +1566,10 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
   };
 
   const handleConfirm = async () => {
+    if (isDischarged || isNewRequestRestricted) {
+      if (isNewRequestRestricted && restrictionMessage) alert(restrictionMessage);
+      return;
+    }
     if (isSubmittingRef.current || isSubmitting) return;
     if (selectedMedicines.length === 0) return alert("No medicines added.");
 
@@ -1621,6 +1625,8 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
         if (goBack && onBack) {
           onBack();
         }
+      } else if (res.data?.floor_mismatch) {
+        alert(res.data?.error || res.error || "Pharmacy request restricted to your assigned floor.");
       } else {
         alert("Failed to save ward request: " + (res.error || res.data?.message || "Unknown error"));
       }
@@ -2009,6 +2015,25 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
             >
               🔒 Discharged (Read-Only)
             </span>
+          ) : isNewRequestRestricted ? (
+            <span
+              style={{
+                background: "#fef3c7",
+                color: "#92400e",
+                border: "1.5px solid #fcd34d",
+                padding: "6px 14px",
+                borderRadius: "6px",
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                boxShadow: "0 1px 2px rgba(0,0,0,0.04)"
+              }}
+              title={restrictionMessage || "Patient is in another floor. New requests are disabled."}
+            >
+              🔒 Other Floor (View-Only)
+            </span>
           ) : (
             <RequestBtn onClick={() => setShowForm(!showForm)}>
               {showForm ? "✕ Close Form" : "＋ New Medicine Request"}
@@ -2016,7 +2041,7 @@ const MedicineWardRequest = ({ patient, onClose, onBack }) => {
           )}
         </TopActionBar>
 
-        {!isDischarged && showForm && (
+        {!isDischarged && !isNewRequestRestricted && showForm && (
           <RequestFormWrapper>
             <FormPanel>
               {/* Row 1: Bill Type (with Active Outlet badge) & Doctor */}

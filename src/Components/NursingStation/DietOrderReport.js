@@ -776,6 +776,7 @@ const DietOrderReport = () => {
                             <option>Lunch</option>
                             <option>Snacks</option>
                             <option>Dinner</option>
+                            <option>Liquids</option>
                         </StyledSelect>
                     </FormGroup>
                     <FormGroup>
@@ -917,10 +918,35 @@ const DietOrderReport = () => {
 
                                             {/* ── Meal & Diet ───────────────────────────────────── */}
                                             <Td>
-                                                <div style={{ fontWeight: 700, color: C.text, marginBottom: 5, fontSize: "0.875rem" }}>
-                                                    {o.meal_time}
-                                                    <span style={{ color: C.textFaint, fontWeight: 500 }}> · {o.diet_type}</span>
-                                                </div>
+                                                {(() => {
+                                                    const mealStyles = {
+                                                        Breakfast: { icon: "☀️", bg: "#fef3c7", color: "#92400e", border: "#fcd34d" },
+                                                        Lunch: { icon: "🌤️", bg: "#d1fae5", color: "#065f46", border: "#6ee7b7" },
+                                                        Snacks: { icon: "🥨", bg: "#e0e7ff", color: "#3730a3", border: "#a5b4fc" },
+                                                        Dinner: { icon: "🌙", bg: "#e2e8f0", color: "#1e293b", border: "#94a3b8" },
+                                                        Liquids: { icon: "🥤", bg: "#e0f2fe", color: "#0369a1", border: "#7dd3fc" },
+                                                    };
+                                                    const ms = mealStyles[o.meal_time] || { icon: "🍽️", bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" };
+                                                    return (
+                                                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 5 }}>
+                                                            <span style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                gap: 4,
+                                                                padding: "2px 8px",
+                                                                borderRadius: 6,
+                                                                fontSize: "0.75rem",
+                                                                fontWeight: 800,
+                                                                background: ms.bg,
+                                                                color: ms.color,
+                                                                border: `1px solid ${ms.border}`,
+                                                            }}>
+                                                                {ms.icon} {o.meal_time}
+                                                            </span>
+                                                            <span style={{ color: C.text, fontWeight: 700, fontSize: "0.85rem" }}>{o.diet_type}</span>
+                                                        </div>
+                                                    );
+                                                })()}
                                                 {o.food_items && (
                                                     <div style={{ fontSize: "0.78rem", color: C.textMuted, background: C.surface2, padding: "5px 9px", borderRadius: 7, border: `1px solid ${C.borderStrong}`, marginBottom: 6 }}>
                                                         {o.food_items}

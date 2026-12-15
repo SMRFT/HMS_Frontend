@@ -805,7 +805,7 @@ const SearchableDropdown = ({ value, onChange, options, placeholder = "Select...
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
-export default function LabWardRequest({ patient: patientProp, onClose, onBack }) {
+export default function LabWardRequest({ patient: patientProp, onClose, onBack, isNewRequestRestricted = false, restrictionMessage = "" }) {
   const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
   // Map incoming patient prop (from WardRequest row) to display fields
@@ -1239,6 +1239,10 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
   };
 
   const handleSave = async (forceDuplicate = false) => {
+    if (isDischarged || isNewRequestRestricted) {
+      if (isNewRequestRestricted && restrictionMessage) alert(restrictionMessage);
+      return;
+    }
     if (isSubmittingRef.current || isSubmitting) return;
     if (selectedTests.length === 0) {
       alert("Please add at least one test.");
@@ -1302,7 +1306,11 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
           }
           return;
         }
-        alert("Failed to save: " + (res.error || res.data?.message || "Unknown error"));
+        if (res.data?.floor_mismatch) {
+          alert(res.data?.error || res.error || "Investigation request restricted to your assigned floor.");
+          return;
+        }
+        alert("Failed to save: " + (res.error || res.data?.error || res.data?.message || "Unknown error"));
       }
     } catch (error) {
       console.error("Save Lab Request Error:", error);
@@ -1459,6 +1467,24 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
           >
             🔒 Discharged (Read-Only)
           </span>
+        ) : isNewRequestRestricted ? (
+          <span
+            style={{
+              background: "#fef3c7",
+              color: "#92400e",
+              border: "1.5px solid #fcd34d",
+              padding: "6px 14px",
+              borderRadius: "6px",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
+            title={restrictionMessage || "Patient is in another floor. New requests are disabled."}
+          >
+            🔒 Other Floor (View-Only)
+          </span>
         ) : (
           <Button
             onClick={() => {
@@ -1474,7 +1500,7 @@ export default function LabWardRequest({ patient: patientProp, onClose, onBack }
       </ActionsBar>
 
       {/* ── Request Form (inline expand) ── */}
-      {!isDischarged && showRequestForm && (
+      {!isDischarged && !isNewRequestRestricted && showRequestForm && (
         <div
           style={{
             background: "#f9fbfc",
