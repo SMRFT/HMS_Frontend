@@ -2727,8 +2727,24 @@ export default function PharmacyBillAnalysis() {
                                           marginBottom: 2,
                                         }}
                                       >
-                                        <strong>{eh.action}</strong>: Ret Qty {eh.return_qty} | Bill: {eh.return_bill_no} (
-                                        {eh.return_date ? String(eh.return_date).slice(0, 10) : ""})
+                                        {eh.return_qty != null || eh.return_bill_no ? (
+                                          <>
+                                            <strong>{eh.action}</strong>: Ret Qty {eh.return_qty} | Bill: {eh.return_bill_no} (
+                                            {eh.return_date ? String(eh.return_date).slice(0, 10) : ""})
+                                          </>
+                                        ) : eh.old_qty != null || eh.new_qty != null ? (
+                                          <>
+                                            <strong>{eh.action || "EDIT"}</strong>: Qty {eh.old_qty ?? "—"} → {eh.new_qty ?? "—"}
+                                            {eh.edited_by ? ` | By: ${eh.edited_by}` : ""}
+                                            {eh.changed_date || eh.changed_at ? ` (${String(eh.changed_date || eh.changed_at).slice(0, 10)})` : ""}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <strong>{eh.action || "UPDATED"}</strong>
+                                            {eh.edited_by || eh.changed_by ? ` | By: ${eh.edited_by || eh.changed_by}` : ""}
+                                            {eh.changed_date || eh.changed_at ? ` (${String(eh.changed_date || eh.changed_at).slice(0, 10)})` : ""}
+                                          </>
+                                        )}
                                       </div>
                                     ))
                                   ) : (
