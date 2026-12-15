@@ -1334,14 +1334,9 @@ export default function WardReturnApprovals() {
                 {/* Amount Comparison Box */}
                 <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "flex-start", marginTop: 6 }}>
                   <div style={{ background: "#F8FAFC", border: "1.5px solid #CBD5E1", borderRadius: 6, padding: "6px 14px", minWidth: 300 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3, fontSize: 11 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontSize: 11 }}>
                       <span style={{ color: "#334155", fontWeight: 600 }}>Actual / Original Bill Amount:</span>
                       <span style={{ fontWeight: 700 }}>₹{Number(selectedPrintBill.original_bill_amount || 0).toFixed(2)}</span>
-                    </div>
-
-                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3, fontSize: 11, color: colors.danger }}>
-                      <span style={{ fontWeight: 600 }}>Less: Ward Return Amount:</span>
-                      <span style={{ fontWeight: 700 }}>- ₹{Number(selectedPrintBill.return_amount || 0).toFixed(2)}</span>
                     </div>
 
                     <div style={{ borderTop: "1.5px solid #94A3B8", paddingTop: 4, display: "flex", justifyContent: "space-between", fontSize: 12, color: colors.success }}>
