@@ -443,6 +443,11 @@ function App() {
             localStorage.setItem("allocated_reports", JSON.stringify(myReportPerms.reports || {}));
           }
 
+          localStorage.setItem(
+            "assigned_nursing_stations",
+            JSON.stringify(Array.isArray(userPerms?.assigned_nursing_stations) ? userPerms.assigned_nursing_stations : [])
+          );
+
           let assignedOutletCodes = userPerms?.hms_outlets || [];
 
           // Fallback to localStorage allowed-outlets if backend didn't return any
