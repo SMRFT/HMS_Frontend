@@ -947,6 +947,102 @@ const BedDetailModal = ({ bed, room, onClose, onCleanedChange, onBook }) => {
             </InfoSection>
           )}
 
+          {/* Discharge Cleaning Checklist */}
+          {bed.cleaning_checklist && (() => {
+            const cl = bed.cleaning_checklist;
+            const insp = cl.inspection_details || {};
+            const ver = cl.verification || {};
+            const td = cl.time_details || {};
+            const isReady = cl.final_room_status === "Ready for Next Patient";
+            const items = [
+              { label: "Room cleaning", val: insp.room_cleaning },
+              { label: "Restroom cleaning", val: insp.restroom_cleaning },
+              { label: "Furniture cleaning", val: insp.furniture_cleaning },
+              { label: "TV working", val: insp.tv_working },
+              { label: "Lights & Fan", val: insp.lights_fan_working },
+              { label: "Patient cot", val: insp.patient_cot_condition },
+              { label: "Attender cot", val: insp.attender_cot_condition },
+              { label: "TV Remote", val: insp.tv_remote_available },
+              { label: "STB Remote", val: insp.stb_remote_available },
+              { label: "AC Remote", val: insp.ac_remote_available },
+              { label: "Missing / Damaged", val: insp.equipment_missing_damaged },
+            ].filter((x) => x.val);
+            const badVals = new Set(["Not Done", "Not Working", "Damaged", "Not Available", "Yes"]);
+
+            return (
+              <InfoSection style={{ background: "#f0fdfa", borderColor: "#99f6e4", marginTop: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <InfoTitle style={{ margin: 0 }}>🧹 Discharge Cleaning Checklist</InfoTitle>
+                  <span style={{
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: 10,
+                    background: isReady ? "#dcfce7" : "#fee2e2",
+                    color: isReady ? "#166534" : "#991b1b",
+                  }}>
+                    {cl.final_room_status || "Saved"}
+                  </span>
+                </div>
+                <DetailGrid>
+                  <DetailItem>
+                    <DKey>Patient / IP No</DKey>
+                    <DVal>{cl.patient_name || "—"} ({cl.ip_number || "—"})</DVal>
+                  </DetailItem>
+                  <DetailItem>
+                    <DKey>Date</DKey>
+                    <DVal>{ver.date || "—"}</DVal>
+                  </DetailItem>
+                  <DetailItem>
+                    <DKey>Done By</DKey>
+                    <DVal>{ver.cleaning_done_by || "—"}</DVal>
+                  </DetailItem>
+                  <DetailItem>
+                    <DKey>Verified By</DKey>
+                    <DVal>{ver.cleaning_verified_by || "—"}</DVal>
+                  </DetailItem>
+                  {(td.patient_discharge_time || td.cleaning_started_time || td.cleaning_completed_time) && (
+                    <DetailItem style={{ gridColumn: "1 / -1" }}>
+                      <DKey>Timings</DKey>
+                      <DVal style={{ fontSize: "0.74rem" }}>
+                        Discharge: {td.patient_discharge_time || "—"} · Start: {td.cleaning_started_time || "—"} · Done: {td.cleaning_completed_time || "—"}
+                      </DVal>
+                    </DetailItem>
+                  )}
+                </DetailGrid>
+                {items.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                    {items.map((it) => {
+                      const isBad = badVals.has(it.val);
+                      return (
+                        <span key={it.label} style={{
+                          fontSize: "0.7rem",
+                          padding: "2px 7px",
+                          borderRadius: 6,
+                          background: isBad ? "#fee2e2" : "#dcfce7",
+                          color: isBad ? "#991b1b" : "#166534",
+                          fontWeight: 600,
+                        }}>
+                          {it.label}: {it.val}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {cl.missing_damaged_details && (
+                  <div style={{ marginTop: 6, fontSize: "0.74rem", color: "#991b1b", fontWeight: 600 }}>
+                    Missing/Damaged: {cl.missing_damaged_details}
+                  </div>
+                )}
+                {cl.remarks && (
+                  <div style={{ marginTop: 4, fontSize: "0.74rem", color: "#334155" }}>
+                    Remarks: {cl.remarks}
+                  </div>
+                )}
+              </InfoSection>
+            );
+          })()}
+
           {/* Housekeeping Action */}
           {(isNotCleaned || isOccupied) && (
             <CleanActionBar cleaned={isClean}>
