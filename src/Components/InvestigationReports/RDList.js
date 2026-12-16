@@ -2327,6 +2327,27 @@ const cleanReportHtml = (html) => {
     .replace(/\n[ \t]+/g, "\n");
 };
 
+const cleanDoctorText = (val) => {
+  const s = String(val ?? "").trim();
+  if (
+    !s ||
+    s === "—" ||
+    s === "-" ||
+    s.toLowerCase() === "null" ||
+    s.toLowerCase() === "undefined"
+  ) {
+    return "";
+  }
+  return s;
+};
+
+const getReferredByDisplay = (row, fallback = "") =>
+  cleanDoctorText(row?.referredByName) ||
+  cleanDoctorText(row?.referredBy) ||
+  cleanDoctorText(row?.doctorName) ||
+  cleanDoctorText(row?.doctor) ||
+  fallback;
+
 // Soft, print-friendly palette (RGB)
 const PDF_COLORS = {
   ink: [31, 45, 43],
@@ -2452,7 +2473,7 @@ const handlePrintReport = async (row, withLetterpad = true) => {
         label: "Age / Gender",
         value: `${row.age}${row.age_type} / ${row.gender || "N/A"}`,
       },
-      { label: "Referred By", value: row.referredByName || "SELF" },
+      { label: "Referred By", value: getReferredByDisplay(row, "SELF") },
     ];
     const rightDetails = [
       { label: "Billed On", value: billDateFormatted },
@@ -3331,7 +3352,7 @@ const Modal = ({ row, onClose }) => {
             </InfoChip>
             <InfoChip>
               <InfoChipLabel>Referred By</InfoChipLabel>
-              <InfoChipValue>{row.referredBy || "—"}</InfoChipValue>
+              <InfoChipValue>{getReferredByDisplay(row, "—")}</InfoChipValue>
             </InfoChip>
             <InfoChip>
               <InfoChipLabel>Report Date</InfoChipLabel>
@@ -4136,6 +4157,8 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
             : (row.patientType || row.patient_type || "").toUpperCase() === "IP"
               ? "IP"
               : "OP",
+        doctor: row.doctor || "",
+        doctorName: row.doctorName || "",
         referredBy: row.referredBy || "",
         referredByName: row.referredByName || "",
         report: row.report || null,
@@ -4265,7 +4288,9 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
   }, [rows]);
 
   const referredByOptions = useMemo(() => {
-    const names = rows.map((r) => r.referredByName).filter(Boolean);
+    const names = rows
+      .map((r) => getReferredByDisplay(r))
+      .filter((name) => name && name.toUpperCase() !== "SELF");
     return [...new Set(names)].sort();
   }, [rows]);
 
@@ -4318,7 +4343,10 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
               ? !row.report?.slot_DateTime
               : s === searchSlotStatus;
           })()) &&
-        (!searchReferredBy || row.referredByName === searchReferredBy)
+        (!searchReferredBy ||
+          (searchReferredBy === "SELF"
+            ? getReferredByDisplay(row, "SELF").toUpperCase() === "SELF"
+            : getReferredByDisplay(row) === searchReferredBy))
       );
     });
   }, [
@@ -4379,7 +4407,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         age_type: row.age_type,
         gender: row.gender,
         investBillDate: row.investBillDate,
-        referredBy: row.referredBy || "",
+        referredBy: getReferredByDisplay(row),
         is_high_risk: row.is_high_risk,
         high_risk_reason: row.high_risk_reason,
       },
@@ -5354,9 +5382,9 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                       </Td>
                       <Td>{formatDate(row.investBillDate)}</Td>
                       <Td>
-                        {row.referredByName ? (
+                        {getReferredByDisplay(row) ? (
                           <ReferredByBadge>
-                            👨‍⚕️ {row.referredByName}
+                            👨‍⚕️ {getReferredByDisplay(row)}
                           </ReferredByBadge>
                         ) : (
                           <span style={{ color: "#bbb", fontSize: "0.8rem" }}>
