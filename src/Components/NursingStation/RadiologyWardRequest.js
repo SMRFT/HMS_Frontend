@@ -760,7 +760,7 @@ const SearchableDropdown = ({ value, onChange, options, placeholder = "Select...
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function RadiologyWardRequest({ patient, onClose, onBack }) {
+export default function RadiologyWardRequest({ patient, onClose, onBack, isNewRequestRestricted = false, restrictionMessage = "" }) {
   const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
   const isDischarged = Boolean(patient?.is_discharged || patient?.patient_details?.is_discharged || patient?.ward_status === "Discharged");
   const [showRequestForm, setShowRequestForm] = useState(false);
@@ -1108,6 +1108,10 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
   };
 
   const handleSave = async (forceDuplicate = false) => {
+    if (isDischarged || isNewRequestRestricted) {
+      if (isNewRequestRestricted && restrictionMessage) alert(restrictionMessage);
+      return;
+    }
     if (isSubmittingRef.current || isSubmitting) return;
     if (!doctor || selectedTests.length === 0) {
       alert("Please select doctor and at least one test");
@@ -1171,7 +1175,11 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
           }
           return;
         }
-        alert("Failed to save: " + (res.error || res.data?.message || "Unknown error"));
+        if (res.data?.floor_mismatch) {
+          alert(res.data?.error || res.error || "Investigation request restricted to your assigned floor.");
+          return;
+        }
+        alert("Failed to save: " + (res.error || res.data?.error || res.data?.message || "Unknown error"));
       }
     } catch (e) {
       console.error(e);
@@ -1317,6 +1325,24 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
           >
             🔒 Discharged (Read-Only)
           </span>
+        ) : isNewRequestRestricted ? (
+          <span
+            style={{
+              background: "#fef3c7",
+              color: "#92400e",
+              border: "1.5px solid #fcd34d",
+              padding: "6px 14px",
+              borderRadius: "6px",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
+            title={restrictionMessage || "Patient is in another floor. New requests are disabled."}
+          >
+            🔒 Other Floor (View-Only)
+          </span>
         ) : (
           <ViewHistoryBtn
             onClick={() => {
@@ -1332,7 +1358,7 @@ export default function RadiologyWardRequest({ patient, onClose, onBack }) {
         )}
       </ActionsBar>
 
-      {!isDischarged && showRequestForm ? (
+      {!isDischarged && !isNewRequestRestricted && showRequestForm ? (
         <RequestFormWrapper>
           <FormPanel>
             <FormRow>

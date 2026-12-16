@@ -119,6 +119,7 @@ export const updateUserPermissions = async (
   hmsPages = [],
   hmsOutlets = [],
   pageOutlets = {},
+  assignedNursingStations = [],
 ) => {
   try {
     const response = await apiRequest(
@@ -130,6 +131,7 @@ export const updateUserPermissions = async (
         hms_pages: hmsPages,
         hms_outlets: hmsOutlets,
         page_outlets: pageOutlets,
+        assigned_nursing_stations: assignedNursingStations,
       },
     );
     return response;

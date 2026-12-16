@@ -112,10 +112,19 @@ const CloseBtn = styled.button`
 
 const Body = styled.div`
   padding: 20px 24px; overflow-y: auto; flex: 1;
-  display: flex; flex-direction: column; gap: 20px;
+  background: #f8fafc;
+  display: flex; flex-direction: column; gap: 16px;
   scroll-behavior: smooth;
   &::-webkit-scrollbar { width: 6px; }
   &::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+`;
+
+const SectionCard = styled.section`
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 `;
 
 const PatientPanel = styled.div`
@@ -268,16 +277,21 @@ const SessionItems = styled.span`
 `;
 
 const PillContainer = styled.div`
-  display: flex; gap: 10px; flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
 `;
 
 const SessionPill = styled.button`
-  padding: 10px 24px; border-radius: 14px; border: 2px solid transparent;
-  background: ${({ active }) => (active ? C.primary : "#f1f5f9")};
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 10px 12px; border-radius: 14px;
+  border: 1.5px solid ${({ active }) => (active ? C.primary : "#e2e8f0")};
+  background: ${({ active }) => (active ? C.primary : "#f8fafc")};
   color: ${({ active }) => (active ? "white" : C.textMain)};
-  font-weight: 700; font-size: 0.9rem; cursor: pointer;
+  font-weight: 700; font-size: 0.88rem; cursor: pointer;
   transition: all 0.2s;
-  &:hover { transform: scale(1.05); }
+  box-shadow: ${({ active }) => (active ? "0 4px 12px rgba(13, 148, 136, 0.22)" : "none")};
+  &:hover { transform: translateY(-1px); border-color: ${C.primary}; }
 `;
 
 const ExtraCard = styled.div`
@@ -389,11 +403,31 @@ const DropdownItem = styled.div`
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const MEAL_SESSIONS = [
-  { id: "Breakfast", icon: "☀️", label: "Breakfast" },
-  { id: "Lunch", icon: "🌤️", label: "Lunch" },
-  { id: "Snacks", icon: "🥨", label: "Snacks" },
-  { id: "Dinner", icon: "🌙", label: "Dinner" },
+  { id: "Breakfast", icon: "☀️", label: "Breakfast", time: "7–10 AM", bg: "#fef3c7", color: "#92400e", border: "#fcd34d" },
+  { id: "Lunch", icon: "🌤️", label: "Lunch", time: "12–2:30 PM", bg: "#d1fae5", color: "#065f46", border: "#6ee7b7" },
+  { id: "Snacks", icon: "🥨", label: "Snacks", time: "4–5:30 PM", bg: "#e0e7ff", color: "#3730a3", border: "#a5b4fc" },
+  { id: "Dinner", icon: "🌙", label: "Dinner", time: "7–9:30 PM", bg: "#e2e8f0", color: "#1e293b", border: "#94a3b8" },
+  { id: "Liquids", icon: "🥤", label: "Liquids", time: "Anytime", bg: "#e0f2fe", color: "#0369a1", border: "#7dd3fc" },
 ];
+
+const isLiquidExtra = (e) => {
+  const cat = String(e?.category || "").toUpperCase();
+  if (cat === "LIQUID ITEMS" || cat === "PORRIDGE" || cat === "BEVERAGES") return true;
+  const nm = String(e?.clean_name || e?.item_name || "").toLowerCase();
+  return /\b(soup|juice|milk|kanji|porridge|buttermilk|coconut water|tea|coffee)\b/.test(nm);
+};
+
+const getMealMeta = (mealTime) =>
+  MEAL_SESSIONS.find((m) => m.id.toLowerCase() === String(mealTime || "").trim().toLowerCase()) ||
+  { id: mealTime || "Meal", icon: "🍽️", label: mealTime || "Meal", time: "", bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" };
+
+const getDefaultMealSession = () => {
+  const hr = new Date().getHours();
+  if (hr < 11) return "Breakfast";
+  if (hr < 15) return "Lunch";
+  if (hr < 18) return "Snacks";
+  return "Dinner";
+};
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -402,7 +436,9 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
   const [dietMasters, setDietMasters] = useState([]);
   const [extraMasters, setExtraMasters] = useState([]);
   const [selectedDiet, setSelectedDiet] = useState("");
-  const [mealSession, setMealSession] = useState("Lunch");
+  const [mealSession, setMealSession] = useState(getDefaultMealSession);
+  const [extraMealFilter, setExtraMealFilter] = useState("SESSION");
+  const [liquidOnly, setLiquidOnly] = useState(false);
   const [specialNote, setSpecialNote] = useState("");
   const [extras, setExtras] = useState({});
   const [instructions, setInstructions] = useState("");
@@ -722,24 +758,46 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
         <Body>
 
           {/* Session Selection */}
-          <section>
+          <SectionCard>
             <SectionHeader>Meal Session</SectionHeader>
             <PillContainer>
-              {MEAL_SESSIONS.map(s => (
-                <SessionPill 
-                  key={s.id} 
-                  active={mealSession === s.id} 
-                  onClick={() => !isReadOnly && setMealSession(s.id)}
-                  style={{ opacity: isReadOnly && mealSession !== s.id ? 0.5 : 1, cursor: isReadOnly ? "default" : "pointer" }}
-                >
-                  {s.icon} {s.label}
-                </SessionPill>
-              ))}
+              {MEAL_SESSIONS.map(s => {
+                const today = new Date();
+                const todayStr = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
+                const isOrderedToday = history.some(
+                  h => (h.order_date === todayStr || String(h.order_date || "").startsWith(today.toISOString().split("T")[0])) &&
+                       h.meal_time === s.id &&
+                       h.status !== "Cancelled"
+                );
+                return (
+                  <SessionPill 
+                    key={s.id} 
+                    active={mealSession === s.id} 
+                    onClick={() => {
+                      if (isReadOnly) return;
+                      setMealSession(s.id);
+                      setLiquidOnly(s.id === "Liquids");
+                    }}
+                    style={{ opacity: isReadOnly && mealSession !== s.id ? 0.5 : 1, cursor: isReadOnly ? "default" : "pointer" }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <span>{s.icon}</span>
+                      <span>{s.label}</span>
+                      {isOrderedToday && (
+                        <span style={{ fontSize: "0.65rem", background: mealSession === s.id ? "rgba(255,255,255,0.25)" : "#dcfce7", color: mealSession === s.id ? "white" : "#15803d", padding: "1px 6px", borderRadius: "6px", fontWeight: 800 }}>
+                          ✓
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ fontSize: "0.68rem", opacity: mealSession === s.id ? 0.9 : 0.7, fontWeight: 600 }}>{s.time}</span>
+                  </SessionPill>
+                );
+              })}
             </PillContainer>
-          </section>
+          </SectionCard>
 
           {/* Diet Type */}
-          <section>
+          <SectionCard>
             <SectionHeader>Diet Type Selection</SectionHeader>
             <SearchDropdown onClick={(e) => e.stopPropagation()}>
               <SearchInputWrapper>
@@ -803,15 +861,22 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                 </div>
               </MenuBox>
             )}
-          </section>
+          </SectionCard>
 
           {/* Extras */}
-          <section>
+          <SectionCard>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
               <SectionHeader style={{ margin: 0 }}>A la Carte / Extras</SectionHeader>
+              {Object.values(extras).filter(x => x?.checked).length > 0 && (
+                <span style={{ fontSize: "0.75rem", fontWeight: 800, background: "#dcfce7", color: "#15803d", padding: "3px 10px", borderRadius: "12px" }}>
+                  ✓ {Object.values(extras).filter(x => x?.checked).length} Selected
+                </span>
+              )}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "10px 12px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0", marginBottom: "12px" }}>
               
               {/* Room Filter Pills */}
-              <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={() => setExtraRoomTab("VIP")}
@@ -859,6 +924,50 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                   <span style={{ fontSize: "0.7rem", padding: "1px 5px", borderRadius: "8px", background: activeRoomFilter === "NORMAL" ? "#ccfbf1" : "#f1f5f9" }}>
                     {extraMasters.filter(e => e.room_type === "NORMAL").length}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiquidOnly(prev => !prev)}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "16px",
+                    border: "1.5px solid",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    borderColor: liquidOnly ? "#0284c7" : "#bae6fd",
+                    background: liquidOnly ? "#e0f2fe" : "white",
+                    color: liquidOnly ? "#0369a1" : "#64748b",
+                    transition: "all 0.15s ease"
+                  }}
+                  title="Show only liquid foods (juices, soups, kanji, porridge, milk, beverages)"
+                >
+                  <span>🥤 Liquid Foods</span>
+                  <span style={{ fontSize: "0.7rem", padding: "1px 5px", borderRadius: "8px", background: liquidOnly ? "#bae6fd" : "#f1f5f9" }}>
+                    {extraMasters.filter(e => isLiquidExtra(e) && (activeRoomFilter === "ALL" || !e.room_type || e.room_type === activeRoomFilter)).length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExtraMealFilter(prev => prev === "SESSION" ? "ALL" : "SESSION")}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "16px",
+                    border: "1.5px solid",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    borderColor: extraMealFilter === "SESSION" ? getMealMeta(mealSession).border : "#cbd5e1",
+                    background: extraMealFilter === "SESSION" ? getMealMeta(mealSession).bg : "white",
+                    color: extraMealFilter === "SESSION" ? getMealMeta(mealSession).color : "#64748b",
+                    transition: "all 0.15s ease"
+                  }}
+                  title="Toggle between items for the selected meal session vs all meals"
+                >
+                  {extraMealFilter === "SESSION" ? `${getMealMeta(mealSession).icon} ${mealSession} Items` : "🍽️ All Meals"}
                 </button>
                 <button
                   type="button"
@@ -935,11 +1044,16 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
               )}
             </SearchDropdown>
 
-             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "10px", maxHeight: "290px", overflowY: "auto", padding: "4px 6px 4px 2px" }}>
               {Array.isArray(extraMasters) && extraMasters
                 .filter(e => {
                   if (extras[e.extra_id]?.checked) return true;
                   if (activeRoomFilter !== "ALL" && e.room_type && e.room_type !== activeRoomFilter) return false;
+                  if (liquidOnly && !isLiquidExtra(e)) return false;
+                  if (extraMealFilter === "SESSION" && mealSession !== "Liquids") {
+                    const sessions = Array.isArray(e.meal_sessions) && e.meal_sessions.length > 0 ? e.meal_sessions : ["Breakfast", "Lunch", "Snacks", "Dinner"];
+                    if (!sessions.includes(mealSession)) return false;
+                  }
                   if (extraSearch) {
                     const q = extraSearch.toLowerCase();
                     return (e.clean_name || e.item_name || "").toLowerCase().includes(q) ||
@@ -981,7 +1095,7 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                             </span>
                           )}
                           <span style={{ fontSize: "0.75rem", color: isChecked ? "#047857" : C.textMuted, marginLeft: "auto", fontWeight: 800 }}>
-                            ₹{e.price}
+                            {e.price > 0 ? `₹${e.price}` : "Free"}
                           </span>
                         </div>
                       </div>
@@ -1057,23 +1171,23 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                   );
                 })}
             </div>
-          </section>
+          </SectionCard>
 
           {/* Instructions */}
-          <section>
+          <SectionCard>
             <SectionHeader>Notes & Instructions</SectionHeader>
             <textarea 
               placeholder="Allergies, specific time, or kitchen instructions..."
               value={instructions}
               onChange={e => !isReadOnly && setInstructions(e.target.value)}
               readOnly={isReadOnly}
-              style={{ width: "100%", height: "80px", border: `1px solid ${C.border}`, borderRadius: "16px", padding: "15px", fontFamily: "inherit", fontSize: "0.9rem", background: isReadOnly ? "rgba(0,0,0,0.02)" : "white" }}
+              style={{ width: "100%", height: "72px", border: `1px solid ${C.border}`, borderRadius: "12px", padding: "12px 14px", fontFamily: "inherit", fontSize: "0.9rem", background: isReadOnly ? "rgba(0,0,0,0.02)" : "white" }}
             />
-          </section>
+          </SectionCard>
 
           {/* Recent History */}
           {history.length > 0 && (
-            <section>
+            <SectionCard>
                 <SectionHeader>Recent History</SectionHeader>
                 <div style={{ background: "#f8fafc", borderRadius: "16px", overflow: "hidden" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
@@ -1089,7 +1203,35 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                       {history.slice(0, 5).map((h, i) => (
                         <tr key={i} style={{ borderBottom: "1px solid #e2e8f0" }}>
                           <td style={{ padding: "12px 15px" }}>{h.order_date.split("-").slice(0,2).join("-")} <small>{h.order_time}</small></td>
-                          <td style={{ padding: "12px 15px", fontWeight: 700 }}>{h.diet_type}</td>
+                          <td style={{ padding: "12px 15px" }}>
+                            {(() => {
+                              const meta = getMealMeta(h.meal_time);
+                              return (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                    <span style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "4px",
+                                      padding: "2px 8px",
+                                      borderRadius: "6px",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 800,
+                                      background: meta.bg,
+                                      color: meta.color,
+                                      border: `1px solid ${meta.border}`
+                                    }}>
+                                      {meta.icon} {meta.label}
+                                    </span>
+                                    <span style={{ fontWeight: 700, color: "#1e293b" }}>{h.diet_type}</span>
+                                  </div>
+                                  {h.food_items && (
+                                    <span style={{ fontSize: "0.74rem", color: "#64748b" }}>{h.food_items}</span>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </td>
                           <td style={{ padding: "12px 15px" }}>
                             <span style={{
                               padding: "3px 8px",
@@ -1128,7 +1270,7 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                     </tbody>
                   </table>
                 </div>
-            </section>
+            </SectionCard>
           )}
            {/* Order Summary */}
           {selectedDiet && (

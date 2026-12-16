@@ -255,6 +255,7 @@ const DietMaster = () => {
         clean_name: "",
         room_type: "NORMAL",
         category: "",
+        meal_sessions: ["Breakfast", "Lunch", "Snacks", "Dinner"],
         serving_size: "",
         calories: 0,
         price: 0,
@@ -362,6 +363,7 @@ const DietMaster = () => {
             clean_name: extra?.clean_name || extra?.item_name || "",
             room_type: extra?.room_type || "NORMAL",
             category: extra?.category || "",
+            meal_sessions: Array.isArray(extra?.meal_sessions) && extra.meal_sessions.length > 0 ? extra.meal_sessions : ["Breakfast", "Lunch", "Snacks", "Dinner"],
             serving_size: extra?.serving_size || "",
             calories: extra?.calories || 0,
             price: extra?.price || 0,
@@ -663,6 +665,31 @@ const DietMaster = () => {
                                 <div>
                                     <SessionLabel style={{ marginBottom: "8px" }}>Price (₹)</SessionLabel>
                                     <Input type="number" placeholder="0.00" value={extraFormData.price} onChange={e => setExtraFormData({...extraFormData, price: e.target.value})} />
+                                </div>
+                            </div>
+                            <div style={{ marginBottom: "16px" }}>
+                                <SessionLabel style={{ marginBottom: "8px" }}>Meal Sessions (When this item is available)</SessionLabel>
+                                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", padding: "10px 12px", background: "#f8fafc", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
+                                    {["Breakfast", "Lunch", "Snacks", "Dinner"].map(session => {
+                                        const cur = Array.isArray(extraFormData.meal_sessions) ? extraFormData.meal_sessions : [];
+                                        const checked = cur.includes(session);
+                                        return (
+                                            <label key={session} style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 700, fontSize: "0.85rem", color: "#334155", cursor: "pointer" }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={e => {
+                                                        const next = e.target.checked
+                                                            ? [...cur, session]
+                                                            : cur.filter(s => s !== session);
+                                                        setExtraFormData({ ...extraFormData, meal_sessions: next });
+                                                    }}
+                                                    style={{ width: "16px", height: "16px" }}
+                                                />
+                                                {session}
+                                            </label>
+                                        );
+                                    })}
                                 </div>
                             </div>
                             <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "15px", background: "#f8fafc", borderRadius: "14px", marginBottom: "16px" }}>
