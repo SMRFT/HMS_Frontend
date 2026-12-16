@@ -227,7 +227,9 @@ const resolveDoctor = (idOrName, doctors) => {
 // ── Build HTML document for the iframe ───────────────────────────────────────
 
 function buildBillHtml(bill, doctors, size, isEstimate = false, isDuplicate = false) {
-  const items = resolveItems(bill.item || bill.items);
+  const items = resolveItems(bill.item || bill.items).filter(
+    (it) => String(it?.status || "").trim().toLowerCase() !== "cancelled",
+  );
 
   // Recalculate totals based on the items actually present on the bill receipt
   const calculatedItemsTotal = items.reduce(
