@@ -1305,6 +1305,14 @@ const Invoice = () => {
       toast.error("Quantity is required");
       return;
     }
+    if (!modalForm.mrp || String(modalForm.mrp).trim() === "") {
+      toast.error("MRP is required");
+      return;
+    }
+    if (!(parseFloat(modalForm.mrp) > 0)) {
+      toast.error("MRP must be greater than 0");
+      return;
+    }
     if (!modalForm.sellingPricingMode) {
       toast.error("Pricing Mode is required");
       return;
@@ -2434,7 +2442,9 @@ const Invoice = () => {
                   />
                 </InputWrapper>
                 <InputWrapper style={{ margin: 0 }}>
-                  <Lbl>MRP ₹</Lbl>
+                  <Lbl>
+                    MRP ₹ <RequiredMark>*</RequiredMark>
+                  </Lbl>
                   <Input
                     type="number"
                     step="0.01"

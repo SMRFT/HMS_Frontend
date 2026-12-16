@@ -669,8 +669,18 @@ const GRNAnalysis = () => {
     }
   }
 
-  const handleGenerateGRN = async (grn) => {
+  const [verifyConfirmGrn, setVerifyConfirmGrn] = useState(null)
+  const [verifying, setVerifying] = useState(false)
+
+  const handleGenerateGRN = (grn) => {
     if (grn.status === "Verified") { toast.info("GRN already verified."); return }
+    setVerifyConfirmGrn(grn)
+  }
+
+  const confirmVerifyGRN = async () => {
+    const grn = verifyConfirmGrn
+    if (!grn) return
+    setVerifying(true)
     try {
       const payload = {
         ...grn, status: "Verified", draft_number: grn.draft_number,
@@ -680,8 +690,10 @@ const GRNAnalysis = () => {
       const r = await apiRequest(`${baseUrl}grn/${grn.draft_number}/`, "PUT", payload)
       if (!r.success) { toast.error(r.error || "Failed to verify GRN"); return }
       toast.success(`GRN Verified! (GRN: ${r.data?.grn_number}) — Stock ready to be received in GRN Stock Receipt.`)
+      setVerifyConfirmGrn(null)
       fetchGRNList(page, pageSize, search, fromDate, toDate, typeFilter, vendorFilter, statusFilter)
     } catch { toast.error("Network error") }
+    finally { setVerifying(false) }
   }
 
   return (
@@ -909,6 +921,54 @@ const GRNAnalysis = () => {
               </div>
             </ModalBody>
           </ModalBox>
+        </Overlay>
+      )}
+
+      {/* ══ Verify Confirmation Modal ══ */}
+      {verifyConfirmGrn && (
+        <Overlay onClick={() => !verifying && setVerifyConfirmGrn(null)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#ffffff",
+              borderRadius: 12,
+              width: "100%",
+              maxWidth: 420,
+              boxShadow: "0 20px 45px rgba(0,0,0,0.25)",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ background: colors.primary, color: "#fff", padding: "12px 18px", fontWeight: 700, fontSize: "0.95rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>Confirm GRN Verification</span>
+              <button type="button" disabled={verifying} onClick={() => setVerifyConfirmGrn(null)} style={{ background: "transparent", border: "none", color: "#fff", fontSize: "1.1rem", cursor: "pointer" }}>×</button>
+            </div>
+            <div style={{ padding: "18px 20px", fontSize: "0.88rem", color: "#1e293b", lineHeight: 1.5 }}>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>Are you sure you want to verify this GRN?</div>
+              <div style={{ fontSize: "0.8rem", color: "#475569", background: "#f8fafc", padding: "8px 10px", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                <div><strong>Draft No:</strong> {verifyConfirmGrn.draft_number || "—"}</div>
+                <div><strong>Vendor:</strong> {getVendor(verifyConfirmGrn.vendor_id)?.name || verifyConfirmGrn.vendor_name || "—"}</div>
+                <div><strong>Invoice No:</strong> {verifyConfirmGrn.invoice_no || "—"}</div>
+              </div>
+            </div>
+            <div style={{ padding: "12px 18px", background: "#f8fafc", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={() => setVerifyConfirmGrn(null)}
+                style={{ padding: "7px 16px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#334155", fontWeight: 600, fontSize: "0.82rem", cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={confirmVerifyGRN}
+                style={{ padding: "7px 18px", borderRadius: 6, border: "none", background: colors.primary, color: "#fff", fontWeight: 700, fontSize: "0.82rem", cursor: verifying ? "not-allowed" : "pointer" }}
+              >
+                {verifying ? "Verifying..." : "Yes, Verify"}
+              </button>
+            </div>
+          </div>
         </Overlay>
       )}
     </PageWrapper>

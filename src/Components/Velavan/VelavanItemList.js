@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { FiEdit, FiTrash2, FiSearch, FiPlus, FiPrinter } from "react-icons/fi";
 import { FaHistory } from "react-icons/fa";
 import { X } from "lucide-react";
@@ -544,12 +545,13 @@ const VelavanItemList = () => {
       printRootRef.current.innerHTML = html;
     }
 
-    window.print();
-
-    // Clean up after print dialog closes
-    setTimeout(() => {
+    const cleanup = () => {
       if (printRootRef.current) printRootRef.current.innerHTML = "";
-    }, 1000);
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+
+    window.print();
   };
 
   // ── History ────────────────────────────────────────────────────────────────
@@ -633,12 +635,15 @@ const VelavanItemList = () => {
   // ─── JSX ──────────────────────────────────────────────────────────────────
   return (
     <div>
-      {/* Hidden div used as print root — visible only during @media print */}
-      <div
-        id="velavan-print-root"
-        ref={printRootRef}
-        style={{ display: "none" }}
-      />
+      {/* Hidden div portaled directly into document.body — visible only during @media print */}
+      {createPortal(
+        <div
+          id="velavan-print-root"
+          ref={printRootRef}
+          style={{ display: "none" }}
+        />,
+        document.body,
+      )}
 
       <HeaderContainer>
         <h2>Item Management</h2>
