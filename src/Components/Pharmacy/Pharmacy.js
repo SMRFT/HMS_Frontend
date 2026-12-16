@@ -4304,6 +4304,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         billing_mode,
         payment_mode: resolvedPaymentMode,
         patient_name: (formData.name || "").trim(),
+        ...(wardRequestToLoad?.transfer_id ? { transfer_id: wardRequestToLoad.transfer_id } : {}),
+        ...(wardRequestToLoad?.is_transferred ? { is_transferred: true } : {}),
       };
 
       let response;
