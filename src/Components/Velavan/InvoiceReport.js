@@ -488,7 +488,7 @@ const InvoiceReport = () => {
         }));
 
         const sorted = [...data].sort(
-          (a, b) => new Date(b.invoice_date) - new Date(a.invoice_date),
+          (a, b) => new Date(b.date || 0) - new Date(a.date || 0),
         );
         setAllData(sorted);
         setFilteredData(sorted);
@@ -533,7 +533,7 @@ const InvoiceReport = () => {
               i.batch_no?.toLowerCase().includes(s),
             ),
         ),
-      ].sort((a, b) => new Date(b.invoice_date) - new Date(a.invoice_date)),
+      ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)),
     );
     setCurrentPage(1);
   }, [allData, filters.search]);

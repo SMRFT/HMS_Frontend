@@ -250,6 +250,10 @@ const Items = () => {
     const [stockRemark, setStockRemark] = useState('');
     const [savingStock, setSavingStock] = useState(false);
 
+    // Multi-select delete states (Item Master)
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
     // Master list states for mappings
     const [allDepartments, setAllDepartments] = useState([]);
     const [allGroups, setAllGroups] = useState([]);
@@ -458,6 +462,7 @@ const Items = () => {
             try {
                 const response = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/${activeTab.endpoint}/${id}/`, 'DELETE');
                 if (response.success) {
+                    setSelectedIds(prev => prev.filter(sid => sid !== id));
                     fetchItems();
                 } else {
                     console.error("Error deleting record:", response.error);
@@ -467,6 +472,59 @@ const Items = () => {
                 console.error("Error deleting record:", error);
                 alert("Error deleting record");
             }
+        }
+    };
+
+    const toggleSelectItem = (id) => {
+        setSelectedIds(prev =>
+            prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+        );
+    };
+
+    const toggleSelectAllPage = () => {
+        const idField = getIdField();
+        const pageIds = pageData.map(it => it[idField]).filter(Boolean);
+        if (pageIds.length === 0) return;
+        const allSelected = pageIds.every(id => selectedIds.includes(id));
+        if (allSelected) {
+            setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
+        } else {
+            setSelectedIds(prev => Array.from(new Set([...prev, ...pageIds])));
+        }
+    };
+
+    const handleBulkDelete = async () => {
+        if (selectedIds.length === 0 || isBulkDeleting) return;
+        if (!window.confirm(`Are you sure you want to delete ${selectedIds.length} selected item(s)?`)) {
+            return;
+        }
+        setIsBulkDeleting(true);
+        let successCount = 0;
+        let failCount = 0;
+        const base = getBaseUrl.replace(/\/$/, '');
+        try {
+            const batchSize = 5;
+            for (let i = 0; i < selectedIds.length; i += batchSize) {
+                const chunk = selectedIds.slice(i, i + batchSize);
+                const results = await Promise.all(
+                    chunk.map(id =>
+                        apiRequest(`${base}/${activeTab.endpoint}/${id}/`, 'DELETE')
+                            .then(res => Boolean(res?.success))
+                            .catch(() => false)
+                    )
+                );
+                results.forEach(ok => {
+                    if (ok) successCount += 1;
+                    else failCount += 1;
+                });
+            }
+            setSelectedIds([]);
+            fetchItems();
+            if (failCount > 0) {
+                alert(`Deleted ${successCount} item(s). Failed to delete ${failCount} item(s).`);
+            }
+        } finally {
+            setIsBulkDeleting(false);
         }
     };
 
@@ -1329,6 +1387,32 @@ const Items = () => {
                             >
                                 <FilterX size={16} /> Clear
                             </Button>
+
+                            {activeTab.id === 'item' && selectedIds.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleBulkDelete}
+                                    disabled={isBulkDeleting}
+                                    style={{
+                                        height: '40px',
+                                        padding: '0 14px',
+                                        background: '#dc2626',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        borderRadius: '8px',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '6px',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '700',
+                                        cursor: isBulkDeleting ? 'not-allowed' : 'pointer',
+                                        opacity: isBulkDeleting ? 0.7 : 1
+                                    }}
+                                >
+                                    <Trash2 size={15} />
+                                    {isBulkDeleting ? 'Deleting...' : `Delete Selected (${selectedIds.length})`}
+                                </button>
+                            )}
                         </SearchContainer>
                     </ControlsContainer>
 
@@ -1374,6 +1458,17 @@ const Items = () => {
                                     <Table>
                                         <thead>
                                             <Tr style={{ background: '#f8fafc' }}>
+                                                {activeTab.id === 'item' && (
+                                                    <Th style={{ width: '42px', textAlign: 'center' }}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={pageData.length > 0 && pageData.every(it => selectedIds.includes(it[getIdField()]))}
+                                                            onChange={toggleSelectAllPage}
+                                                            title="Select all on this page"
+                                                            style={{ cursor: 'pointer', width: '15px', height: '15px' }}
+                                                        />
+                                                    </Th>
+                                                )}
                                                 <Th style={{ width: '60px', textAlign: 'center' }}>#</Th>
                                                 <Th>Name & Identity</Th>
                                                 {activeTab.id === 'item' ? (
@@ -1406,7 +1501,17 @@ const Items = () => {
                                                 const isLowStock = activeTab.id === 'item' && availQty <= reorderLvl;
 
                                                 return (
-                                                    <Tr key={item[idField]} style={isLowStock ? { backgroundColor: '#fff5f5' } : {}}>
+                                                    <Tr key={item[idField]} style={selectedIds.includes(item[idField]) ? { backgroundColor: '#eff6ff' } : isLowStock ? { backgroundColor: '#fff5f5' } : {}}>
+                                                        {activeTab.id === 'item' && (
+                                                            <Td style={{ textAlign: 'center' }}>
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={selectedIds.includes(item[idField])}
+                                                                    onChange={() => toggleSelectItem(item[idField])}
+                                                                    style={{ cursor: 'pointer', width: '15px', height: '15px' }}
+                                                                />
+                                                            </Td>
+                                                        )}
                                                         <Td style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem', fontWeight: '600' }}>
                                                             {startIdx + idx + 1}
                                                         </Td>
@@ -1754,7 +1859,7 @@ const Items = () => {
                                             })}
                                             {filteredItems.length === 0 && (
                                                 <Tr>
-                                                    <Td colSpan={activeTab.id === 'item' ? "10" : "5"} style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
+                                                    <Td colSpan={activeTab.id === 'item' ? "11" : "5"} style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
                                                         <Package size={36} style={{ opacity: 0.3, marginBottom: '8px' }} />
                                                         <div>No {activeTab.label.toLowerCase()} records match the filter criteria.</div>
                                                     </Td>
