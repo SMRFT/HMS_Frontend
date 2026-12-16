@@ -467,11 +467,14 @@ export default function JRDReport() {
   const get = (key, f) => fields[key]?.[f] ?? "";
 
   const isDirty = (key) => {
-    const m = metaRef.current[key];
-    const fn = (fieldsRef.current[key]?.formNo ?? "").trim();
-    const ma = (fieldsRef.current[key]?.mtpAdvice ?? "").trim();
+    const m = meta[key];
+    const fn = (fields[key]?.formNo ?? "").trim();
+    const ma = (fields[key]?.mtpAdvice ?? "").trim();
     if (!m?.saved) return !!(fn || ma);
-    return fn !== (m.savedFormNo ?? "") || ma !== (m.savedMtpAdvice ?? "");
+    return (
+      fn !== (m.savedFormNo ?? "").trim() ||
+      ma !== (m.savedMtpAdvice ?? "").trim()
+    );
   };
 
   // ── Save ──────────────────────────────────────────────────────────────────
