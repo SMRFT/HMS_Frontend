@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import styled from "styled-components";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -376,6 +376,12 @@ const moveToNextField = (currentElement) => {
 
 // ─── Searchable Dropdown Component ───────────────────────────────────────────
 
+const getDropdownOptionLabel = (o, displayKey) =>
+  String(typeof o === "string" ? o : o?.[displayKey] || "").trim();
+
+const getDropdownOptionShortcut = (o) =>
+  typeof o === "string" ? "" : String(o?.shortcut || "").trim();
+
 const SearchableDropdown = ({
   value,
   onChange,
@@ -385,6 +391,8 @@ const SearchableDropdown = ({
   valueKey = "id",
   disabled = false,
   lockWhenSelected = false, // when true: once a value is selected, it can only be cleared via ×
+  sortAlphabetically = false,
+  prioritizePrefix = true,
 }) => {
   const getLabel = (val) => {
     if (!val) return "";
@@ -434,13 +442,36 @@ const SearchableDropdown = ({
     return () => document.removeEventListener("mousedown", handler);
   }, [value, options]); // eslint-disable-line
 
-  const filtered = options.filter((o) => {
-    const label = typeof o === "string" ? o : o[displayKey];
-    const sc = typeof o === "string" ? "" : o.shortcut;
-    const q = inputValue.toLowerCase();
-    return String(label || "").toLowerCase().includes(q) ||
-      String(sc || "").toLowerCase().includes(q);
-  });
+  const sortedOptions = useMemo(() => {
+    if (!sortAlphabetically) return options;
+    return [...options].sort((a, b) =>
+      getDropdownOptionLabel(a, displayKey).localeCompare(
+        getDropdownOptionLabel(b, displayKey),
+        undefined,
+        { numeric: true, sensitivity: "base" },
+      ),
+    );
+  }, [options, sortAlphabetically, displayKey]);
+
+  const filtered = useMemo(() => {
+    const q = inputValue.trim().toLowerCase();
+    const matches = sortedOptions.filter((o) => {
+      const label = getDropdownOptionLabel(o, displayKey).toLowerCase();
+      const sc = getDropdownOptionShortcut(o).toLowerCase();
+      return label.includes(q) || sc.includes(q);
+    });
+    if (!q || !prioritizePrefix) return matches;
+
+    const getMatchRank = (o) => {
+      const label = getDropdownOptionLabel(o, displayKey).toLowerCase();
+      if (label.startsWith(q)) return 0;
+      const sc = getDropdownOptionShortcut(o).toLowerCase();
+      if (sc.startsWith(q)) return 1;
+      return 2;
+    };
+
+    return [...matches].sort((a, b) => getMatchRank(a) - getMatchRank(b));
+  }, [sortedOptions, inputValue, prioritizePrefix, displayKey]);
 
   // Ensure highlightedIndex stays in bounds when filtered options change
   useEffect(() => {
@@ -723,14 +754,14 @@ const fetchPatientMembershipStatus = async (hmsUrl, uhid, ipNumber = "") => {
       : [];
   const match = uhidClean
     ? list.find(
-        (p) =>
-          String(p.uhid || "").trim().toUpperCase() === uhidClean.toUpperCase(),
-      ) || list[0]
+      (p) =>
+        String(p.uhid || "").trim().toUpperCase() === uhidClean.toUpperCase(),
+    ) || list[0]
     : list.find(
-        (p) =>
-          String(p.ipNumber || p.ip_number || "").trim().toUpperCase() ===
-          ipClean.toUpperCase(),
-      ) || list[0];
+      (p) =>
+        String(p.ipNumber || p.ip_number || "").trim().toUpperCase() ===
+        ipClean.toUpperCase(),
+    ) || list[0];
   if (!match) return null;
   return {
     member: match.member === true,
@@ -2274,6 +2305,7 @@ const InvestigationBilling = () => {
               <SearchableDropdown
                 value={formData.billType}
                 lockWhenSelected
+                sortAlphabetically
                 onChange={(billName) => {
                   if (!billName) {
                     // Cleared via × → reset all bill type state.
@@ -2318,6 +2350,7 @@ const InvestigationBilling = () => {
                     packages.find((pkg) => pkg.packageNo === selectedPackageNo)
                       ?.packageName || ""
                   }
+                  sortAlphabetically
                   onChange={handlePackageChange}
                   options={packages.map((pkg) => pkg.packageName)}
                   placeholder="Select package..."
@@ -2329,6 +2362,7 @@ const InvestigationBilling = () => {
               <Label required>Doctor</Label>
               <SearchableDropdown
                 value={formData.doctor}
+                sortAlphabetically
                 onChange={(value) =>
                   setFormData((prev) => ({ ...prev, doctor: value }))
                 }
@@ -2363,6 +2397,7 @@ const InvestigationBilling = () => {
               <Label>Referred By</Label>
               <SearchableDropdown
                 value={formData.referredBy}
+                sortAlphabetically
                 onChange={(value) =>
                   setFormData((prev) => ({ ...prev, referredBy: value }))
                 }

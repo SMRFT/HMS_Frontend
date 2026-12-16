@@ -51,6 +51,16 @@ const escapeHtml = (str) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+const getVisibleBillItems = (b) => {
+  const raw = Array.isArray(b?.items) ? b.items : [];
+  if (b?.module === "Investigation Billing" && !b?.is_cancelled) {
+    return raw.filter(
+      (it) => String(it?.status || "").trim().toLowerCase() !== "cancelled",
+    );
+  }
+  return raw;
+};
+
 const getStatusBadgeStyle = (statusVal, isCancelled) => {
   if (isCancelled || String(statusVal || "").toLowerCase() === "cancelled") {
     return { bg: "#fee2e2", color: "#b91c1c", border: "#fca5a5" };
@@ -637,7 +647,31 @@ export default function ConsolidatedBillAnalysis() {
     }
   };
 
-  const allBills = useMemo(() => data?.bills || [], [data]);
+  const allBills = useMemo(() => {
+    if (!data) return [];
+    const seen = new Set();
+    const merged = [];
+    const addList = (arr, defaultModule) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((b, idx) => {
+        if (!b || typeof b !== "object") return;
+        const normalized =
+          defaultModule && !b.module ? { ...b, module: defaultModule } : b;
+        const key =
+          normalized.id ||
+          `${normalized.module || ""}_${normalized.bill_no || ""}_${normalized.date_time || ""}_${idx}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        merged.push(normalized);
+      });
+    };
+    addList(data.bills);
+    addList(data.advances, "Advance");
+    addList(data.pharmacy_bills, "Pharmacy Billing");
+    addList(data.investigation_bills, "Investigation Billing");
+    addList(data.discharge_bills, "Discharge Billing");
+    return merged;
+  }, [data]);
   const patient = data?.patient || null;
 
   const statusOptions = useMemo(() => {
@@ -662,7 +696,7 @@ export default function ConsolidatedBillAnalysis() {
     if (quickSearch.trim()) {
       const q = quickSearch.trim().toLowerCase();
       list = list.filter((b) => {
-        const itemText = (b.items || []).map((it) => it.name || "").join(" ").toLowerCase();
+        const itemText = getVisibleBillItems(b).map((it) => it.name || "").join(" ").toLowerCase();
         return (
           String(b.bill_no || "").toLowerCase().includes(q) ||
           String(b.module || "").toLowerCase().includes(q) ||
@@ -745,8 +779,8 @@ export default function ConsolidatedBillAnalysis() {
       dateGroupedBills.length === 0
         ? `<tr><td colspan="6" style="text-align:center;padding:24px;">No bills match the selected filters.</td></tr>`
         : dateGroupedBills
-            .map((grp) => {
-              const dateBanner = `
+          .map((grp) => {
+            const dateBanner = `
                 <tr class="date-banner">
                   <td colspan="6">
                     DATE : ${escapeHtml(grp.dateStr)}
@@ -756,14 +790,14 @@ export default function ConsolidatedBillAnalysis() {
                   </td>
                 </tr>`;
 
-              const billsHtml = grp.bills
-                .map((b) => {
-                  const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
-                  const catLabel = b.bill_category === "Credit" ? "CREDIT BILL" : "CASH BILL";
-                  const catBg = b.bill_category === "Credit" ? "#dbeafe" : "#dcfce7";
-                  const catCol = b.bill_category === "Credit" ? "#1d4ed8" : "#15803d";
+            const billsHtml = grp.bills
+              .map((b) => {
+                const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
+                const catLabel = b.bill_category === "Credit" ? "CREDIT BILL" : "CASH BILL";
+                const catBg = b.bill_category === "Credit" ? "#dbeafe" : "#dcfce7";
+                const catCol = b.bill_category === "Credit" ? "#1d4ed8" : "#15803d";
 
-                  const billHeader = `
+                const billHeader = `
                     <tr class="bill-header">
                       <td colspan="6">
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -782,12 +816,12 @@ export default function ConsolidatedBillAnalysis() {
                       </td>
                     </tr>`;
 
-                  const items = Array.isArray(b.items) ? b.items : [];
-                  const itemsHtml =
-                    items.length > 0
-                      ? items
-                          .map(
-                            (it, i) => `
+                const items = getVisibleBillItems(b);
+                const itemsHtml =
+                  items.length > 0
+                    ? items
+                      .map(
+                        (it, i) => `
                         <tr class="${b.is_cancelled ? "cancelled-item" : ""}">
                           <td class="center">${i + 1}</td>
                           <td>
@@ -799,14 +833,14 @@ export default function ConsolidatedBillAnalysis() {
                           <td class="num">${fmtAmt(it.discount)}</td>
                           <td class="num"><strong>${fmtAmt(it.amount)}</strong></td>
                         </tr>`
-                          )
-                          .join("")
-                      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No itemized particulars</td></tr>`;
+                      )
+                      .join("")
+                    : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No itemized particulars</td></tr>`;
 
-                  const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
-                  const returnsHtml = refunds
-                    .map(
-                      (rf) => `
+                const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
+                const returnsHtml = refunds
+                  .map(
+                    (rf) => `
                       <tr class="return-row">
                         <td class="center">—</td>
                         <td colspan="4">
@@ -814,10 +848,10 @@ export default function ConsolidatedBillAnalysis() {
                         </td>
                         <td class="num">-${fmtAmt(rf.refund_amount)}</td>
                       </tr>`
-                    )
-                    .join("");
+                  )
+                  .join("");
 
-                  const billFooter = `
+                const billFooter = `
                     <tr class="bill-footer">
                       <td colspan="6">
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -836,13 +870,13 @@ export default function ConsolidatedBillAnalysis() {
                       </td>
                     </tr>`;
 
-                  return billHeader + itemsHtml + returnsHtml + billFooter;
-                })
-                .join("");
+                return billHeader + itemsHtml + returnsHtml + billFooter;
+              })
+              .join("");
 
-              return dateBanner + billsHtml;
-            })
-            .join("");
+            return dateBanner + billsHtml;
+          })
+          .join("");
 
     const printHtml = `<!DOCTYPE html>
 <html>
@@ -1048,7 +1082,8 @@ export default function ConsolidatedBillAnalysis() {
     const itemRows = [];
     dateGroupedBills.forEach((grp) => {
       grp.bills.forEach((b) => {
-        const items = Array.isArray(b.items) && b.items.length > 0 ? b.items : [{ name: b.bill_type, qty: 1, rate: b.gross_amount, discount: b.discount_amount, amount: b.net_amount }];
+        const visibleItems = getVisibleBillItems(b);
+        const items = visibleItems.length > 0 ? visibleItems : [{ name: b.bill_type, qty: 1, rate: b.gross_amount, discount: b.discount_amount, amount: b.net_amount }];
         items.forEach((it, idx) => {
           itemRows.push({
             Date: grp.dateStr,
@@ -1383,7 +1418,7 @@ export default function ConsolidatedBillAnalysis() {
                       {grp.bills.map((b) => {
                         const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
                         const isCredit = b.bill_category === "Credit";
-                        const items = Array.isArray(b.items) ? b.items : [];
+                        const items = getVisibleBillItems(b);
                         const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
 
                         return (

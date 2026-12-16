@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
-    Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty
+    Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty, Tooltip
 } from "antd";
 import {
     FaSearch, FaShieldAlt, FaCheck, FaSync, FaPrint, FaSave, FaUserMd, FaEdit
@@ -68,9 +68,65 @@ const DoctorBreakdownBox = styled.div`
     margin-bottom: 8px;
 `;
 
+const getRowHighlightColors = (customerType) => {
+    const ct = String(customerType || "").trim().toUpperCase();
+    if (ct.includes("INSURANCE")) {
+        return { className: "row-insurance", bg: "#ffedd5", hoverBg: "#fed7aa", border: "#fdba74", accent: "#ea580c" };
+    }
+    if (ct === "GENERAL IP") {
+        return { className: "row-general-ip", bg: "#ede9fe", hoverBg: "#ddd6fe", border: "#c4b5fd", accent: "#7c3aed" };
+    }
+    if (ct === "GENERAL" || ct === "SELF" || ct.includes("SELF PACKAGE")) {
+        return { className: "row-general", bg: "#d1fae5", hoverBg: "#a7f3d0", border: "#6ee7b7", accent: "#059669" };
+    }
+    return { className: "", bg: "#ffffff", hoverBg: "#fafafa", border: "#e2e8f0", accent: "#cbd5e1" };
+};
+
+const StyledTableWrapper = styled.div`
+    .ant-table-tbody > tr.row-insurance > td,
+    .ant-table-tbody > tr.row-insurance > td.ant-table-cell-fix-right {
+        background: #ffedd5 !important;
+        border-bottom-color: #fed7aa !important;
+    }
+    .ant-table-tbody > tr.row-insurance > td:first-child {
+        border-left: 4px solid #ea580c !important;
+    }
+    .ant-table-tbody > tr.row-insurance:hover > td,
+    .ant-table-tbody > tr.row-insurance:hover > td.ant-table-cell-fix-right {
+        background: #fed7aa !important;
+    }
+
+    .ant-table-tbody > tr.row-general > td,
+    .ant-table-tbody > tr.row-general > td.ant-table-cell-fix-right {
+        background: #d1fae5 !important;
+        border-bottom-color: #a7f3d0 !important;
+    }
+    .ant-table-tbody > tr.row-general > td:first-child {
+        border-left: 4px solid #059669 !important;
+    }
+    .ant-table-tbody > tr.row-general:hover > td,
+    .ant-table-tbody > tr.row-general:hover > td.ant-table-cell-fix-right {
+        background: #a7f3d0 !important;
+    }
+
+    .ant-table-tbody > tr.row-general-ip > td,
+    .ant-table-tbody > tr.row-general-ip > td.ant-table-cell-fix-right {
+        background: #ede9fe !important;
+        border-bottom-color: #ddd6fe !important;
+    }
+    .ant-table-tbody > tr.row-general-ip > td:first-child {
+        border-left: 4px solid #7c3aed !important;
+    }
+    .ant-table-tbody > tr.row-general-ip:hover > td,
+    .ant-table-tbody > tr.row-general-ip:hover > td.ant-table-cell-fix-right {
+        background: #ddd6fe !important;
+    }
+`;
+
 const MobilePatientCard = styled.div`
-    background: #fff;
-    border: 1px solid #e2e8f0;
+    background: ${props => props.$bg || "#fff"};
+    border: 1px solid ${props => props.$border || "#e2e8f0"};
+    border-left: 4px solid ${props => props.$accent || "#cbd5e1"};
     border-radius: 10px;
     padding: 12px;
     margin-bottom: 12px;
@@ -447,6 +503,11 @@ const DoctorFeeCuts = () => {
                     <div class="row"><div class="label">Medicines Expense:</div><div class="value" style="color:#6d28d9;">₹${parseFloat(record.medicines_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Implant Expense:</div><div class="value" style="color:#b45309;">₹${parseFloat(record.implant_amount || 0).toFixed(2)}</div></div>
                     <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${(parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0)).toFixed(2)}</div></div>
+                    ${String(record.customer_type || "").toUpperCase().includes("INSURANCE") ? `
+                        <div class="row"><div class="label">Insurance Advance:</div><div class="value" style="color:#c2410c;">₹${parseFloat(record.insurance_advance || 0).toFixed(2)}</div></div>
+                        <div class="row"><div class="label">Approved Amount:</div><div class="value" style="color:#15803d;">₹${parseFloat(record.insurance_approved_amount || 0).toFixed(2)}</div></div>
+                        <div class="row"><div class="label">Refund:</div><div class="value" style="color:#dc2626;">₹${parseFloat(record.insurance_refund || 0).toFixed(2)}</div></div>
+                    ` : ''}
                     
                     <div class="section-title">DOCTORS FEE BREAKDOWN</div>
                     ${doctorsHtml || '<div class="row"><div class="value">No individual doctor fee breakdown recorded</div></div>'}
@@ -481,10 +542,17 @@ const DoctorFeeCuts = () => {
         allowedActions.includes("HMS-P-DFCE-R") ||
         allowedActions.some(a => typeof a === 'string' && a.startsWith("HMS-P-DFCE"));
 
-    const renderPatientDetails = (record) => (
+    const renderPatientDetails = (record, showStatus = false) => (
         <div>
-            <div style={{ fontWeight: 700, color: colors.primary, fontSize: '0.92rem' }}>
-                {record.patient_name || "N/A"}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                <div style={{ fontWeight: 700, color: colors.primary, fontSize: '0.92rem', lineHeight: 1.25 }}>
+                    {record.patient_name || "N/A"}
+                </div>
+                {showStatus && (
+                    <StatusBadge $status={record.status} style={{ padding: '2px 8px', fontSize: '0.66rem', flexShrink: 0 }}>
+                        {record.status || "Pending"}
+                    </StatusBadge>
+                )}
             </div>
             <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
                 UHID: <strong>{record.uhid}</strong>
@@ -522,6 +590,7 @@ const DoctorFeeCuts = () => {
     const renderBillingExpenses = (record) => {
         const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
         const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
+        const isInsurance = String(record.customer_type || "").toUpperCase().includes("INSURANCE");
         return (
             <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
@@ -544,6 +613,23 @@ const DoctorFeeCuts = () => {
                     <span style={{ fontWeight: 700, color: colors.textMain }}>Net Bill:</span>
                     <span style={{ fontWeight: 700, color: '#2563eb', textAlign: 'right' }}>₹{netBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
+
+                {isInsurance && (
+                    <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #fed7aa', background: '#fff7ed', padding: '5px 6px', borderRadius: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                            <span style={{ color: '#c2410c', fontWeight: 600 }}>Insurance Advance:</span>
+                            <span style={{ fontWeight: 700, color: '#c2410c', textAlign: 'right' }}>₹{parseFloat(record.insurance_advance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                            <span style={{ color: '#15803d', fontWeight: 600 }}>Approved Amount:</span>
+                            <span style={{ fontWeight: 700, color: '#15803d', textAlign: 'right' }}>₹{parseFloat(record.insurance_approved_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ color: '#dc2626', fontWeight: 600 }}>Refund:</span>
+                            <span style={{ fontWeight: 700, color: '#dc2626', textAlign: 'right' }}>₹{parseFloat(record.insurance_refund || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                    </div>
+                )}
 
                 {record.discharge_doctor_fees && record.discharge_doctor_fees.length > 0 && (
                     <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }}>
@@ -756,84 +842,136 @@ const DoctorFeeCuts = () => {
         </div>
     );
 
-    const renderActionButtons = (record, fullWidth = false) => (
-        <div style={{ display: 'flex', gap: 8, width: fullWidth ? '100%' : 'auto', justifyContent: 'center' }}>
-            {canApprove && (
-                <Button
-                    type="primary"
-                    icon={<FaCheck />}
-                    loading={approvingIp === record.ipNumber}
-                    onClick={() => handleApprove(record)}
+    const renderActionButtons = (record, fullWidth = false) => {
+        if (!fullWidth) {
+            return (
+                <div
                     style={{
-                        flex: fullWidth ? 1 : undefined,
-                        height: fullWidth ? 38 : undefined,
-                        background: record.status === "Approved" ? '#16a34a' : colors.primary,
-                        borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
-                        borderRadius: 6,
-                        fontWeight: 600
+                        display: 'inline-flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '6px',
+                        borderRadius: 12,
+                        background: 'rgba(255, 255, 255, 0.72)',
+                        border: '1px solid rgba(148, 163, 184, 0.28)',
+                        boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06)'
                     }}
                 >
-                    {record.status === "Approved" ? "Approved" : "Approve"}
+                    {canApprove && (
+                        <Tooltip title={record.status === "Approved" ? "Approved" : "Approve Fee Cut"} placement="left">
+                            <Button
+                                type="primary"
+                                icon={<FaCheck />}
+                                loading={approvingIp === record.ipNumber}
+                                onClick={() => handleApprove(record)}
+                                aria-label="Approve"
+                                style={{
+                                    width: 36,
+                                    height: 36,
+                                    padding: 0,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    background: record.status === "Approved" ? '#16a34a' : colors.primary,
+                                    borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
+                                    borderRadius: 9,
+                                    boxShadow: '0 2px 4px rgba(13, 148, 136, 0.25)'
+                                }}
+                            />
+                        </Tooltip>
+                    )}
+                    <Tooltip title="Print Summary" placement="left">
+                        <Button
+                            icon={<FaPrint />}
+                            onClick={() => handlePrint(record)}
+                            aria-label="Print Summary"
+                            style={{
+                                width: 36,
+                                height: 36,
+                                padding: 0,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderRadius: 9,
+                                color: '#475569',
+                                borderColor: '#cbd5e1',
+                                background: '#fff'
+                            }}
+                        />
+                    </Tooltip>
+                </div>
+            );
+        }
+
+        return (
+            <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'center' }}>
+                {canApprove && (
+                    <Button
+                        type="primary"
+                        icon={<FaCheck />}
+                        loading={approvingIp === record.ipNumber}
+                        onClick={() => handleApprove(record)}
+                        style={{
+                            flex: 1,
+                            height: 38,
+                            background: record.status === "Approved" ? '#16a34a' : colors.primary,
+                            borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
+                            borderRadius: 6,
+                            fontWeight: 600
+                        }}
+                    >
+                        {record.status === "Approved" ? "Approved" : "Approve"}
+                    </Button>
+                )}
+                <Button
+                    icon={<FaPrint />}
+                    onClick={() => handlePrint(record)}
+                    style={{
+                        height: 38,
+                        minWidth: 44,
+                        borderRadius: 6,
+                        color: '#64748b'
+                    }}
+                    title="Print Summary"
+                >
+                    Print
                 </Button>
-            )}
-            <Button
-                icon={<FaPrint />}
-                onClick={() => handlePrint(record)}
-                style={{
-                    height: fullWidth ? 38 : undefined,
-                    minWidth: fullWidth ? 44 : undefined,
-                    borderRadius: 6,
-                    color: '#64748b'
-                }}
-                title="Print Summary"
-            >
-                {fullWidth ? "Print" : null}
-            </Button>
-        </div>
-    );
+            </div>
+        );
+    };
 
     const columns = [
         {
             title: "Patient Details",
             key: "patient",
-            width: 220,
-            render: (text, record) => renderPatientDetails(record)
+            width: 215,
+            render: (text, record) => renderPatientDetails(record, true)
         },
         {
             title: "Billing & Expense Details",
             key: "billing_expenses",
-            width: 270,
+            width: 250,
             render: (text, record) => renderBillingExpenses(record)
         },
         {
             title: "Doctor Fee Requested (₹)",
             key: "doctor_fee_requested",
-            width: 320,
+            width: 265,
             render: (text, record) => renderRequestedFee(record)
         },
         ...(canApprove ? [{
             title: "Doctor Fee Approved (₹)",
             key: "doctor_fee_approved",
-            width: 320,
+            width: 265,
             render: (text, record) => renderApprovedFee(record)
         }] : []),
-        {
-            title: "Status",
-            key: "status",
-            align: 'center',
-            width: 110,
-            render: (text, record) => (
-                <StatusBadge $status={record.status}>
-                    {record.status || "Pending"}
-                </StatusBadge>
-            )
-        },
         {
             title: "Action",
             key: "action",
             align: 'center',
             fixed: isMobile ? undefined : 'right',
-            width: 160,
+            width: 68,
             render: (text, record) => renderActionButtons(record, false)
         }
     ];
@@ -879,44 +1017,39 @@ const DoctorFeeCuts = () => {
                                 style={{ height: 38, borderRadius: 6 }}
                             />
                         </Col>
-                        <Col xs={24} sm={12} md={filterCustomerType === "Insurance" ? 3 : 4}>
+                        <Col xs={24} sm={12} md={3}>
                             <FormLabel>Customer Type</FormLabel>
                             <Select
                                 style={{ width: '100%', height: 38 }}
                                 value={filterCustomerType}
-                                onChange={(val) => {
-                                    setFilterCustomerType(val);
-                                    if (val !== "Insurance") {
-                                        setFilterCompany("ALL");
-                                    }
-                                }}
+                                onChange={(val) => setFilterCustomerType(val)}
                             >
                                 <Option value="ALL">ALL TYPES</Option>
                                 <Option value="General">General</Option>
+                                <Option value="General IP">General IP</Option>
+                                <Option value="Self Package">Self Package</Option>
                                 <Option value="Insurance">Insurance</Option>
                                 <Option value="Corporate">Corporate</Option>
                             </Select>
                         </Col>
-                        {filterCustomerType === "Insurance" && (
-                            <Col xs={24} sm={12} md={4}>
-                                <FormLabel>Insurance Company</FormLabel>
-                                <Select
-                                    style={{ width: '100%', height: 38 }}
-                                    value={filterCompany}
-                                    onChange={setFilterCompany}
-                                    showSearch
-                                    optionFilterProp="children"
-                                >
-                                    <Option value="ALL">ALL COMPANIES</Option>
-                                    {providers.map(p => (
-                                        <Option key={p.company_code || p.id} value={p.company_name}>
-                                            {p.company_name} ({p.company_code})
-                                        </Option>
-                                    ))}
-                                </Select>
-                            </Col>
-                        )}
-                        <Col xs={24} sm={12} md={filterCustomerType === "Insurance" ? 3 : 4}>
+                        <Col xs={24} sm={12} md={4}>
+                            <FormLabel>Company Name</FormLabel>
+                            <Select
+                                style={{ width: '100%', height: 38 }}
+                                value={filterCompany}
+                                onChange={setFilterCompany}
+                                showSearch
+                                optionFilterProp="children"
+                            >
+                                <Option value="ALL">ALL COMPANIES</Option>
+                                {providers.map(p => (
+                                    <Option key={p.company_code || p.id} value={p.company_name}>
+                                        {p.company_name} ({p.company_code})
+                                    </Option>
+                                ))}
+                            </Select>
+                        </Col>
+                        <Col xs={24} sm={12} md={3}>
                             <FormLabel>Status</FormLabel>
                             <Select
                                 style={{ width: '100%', height: 38 }}
@@ -928,7 +1061,7 @@ const DoctorFeeCuts = () => {
                                 <Option value="Requested">Requested</Option>
                             </Select>
                         </Col>
-                        <Col xs={24} sm={16} md={filterCustomerType === "Insurance" ? 5 : 6}>
+                        <Col xs={24} sm={16} md={5}>
                             <FormLabel>Search Patient</FormLabel>
                             <Input
                                 placeholder="Search by IP Number, UHID, Name…"
@@ -943,7 +1076,7 @@ const DoctorFeeCuts = () => {
                                 style={{ height: 38, borderRadius: 6 }}
                             />
                         </Col>
-                        <Col xs={24} sm={8} md={filterCustomerType === "Insurance" ? 3 : 3} style={{ textAlign: 'right' }}>
+                        <Col xs={24} sm={8} md={3} style={{ textAlign: 'right' }}>
                             <ActionButton
                                 type="primary"
                                 icon={<FaSync />}
@@ -962,10 +1095,24 @@ const DoctorFeeCuts = () => {
                     style={{ borderRadius: 12, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
                     styles={{ body: { padding: isMobile ? 12 : 24 } }}
                 >
-                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <span style={{ fontWeight: 700, fontSize: '1rem', color: colors.textMain }}>
-                            Admitted Patients List ({admittedPatients.length})
+                            Discharged Patient List ({admittedPatients.length})
                         </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: '0.78rem', fontWeight: 600 }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#ffedd5', border: '1px solid #fdba74', color: '#9a3412', padding: '2px 10px', borderRadius: 20 }}>
+                                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#ea580c', display: 'inline-block' }} />
+                                Insurance
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#d1fae5', border: '1px solid #6ee7b7', color: '#065f46', padding: '2px 10px', borderRadius: 20 }}>
+                                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#059669', display: 'inline-block' }} />
+                                General / Self Package
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#ede9fe', border: '1px solid #c4b5fd', color: '#5b21b6', padding: '2px 10px', borderRadius: 20 }}>
+                                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#7c3aed', display: 'inline-block' }} />
+                                General IP
+                            </span>
+                        </div>
                     </div>
                     {isMobile ? (
                         <Spin spinning={loading}>
@@ -973,35 +1120,38 @@ const DoctorFeeCuts = () => {
                                 <Empty description="No matching patients found" style={{ padding: '24px 0' }} />
                             ) : (
                                 <>
-                                    {pagedMobilePatients.map(record => (
-                                        <MobilePatientCard key={record.ipNumber}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
-                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                    {renderPatientDetails(record)}
+                                    {pagedMobilePatients.map(record => {
+                                        const rowTheme = getRowHighlightColors(record.customer_type);
+                                        return (
+                                            <MobilePatientCard key={record.ipNumber} $bg={rowTheme.bg} $border={rowTheme.border} $accent={rowTheme.accent}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        {renderPatientDetails(record)}
+                                                    </div>
+                                                    <StatusBadge $status={record.status} style={{ flexShrink: 0 }}>
+                                                        {record.status || "Pending"}
+                                                    </StatusBadge>
                                                 </div>
-                                                <StatusBadge $status={record.status} style={{ flexShrink: 0 }}>
-                                                    {record.status || "Pending"}
-                                                </StatusBadge>
-                                            </div>
 
-                                            <MobileSectionLabel>Billing &amp; Expense Details</MobileSectionLabel>
-                                            {renderBillingExpenses(record)}
+                                                <MobileSectionLabel>Billing &amp; Expense Details</MobileSectionLabel>
+                                                {renderBillingExpenses(record)}
 
-                                            <MobileSectionLabel>Doctor Fee Requested (₹)</MobileSectionLabel>
-                                            {renderRequestedFee(record)}
+                                                <MobileSectionLabel>Doctor Fee Requested (₹)</MobileSectionLabel>
+                                                {renderRequestedFee(record)}
 
-                                            {canApprove && (
-                                                <>
-                                                    <MobileSectionLabel>Doctor Fee Approved (₹)</MobileSectionLabel>
-                                                    {renderApprovedFee(record)}
-                                                </>
-                                            )}
+                                                {canApprove && (
+                                                    <>
+                                                        <MobileSectionLabel>Doctor Fee Approved (₹)</MobileSectionLabel>
+                                                        {renderApprovedFee(record)}
+                                                    </>
+                                                )}
 
-                                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
-                                                {renderActionButtons(record, true)}
-                                            </div>
-                                        </MobilePatientCard>
-                                    ))}
+                                                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+                                                    {renderActionButtons(record, true)}
+                                                </div>
+                                            </MobilePatientCard>
+                                        );
+                                    })}
                                     <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
                                         <Pagination
                                             current={mobilePage}
@@ -1019,14 +1169,17 @@ const DoctorFeeCuts = () => {
                             )}
                         </Spin>
                     ) : (
-                        <Table
-                            dataSource={admittedPatients}
-                            columns={columns}
-                            rowKey="ipNumber"
-                            loading={loading}
-                            pagination={{ pageSize: 10, showSizeChanger: true }}
-                            scroll={{ x: 1550 }}
-                        />
+                        <StyledTableWrapper>
+                            <Table
+                                dataSource={admittedPatients}
+                                columns={columns}
+                                rowKey="ipNumber"
+                                rowClassName={(record) => getRowHighlightColors(record.customer_type).className}
+                                loading={loading}
+                                pagination={{ pageSize: 10, showSizeChanger: true }}
+                                scroll={{ x: 1063 }}
+                            />
+                        </StyledTableWrapper>
                     )}
                 </Card>
             </Container>
