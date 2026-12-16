@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import * as XLSX from 'xlsx';
 import { 
     Package, Search, RefreshCw, Printer, Download, 
-    ArrowUpDown, ChevronLeft, ChevronRight, AlertCircle,
+    ArrowUpDown, ArrowLeft, ChevronLeft, ChevronRight, AlertCircle,
     Layers, DollarSign, Box
 } from 'lucide-react';
 import apiRequest from '../../Auth/apiRequest';
@@ -25,6 +26,7 @@ import {
 } from '../GlobalStyles';
 
 const StoresItemMasterStockReport = ({ department: propDepartment = '', departmentName: propDepartmentName = '', isModalView = false, onClose }) => {
+    const navigate = useNavigate();
     const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
 
     // Filter states
@@ -104,13 +106,15 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
             const res = await apiRequest(`${getBaseUrl.replace(/\/$/, '')}/stores-item-master-stock-report/${queryString}`);
 
             if (res && res.success) {
-                setItemsList(res.data || []);
-                setSummary(res.summary || {
+                const payload = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
+                const summaryObj = res.data?.summary || res.summary || {
                     total_items: 0,
                     total_stock_units: 0,
                     total_sales_value: 0,
                     total_purchase_value: 0
-                });
+                };
+                setItemsList(payload);
+                setSummary(summaryObj);
             } else {
                 setItemsList([]);
                 setSummary({ total_items: 0, total_stock_units: 0, total_sales_value: 0, total_purchase_value: 0 });
@@ -126,7 +130,7 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
 
     // Client-side quick filter & sort
     const filteredItems = useMemo(() => {
-        let list = [...itemsList];
+        let list = Array.isArray(itemsList) ? [...itemsList] : [];
         if (searchTerm.trim()) {
             const term = searchTerm.toLowerCase().trim();
             list = list.filter(item => 
@@ -181,7 +185,6 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
             'SL NO': idx + 1,
             'ITEM ID': item.item_id,
             'ITEM NAME': item.item_name,
-            'DEPARTMENT': item.department,
             'CATEGORY': item.category,
             'GROUP': item.group,
             'HSN': item.hsn,
@@ -197,7 +200,6 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
             'SL NO': '',
             'ITEM ID': '',
             'ITEM NAME': 'TOTAL',
-            'DEPARTMENT': '',
             'CATEGORY': '',
             'GROUP': '',
             'HSN': '',
@@ -406,13 +408,22 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
             <Container>
                 {/* Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
-                    <div>
-                        <h1 style={{ margin: 0, color: '#0c4a6e', fontSize: '1.75rem', fontWeight: '850', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <Package size={28} color="#0284c7" /> Stores Item Master Stock Listing
-                        </h1>
-                        <p style={{ margin: '4px 0 0 0', color: colors.textMuted, fontSize: '0.88rem' }}>
-                            Comprehensive store stock inventory listing with Stock Qty, MRP, Sales Value, and Purchase Value.
-                        </p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <Button
+                            onClick={() => (isModalView && onClose ? onClose() : navigate(-1))}
+                            style={{ background: '#f1f5f9', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: '600', cursor: 'pointer' }}
+                            title="Back"
+                        >
+                            <ArrowLeft size={16} /> Back
+                        </Button>
+                        <div>
+                            <h1 style={{ margin: 0, color: '#0c4a6e', fontSize: '1.75rem', fontWeight: '850', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <Package size={28} color="#0284c7" /> Stores Item Master Stock Listing
+                            </h1>
+                            <p style={{ margin: '4px 0 0 0', color: colors.textMuted, fontSize: '0.88rem' }}>
+                                Comprehensive store stock inventory listing with Stock Qty, MRP, Sales Value, and Purchase Value.
+                            </p>
+                        </div>
                     </div>
 
                     <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -645,14 +656,6 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
                                         </div>
                                     </Th>
                                     <Th 
-                                        onClick={() => handleSort('department')}
-                                        style={{ textAlign: 'left', padding: '10px 12px', cursor: 'pointer', minWidth: '130px' }}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            DEPARTMENT <ArrowUpDown size={13} color="#94a3b8" />
-                                        </div>
-                                    </Th>
-                                    <Th 
                                         onClick={() => handleSort('stock')}
                                         style={{ textAlign: 'right', padding: '10px 14px', cursor: 'pointer', width: '100px' }}
                                     >
@@ -689,7 +692,7 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={7} style={{ textAlign: 'center', padding: '40px 10px', color: '#64748b' }}>
+                                        <td colSpan={6} style={{ textAlign: 'center', padding: '40px 10px', color: '#64748b' }}>
                                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                                                 <RefreshCw size={24} className="spin" color="#0284c7" />
                                                 <span>Loading Stores Stock Listing...</span>
@@ -698,7 +701,7 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
                                     </tr>
                                 ) : paginatedItems.length === 0 ? (
                                     <tr>
-                                        <td colSpan={7} style={{ textAlign: 'center', padding: '40px 10px', color: '#94a3b8' }}>
+                                        <td colSpan={6} style={{ textAlign: 'center', padding: '40px 10px', color: '#94a3b8' }}>
                                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
                                                 <AlertCircle size={26} color="#cbd5e1" />
                                                 <span style={{ fontWeight: '600' }}>No records found matching filters.</span>
@@ -721,9 +724,6 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
                                                         ID: {item.item_id} {item.hsn && item.hsn !== '—' ? `| HSN: ${item.hsn}` : ''}
                                                     </div>
                                                 </Td>
-                                                <Td style={{ padding: '9px 12px', color: '#334155' }}>
-                                                    {item.department}
-                                                </Td>
                                                 <Td style={{ textAlign: 'right', padding: '9px 14px', fontWeight: '800', color: item.stock > 0 ? '#059669' : '#dc2626' }}>
                                                     {item.stock}
                                                 </Td>
@@ -744,7 +744,7 @@ const StoresItemMasterStockReport = ({ department: propDepartment = '', departme
                             {!loading && filteredItems.length > 0 && (
                                 <tfoot>
                                     <tr style={{ background: '#f8fafc', borderTop: '2px solid #cbd5e1', fontWeight: '800' }}>
-                                        <td colSpan={3} style={{ textAlign: 'right', padding: '12px 14px', color: '#0f172a', fontSize: '0.9rem' }}>
+                                        <td colSpan={2} style={{ textAlign: 'right', padding: '12px 14px', color: '#0f172a', fontSize: '0.9rem' }}>
                                             TOTAL:
                                         </td>
                                         <td style={{ textAlign: 'right', padding: '12px 14px', color: '#059669', fontSize: '0.95rem' }}>
