@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { toast } from 'react-toastify';
-import { fetchUserPermissions, updateUserPermissions, fetchAllEmployees, fetchSidebarMapping, fetchOutlets } from './apiRequest';
+import apiRequest, { fetchUserPermissions, updateUserPermissions, fetchAllEmployees, fetchSidebarMapping, fetchOutlets } from './apiRequest';
 import { PAGE_PERMISSIONS } from './FrontendPageMapping';
 import { FiSave, FiSearch, FiCheck, FiShield, FiCopy, FiX, FiCheckCircle, FiRefreshCw, FiArrowRight } from 'react-icons/fi';
 
@@ -691,6 +691,8 @@ const UserPermissionManager = () => {
   const [selectedSubPerms, setSelectedSubPerms] = useState({});
   const [selectedPageOutlets, setSelectedPageOutlets] = useState({});
   const [allOutletsList, setAllOutletsList] = useState([]);
+  const [nursingStationsList, setNursingStationsList] = useState([]);
+  const [assignedNursingStations, setAssignedNursingStations] = useState([]);
   const [legacyPermissions, setLegacyPermissions] = useState({});
   const [empPermissionsMap, setEmpPermissionsMap] = useState({});
   const [pageSearchTerm, setPageSearchTerm] = useState("");
@@ -711,14 +713,21 @@ const UserPermissionManager = () => {
     const init = async () => {
       setIsLoadingList(true);
       try {
-        const [empData, sidebar, outletsRes] = await Promise.all([
+        const [empData, sidebar, outletsRes, wardsRes] = await Promise.all([
           fetchAllEmployees(),
           fetchSidebarMapping(),
-          fetchOutlets()
+          fetchOutlets(),
+          apiRequest(`${process.env.REACT_APP_BACKEND_HMS_BASE_URL}get_wards_list/`, "GET").catch(() => null),
         ]);
         setEmployees(empData || []);
         setSidebarData(sidebar || []);
         setAllOutletsList(Array.isArray(outletsRes) ? outletsRes : []);
+        const rawWards = Array.isArray(wardsRes?.data?.data)
+          ? wardsRes.data.data
+          : Array.isArray(wardsRes?.data)
+          ? wardsRes.data
+          : [];
+        setNursingStationsList(rawWards.map(w => w.ward_name || w.nursing_station_name).filter(Boolean));
 
         const initialMap = {};
         (empData || []).forEach(emp => {
@@ -923,6 +932,7 @@ const UserPermissionManager = () => {
           setPermissions(Array.from(activePageIds));
           setSelectedSubPerms(sub);
           setSelectedPageOutlets(subOutlets);
+          setAssignedNursingStations(Array.isArray(response.assigned_nursing_stations) ? response.assigned_nursing_stations : []);
           setLegacyPermissions(legacy);
           setEmpPermissionsMap(prev => ({
             ...prev,
@@ -1128,7 +1138,8 @@ const UserPermissionManager = () => {
         allowedPagesObj, 
         activePageIds, 
         Array.from(hmsOutlets),
-        pageOutletsToSave
+        pageOutletsToSave,
+        isWardManagementEnabled ? assignedNursingStations : []
       );
       if (result.success || result.message) {
         toast.success("Permissions saved successfully!");
@@ -1240,7 +1251,8 @@ const UserPermissionManager = () => {
           sourcePermsRes.allowed_pages || {},
           sourcePermsRes.hms_pages || [],
           sourcePermsRes.hms_outlets || [],
-          sourcePermsRes.page_outlets || {}
+          sourcePermsRes.page_outlets || {},
+          sourcePermsRes.assigned_nursing_stations || []
         );
       }
 
@@ -1253,6 +1265,21 @@ const UserPermissionManager = () => {
       toast.error("Failed to copy permissions");
     }
   };
+
+  const isWardManagementEnabled = useMemo(() => {
+    if (!sidebarData || !Array.isArray(permissions)) return false;
+    return sidebarData.some(group =>
+      (group.pages || []).some(page => {
+        const route = String(page.route || "").toLowerCase();
+        const name = String(page.pageName || page.name || "").toLowerCase();
+        const isWardPage =
+          route === "/wardrequest" ||
+          route.includes("wardrequest") ||
+          name.includes("ward management");
+        return isWardPage && permissions.includes(page.page_id);
+      })
+    );
+  }, [sidebarData, permissions]);
 
   const totalPagesCount = useMemo(() => {
     return Object.values(groupedPermissions).reduce((acc, list) => acc + list.length, 0);
@@ -1401,6 +1428,42 @@ const UserPermissionManager = () => {
               </SmallSearchInput>
             </div>
           </SelectedEmpHeader>
+
+          {isWardManagementEnabled && nursingStationsList.length > 0 && (
+            <div style={{ padding: '10px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', marginRight: '4px' }}>
+                Ward / Floor Access:
+              </span>
+              <OutletActionPill
+                type="button"
+                $active={assignedNursingStations.length === 0 || assignedNursingStations.includes('ALL')}
+                onClick={() => setAssignedNursingStations(['ALL'])}
+              >
+                All Floors
+              </OutletActionPill>
+              {nursingStationsList.map((stName) => {
+                const isAct = assignedNursingStations.includes(stName);
+                return (
+                  <OutletActionPill
+                    key={stName}
+                    type="button"
+                    $active={isAct}
+                    onClick={() => {
+                      setAssignedNursingStations((prev) => {
+                        const clean = prev.filter((x) => x !== 'ALL');
+                        return clean.includes(stName)
+                          ? clean.filter((x) => x !== stName)
+                          : [...clean, stName];
+                      });
+                    }}
+                  >
+                    {isAct && <FiCheck size={10} style={{ marginRight: '3px' }} />}
+                    {stName}
+                  </OutletActionPill>
+                );
+              })}
+            </div>
+          )}
 
           <PermissionsScrollArea>
             {isLoadingPerms ? (

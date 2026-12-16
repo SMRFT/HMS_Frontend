@@ -1279,11 +1279,24 @@ const WardRequest = () => {
   const [viewMode, setViewMode] = useState("grid"); // "grid" or "list"
   const [loading, setLoading] = useState(false);
 
+  const assignedStations = React.useMemo(() => {
+    try {
+      const raw = localStorage.getItem("assigned_nursing_stations");
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map(s => String(s || "").trim()).filter(s => s && s.toUpperCase() !== "ALL");
+    } catch {
+      return [];
+    }
+  }, []);
+
   // Advanced Filters Drawer State
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [selectedNursingStation, setSelectedNursingStation] = useState("ALL");
+  const [selectedNursingStation, setSelectedNursingStation] = useState(() =>
+    assignedStations.length === 1 ? assignedStations[0] : "ALL"
+  );
   const [selectedDoctor, setSelectedDoctor] = useState("ALL");
   const [selectedPayment, setSelectedPayment] = useState("ALL");
   const [selectedWardStatus, setSelectedWardStatus] = useState("ALL");
@@ -2038,10 +2051,17 @@ const WardRequest = () => {
             onChange={e => setSelectedNursingStation(e.target.value)}
           >
             <option value="ALL">All Stations</option>
-            {availableNursingStations.filter(ns => ns !== "ALL").map(ns => (
-              <option key={ns} value={ns}>{ns}</option>
-            ))}
+            {availableNursingStations
+              .filter(ns => ns !== "ALL")
+              .map(ns => (
+                <option key={ns} value={ns}>{ns}</option>
+              ))}
           </select>
+          {assignedStations.length > 0 && (
+            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0f766e", background: "#f0fdfa", border: "1px solid #99f6e4", padding: "3px 8px", borderRadius: "999px", marginLeft: "6px" }}>
+              Request Floor: {assignedStations.join(", ")}
+            </span>
+          )}
         </div>
 
         <div className="search-wrapper">
@@ -2891,6 +2911,19 @@ const WardRequest = () => {
             <div className="submodal-body">
               <LabWardRequest
                 patient={selectedPatient}
+                isNewRequestRestricted={
+                  assignedStations.length > 0 &&
+                  (() => {
+                    const rawStation = getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "";
+                    const ptStation = String(rawStation).trim().toLowerCase();
+                    return !ptStation || !assignedStations.some(s => s.toLowerCase() === ptStation);
+                  })()
+                }
+                restrictionMessage={
+                  assignedStations.length > 0
+                    ? `View-only: Patient is currently in ${getField(selectedPatient, "roomNo") || "another room"} (${getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "Unassigned Floor"}). Complete Room Shifting before raising new Lab requests.`
+                    : ""
+                }
                 onClose={() => setShowLabModal(false)}
                 onBack={() => {
                   setShowLabModal(false);
@@ -2935,6 +2968,19 @@ const WardRequest = () => {
             <div className="submodal-body">
               <MedicineWardRequest
                 patient={selectedPatient}
+                isNewRequestRestricted={
+                  assignedStations.length > 0 &&
+                  (() => {
+                    const rawStation = getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "";
+                    const ptStation = String(rawStation).trim().toLowerCase();
+                    return !ptStation || !assignedStations.some(s => s.toLowerCase() === ptStation);
+                  })()
+                }
+                restrictionMessage={
+                  assignedStations.length > 0
+                    ? `View-only: Patient is currently in ${getField(selectedPatient, "roomNo") || "another room"} (${getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "Unassigned Floor"}). Complete Room Shifting before raising new Pharmacy requests.`
+                    : ""
+                }
                 onClose={() => setShowMedicineModal(false)}
                 onBack={() => {
                   setShowMedicineModal(false);
@@ -2979,6 +3025,19 @@ const WardRequest = () => {
             <div className="submodal-body">
               <RadiologyWardRequest
                 patient={selectedPatient}
+                isNewRequestRestricted={
+                  assignedStations.length > 0 &&
+                  (() => {
+                    const rawStation = getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "";
+                    const ptStation = String(rawStation).trim().toLowerCase();
+                    return !ptStation || !assignedStations.some(s => s.toLowerCase() === ptStation);
+                  })()
+                }
+                restrictionMessage={
+                  assignedStations.length > 0
+                    ? `View-only: Patient is currently in ${getField(selectedPatient, "roomNo") || "another room"} (${getField(selectedPatient, "nursing_station") || selectedPatient.nursing_station || selectedPatient.nursingStation || "Unassigned Floor"}). Complete Room Shifting before raising new Radiology requests.`
+                    : ""
+                }
                 onClose={() => setShowRadiologyModal(false)}
                 onBack={() => {
                   setShowRadiologyModal(false);
