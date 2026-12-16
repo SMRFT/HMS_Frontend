@@ -538,7 +538,7 @@ const RoomDischargeCleaningChecklist = () => {
                         {r.bed_no ? ` · Bed ${r.bed_no}` : ""}
                       </Td>
                       <Td>
-                        {r.floor ? `Floor ${r.floor}` : "—"}
+                        {r.floor || "—"}
                         {r.room_category ? ` · ${r.room_category}` : ""}
                       </Td>
                       <Td>

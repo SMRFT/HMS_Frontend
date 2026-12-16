@@ -2704,9 +2704,14 @@ const DischargeBilling = () => {
 
         // Other pending investigations / procedures / laundry / kits / consultations
         const invBillNo = String(inv.invest_bill_no || "").trim();
+        const invDoc = String(inv.doctor || "").trim().toUpperCase();
         const exists = next.some(it => {
           const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
           if (itNameU !== invNameU) return false;
+          if (inv.source === "hospital_surgeryschedule_doctor") {
+            const itDoc = String(it.doctor || "").trim().toUpperCase();
+            if (itDoc !== invDoc) return false;
+          }
           const itBillNo = String(it.invest_bill_no || "").trim();
           if (invBillNo && itBillNo && invBillNo === itBillNo) return true;
           return Math.abs((parseFloat(it.amount) || 0) - invAmt) < 0.01;

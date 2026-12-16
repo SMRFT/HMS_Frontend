@@ -1873,7 +1873,13 @@ const GRNGeneration = () => {
   const handleGrnChange = (e) => {
     if(isVerified) return
     const {name,value} = e.target
-    setGrnData(p=>({...p,[name]:value}))
+    setGrnData(p => {
+      const next = { ...p, [name]: value }
+      if (name === "purchase_category" && String(value || "").trim().toUpperCase() !== "DRUG PURCHASE") {
+        next.payment_mode = "CHEQUE"
+      }
+      return next
+    })
   }
 
   const medicineOptions = useMemo(() => {
@@ -2468,8 +2474,13 @@ const GRNGeneration = () => {
                         name="payment_mode"
                         value={grnData.payment_mode || "CHEQUE"}
                         onChange={handleGrnChange}
-                        disabled
-                        style={{ fontSize: "0.8rem", background: "#f1f5f9", cursor: "not-allowed", color: colors.textMuted }}
+                        disabled={String(grnData.purchase_category || "").trim().toUpperCase() !== "DRUG PURCHASE" || isVerified}
+                        style={{
+                          fontSize: "0.8rem",
+                          ...(String(grnData.purchase_category || "").trim().toUpperCase() !== "DRUG PURCHASE" || isVerified
+                            ? { background: "#f1f5f9", cursor: "not-allowed", color: colors.textMuted }
+                            : {})
+                        }}
                       >
                         {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
                       </Select>
