@@ -721,8 +721,21 @@ const NormalBillSheet = ({
   // Sort displayItems: 1. Consultation, 2. Investigation/Lab/Radiology, 3. Medicine/Pharmacy, 4. Everything else
   displayItems.sort((a, b) => itemSortOrder(a.name) - itemSortOrder(b.name));
 
+  const pkgAmt = parseFloat(bill.package_amount) || 0;
+  if (pkgAmt > 0) {
+    const pkgRef = rawItems.find(it => String(it.package_name || it.itemName || "").trim()) || {};
+    const pkgLabel = String(pkgRef.itemName || pkgRef.package_name || "PACKAGE CHARGES").toUpperCase();
+    displayItems.length = 0;
+    displayItems.push({
+      name: pkgLabel,
+      subDesc: "",
+      qty: 1,
+      amount: pkgAmt,
+    });
+  }
+
   const itemsSum = displayItems.reduce((acc, it) => acc + (it.amount || 0), 0);
-  const totalAmt = Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
+  const totalAmt = pkgAmt > 0 ? pkgAmt : Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
   const advAmt = parseFloat(bill.advance_amount) || 0;
   const salesReturnAmt = parseFloat(bill.sales_return || bill.salesReturn || bill.ip_return || bill.ipReturn || 0) || 0;
   const discAmt = parseFloat(bill.discount_amount) ||
@@ -1253,6 +1266,20 @@ const InsuranceClaimSheet = ({
       amount: impAmt,
       quantity: 1,
       rate: impAmt
+    });
+  }
+
+  const pkgAmt = parseFloat(bill.package_amount) || 0;
+  if (pkgAmt > 0) {
+    IP_CATEGORIES.forEach(cat => { groups[cat] = []; });
+    const pkgRef = rawItems.find(it => String(it.package_name || it.itemName || "").trim()) || {};
+    groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
+      itemName: String(pkgRef.itemName || pkgRef.package_name || "PACKAGE CHARGES").toUpperCase(),
+      nabh_code: "-",
+      doctor: "",
+      amount: pkgAmt,
+      quantity: 1,
+      rate: pkgAmt,
     });
   }
 
