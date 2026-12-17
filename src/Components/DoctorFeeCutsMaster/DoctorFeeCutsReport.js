@@ -175,6 +175,7 @@ const DoctorFeeCutsReport = () => {
                                     <span style="padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; background: ${p.status === 'Approved' ? '#dcfce7' : '#fef3c7'}; color: ${p.status === 'Approved' ? '#166534' : '#92400e'};">
                                         ${p.status || 'Pending'}
                                     </span>
+                                    ${(p.approved_by_name || (p.approved_by && p.approved_by !== '-' ? p.approved_by : '')) ? `<div style="margin-top:3px; font-size:10px; color:#475569;">By: <strong style="color:#166534;">${p.approved_by_name || p.approved_by}</strong></div>` : ''}
                                 </td>
                             </tr>
                         `).join('')}
@@ -376,12 +377,22 @@ const DoctorFeeCutsReport = () => {
             dataIndex: "status",
             key: "status",
             align: 'center',
-            width: 110,
-            render: status => (
-                <Tag color={status === 'Approved' ? 'green' : status === 'Requested' ? 'orange' : 'default'} style={{ fontWeight: 700 }}>
-                    {status || 'Pending'}
-                </Tag>
-            )
+            width: 170,
+            render: (status, record) => {
+                const appBy = record.approved_by_name || (record.approved_by && record.approved_by !== '-' ? record.approved_by : '');
+                return (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                        <Tag color={status === 'Approved' ? 'green' : status === 'Requested' ? 'orange' : 'default'} style={{ fontWeight: 700, margin: 0 }}>
+                            {status || 'Pending'}
+                        </Tag>
+                        {appBy && (
+                            <div style={{ fontSize: '0.7rem', color: '#475569', lineHeight: 1.25 }}>
+                                Approved by: <strong style={{ color: '#15803d' }}>{appBy}</strong>
+                            </div>
+                        )}
+                    </div>
+                );
+            }
         }
     ];
 
