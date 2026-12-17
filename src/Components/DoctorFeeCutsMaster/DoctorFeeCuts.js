@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
     Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty, Tooltip
 } from "antd";
 import {
-    FaSearch, FaShieldAlt, FaCheck, FaSync, FaPrint, FaSave, FaUserMd, FaEdit
+    FaSearch, FaShieldAlt, FaCheck, FaSync, FaPrint, FaSave, FaUserMd, FaEdit, FaClock, FaPaperPlane, FaCheckCircle
 } from "react-icons/fa";
 import styled from "styled-components";
 import Swal from "sweetalert2";
@@ -161,13 +161,6 @@ const DoctorFeeCuts = () => {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    useEffect(() => {
-        const maxPage = Math.max(1, Math.ceil(admittedPatients.length / mobilePageSize));
-        if (mobilePage > maxPage) {
-            setMobilePage(maxPage);
-        }
-    }, [admittedPatients.length, mobilePage, mobilePageSize]);
-
     // Filters
     const [fromDate, setFromDate] = useState(dayjs().format("YYYY-MM-DD"));
     const [toDate, setToDate] = useState(dayjs().format("YYYY-MM-DD"));
@@ -177,6 +170,38 @@ const DoctorFeeCuts = () => {
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
     const requestSeqRef = useRef(0);
+
+    const statusCounts = useMemo(() => {
+        let pending = 0;
+        let requested = 0;
+        let approved = 0;
+        for (const r of admittedPatients) {
+            const st = String(r.status || "Pending").trim().toLowerCase();
+            if (st === "approved") approved += 1;
+            else if (st === "requested") requested += 1;
+            else pending += 1;
+        }
+        return { pending, requested, approved };
+    }, [admittedPatients]);
+
+    const filteredPatients = useMemo(() => {
+        if (!filterStatus || filterStatus === "ALL") {
+            return admittedPatients;
+        }
+        const target = filterStatus.toLowerCase();
+        return admittedPatients.filter(r => String(r.status || "Pending").trim().toLowerCase() === target);
+    }, [admittedPatients, filterStatus]);
+
+    useEffect(() => {
+        setMobilePage(1);
+    }, [filterStatus]);
+
+    useEffect(() => {
+        const maxPage = Math.max(1, Math.ceil(filteredPatients.length / mobilePageSize));
+        if (mobilePage > maxPage) {
+            setMobilePage(maxPage);
+        }
+    }, [filteredPatients.length, mobilePage, mobilePageSize]);
 
     // Debounce search input to avoid redundant API hits while typing
     useEffect(() => {
@@ -204,7 +229,7 @@ const DoctorFeeCuts = () => {
         const currentSeq = ++requestSeqRef.current;
         try {
             const activeSearch = overrideSearch !== null ? overrideSearch : debouncedSearchQuery;
-            const url = `${HmsBaseUrl}doctor-fee-admitted-patients/?from_date=${fromDate}&to_date=${toDate}&customer_type=${encodeURIComponent(filterCustomerType)}&company=${encodeURIComponent(filterCompany)}&status=${encodeURIComponent(filterStatus)}&search=${encodeURIComponent(activeSearch)}`;
+            const url = `${HmsBaseUrl}doctor-fee-admitted-patients/?from_date=${fromDate}&to_date=${toDate}&customer_type=${encodeURIComponent(filterCustomerType)}&company=${encodeURIComponent(filterCompany)}&status=ALL&search=${encodeURIComponent(activeSearch)}`;
             const res = await apiRequest(url, "GET");
             if (currentSeq !== requestSeqRef.current) {
                 // Ignore stale response
@@ -236,7 +261,7 @@ const DoctorFeeCuts = () => {
                 setLoading(false);
             }
         }
-    }, [HmsBaseUrl, fromDate, toDate, filterCustomerType, filterCompany, filterStatus, debouncedSearchQuery]);
+    }, [HmsBaseUrl, fromDate, toDate, filterCustomerType, filterCompany, debouncedSearchQuery]);
 
     useEffect(() => {
         fetchProviders();
@@ -444,82 +469,297 @@ const DoctorFeeCuts = () => {
     const handlePrint = (record) => {
         const printWindow = window.open('', '_blank');
 
+        const fmtMoney = (val) => parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const printSalesReturn = parseFloat(record.package_amount || 0) > 0 ? 0 : parseFloat(record.sales_return || 0);
+        const printNetAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0) - printSalesReturn;
+        const isInsurancePrint = String(record.customer_type || "").toUpperCase().includes("INSURANCE");
+        const statusText = record.status || 'Pending';
+        const statusBg = statusText === 'Approved' ? '#dcfce7' : statusText === 'Requested' ? '#dbeafe' : '#fef3c7';
+        const statusColor = statusText === 'Approved' ? '#15803d' : statusText === 'Requested' ? '#1d4ed8' : '#b45309';
+
         const doctorsHtml = (record.doctor_breakdown && record.doctor_breakdown.length > 0)
             ? `
-                <table style="width:100%; border-collapse:collapse; margin-top:10px; font-size:13px;">
+                <table class="fee-table">
                     <thead>
-                        <tr style="background:#f1f5f9; text-align:left;">
-                            <th style="padding:6px; border:1px solid #cbd5e1;">Doctor Name</th>
-                            <th style="padding:6px; border:1px solid #cbd5e1;">Role</th>
-                            <th style="padding:6px; border:1px solid #cbd5e1; text-align:right;">Billed Fee</th>
-                            <th style="padding:6px; border:1px solid #cbd5e1; text-align:right;">Requested Fee</th>
-                            <th style="padding:6px; border:1px solid #cbd5e1; text-align:right;">Approved Fee</th>
+                        <tr>
+                            <th>Doctor Name</th>
+                            <th>Role</th>
+                            <th style="text-align:right;">Billed Fee</th>
+                            <th style="text-align:right;">Requested Fee</th>
+                            <th style="text-align:right;">Approved Fee</th>
                         </tr>
                     </thead>
                     <tbody>
                         ${record.doctor_breakdown.map(d => `
                             <tr>
-                                <td style="padding:6px; border:1px solid #e2e8f0; font-weight:600;">${d.doctor_name}</td>
-                                <td style="padding:6px; border:1px solid #e2e8f0;">${d.role}</td>
-                                <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">₹${parseFloat(d.doctor_fee || 0).toFixed(2)}</td>
-                                <td style="padding:6px; border:1px solid #e2e8f0; text-align:right;">₹${parseFloat(d.requested_amount || 0).toFixed(2)}</td>
-                                <td style="padding:6px; border:1px solid #e2e8f0; text-align:right; font-weight:700; color:#166534;">₹${parseFloat(d.approved_amount || 0).toFixed(2)}</td>
+                                <td style="font-weight:600; color:#0f172a;">${d.doctor_name}</td>
+                                <td style="color:#475569;">${d.role}</td>
+                                <td style="text-align:right;">₹${fmtMoney(d.doctor_fee)}</td>
+                                <td style="text-align:right; color:#0369a1; font-weight:600;">₹${fmtMoney(d.requested_amount)}</td>
+                                <td style="text-align:right; font-weight:700; color:#15803d;">₹${fmtMoney(d.approved_amount)}</td>
                             </tr>
                         `).join('')}
                     </tbody>
                 </table>
             `
-            : '';
+            : '<div class="empty-note">No individual doctor fee breakdown recorded</div>';
 
         printWindow.document.write(`
             <html>
                 <head>
                     <title>Doctor Fee Cuts Summary - ${record.ipNumber}</title>
                     <style>
-                        body { font-family: sans-serif; padding: 40px; color: #1e293b; }
-                        .header { text-align: center; border-bottom: 2px solid #0d9488; margin-bottom: 30px; padding-bottom: 10px; }
-                        .row { display: flex; margin-bottom: 12px; font-size: 14px; }
-                        .label { width: 220px; font-weight: bold; color: #475569; }
-                        .value { flex: 1; font-weight: 600; }
-                        .section-title { background: #f1f5f9; padding: 8px 12px; font-weight: bold; margin: 25px 0 15px 0; border-left: 4px solid #0d9488; }
+                        @page { size: A4; margin: 12mm; }
+                        * { box-sizing: border-box; }
+                        body {
+                            font-family: 'Segoe UI', Arial, sans-serif;
+                            padding: 18px 22px;
+                            margin: 0;
+                            color: #1e293b;
+                            font-size: 12.5px;
+                            line-height: 1.4;
+                            background: #ffffff;
+                            -webkit-print-color-adjust: exact;
+                            print-color-adjust: exact;
+                        }
+                        .header {
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: center;
+                            border-bottom: 2.5px solid #0d9488;
+                            padding-bottom: 10px;
+                            margin-bottom: 16px;
+                        }
+                        .header-left h2 {
+                            margin: 0;
+                            font-size: 19px;
+                            letter-spacing: 0.4px;
+                            color: #0f172a;
+                        }
+                        .header-left p {
+                            margin: 2px 0 0 0;
+                            font-size: 11.5px;
+                            font-weight: 700;
+                            color: #0d9488;
+                            letter-spacing: 0.8px;
+                        }
+                        .header-right {
+                            text-align: right;
+                            font-size: 11px;
+                            color: #64748b;
+                        }
+                        .status-pill {
+                            display: inline-block;
+                            padding: 3px 10px;
+                            border-radius: 999px;
+                            font-size: 11px;
+                            font-weight: 700;
+                            text-transform: uppercase;
+                            background: ${statusBg};
+                            color: ${statusColor};
+                            margin-bottom: 4px;
+                        }
+                        .two-col-grid {
+                            display: grid;
+                            grid-template-columns: 1fr 1fr;
+                            gap: 14px;
+                            margin-bottom: 16px;
+                            align-items: stretch;
+                        }
+                        .card {
+                            border: 1px solid #cbd5e1;
+                            border-radius: 8px;
+                            overflow: hidden;
+                            background: #ffffff;
+                        }
+                        .card-title {
+                            background: #f1f5f9;
+                            border-bottom: 1px solid #cbd5e1;
+                            border-left: 4px solid #0d9488;
+                            padding: 7px 11px;
+                            font-size: 11.5px;
+                            font-weight: 700;
+                            color: #0f172a;
+                            letter-spacing: 0.4px;
+                            text-transform: uppercase;
+                        }
+                        .card-body {
+                            padding: 10px 12px;
+                        }
+                        .kv-row {
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: flex-start;
+                            gap: 10px;
+                            padding: 4px 0;
+                            border-bottom: 1px dashed #e2e8f0;
+                            font-size: 12px;
+                        }
+                        .kv-row:last-child {
+                            border-bottom: none;
+                        }
+                        .kv-label {
+                            color: #475569;
+                            font-weight: 600;
+                            flex-shrink: 0;
+                        }
+                        .kv-value {
+                            font-weight: 600;
+                            color: #0f172a;
+                            text-align: right;
+                            word-break: break-word;
+                        }
+                        .net-row {
+                            margin-top: 6px;
+                            padding: 6px 8px;
+                            background: #eff6ff;
+                            border: 1px solid #bfdbfe;
+                            border-radius: 6px;
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: center;
+                            font-weight: 700;
+                            font-size: 12.5px;
+                            color: #1d4ed8;
+                        }
+                        .ins-box {
+                            margin-top: 8px;
+                            padding: 6px 8px;
+                            background: #fff7ed;
+                            border: 1px solid #fed7aa;
+                            border-radius: 6px;
+                        }
+                        .section-block {
+                            margin-bottom: 16px;
+                        }
+                        .fee-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            font-size: 12px;
+                        }
+                        .fee-table th {
+                            background: #f8fafc;
+                            color: #334155;
+                            font-weight: 700;
+                            padding: 7px 9px;
+                            border: 1px solid #cbd5e1;
+                            text-align: left;
+                        }
+                        .fee-table td {
+                            padding: 7px 9px;
+                            border: 1px solid #cbd5e1;
+                        }
+                        .empty-note {
+                            padding: 10px 12px;
+                            color: #64748b;
+                            font-style: italic;
+                            font-size: 12px;
+                        }
+                        .approval-grid {
+                            display: grid;
+                            grid-template-columns: 1fr 1fr;
+                            gap: 14px;
+                            padding: 10px 12px;
+                        }
+                        .approval-box {
+                            padding: 8px 10px;
+                            border-radius: 6px;
+                            border: 1px solid #e2e8f0;
+                            background: #f8fafc;
+                        }
+                        .signatures {
+                            margin-top: 42px;
+                            display: flex;
+                            justify-content: space-between;
+                            padding: 0 12px;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: #475569;
+                        }
+                        .sig-item {
+                            text-align: center;
+                            min-width: 150px;
+                            border-top: 1px solid #94a3b8;
+                            padding-top: 6px;
+                        }
                     </style>
                 </head>
                 <body>
                     <div class="header">
-                        <h2>SHANMUGA HOSPITAL</h2>
-                        <p style="margin:0;">DOCTOR FEE CUTS SUMMARY</p>
+                        <div class="header-left">
+                            <h2>SHANMUGA HOSPITAL</h2>
+                            <p>DOCTOR FEE CUTS SUMMARY</p>
+                        </div>
+                        <div class="header-right">
+                            <div class="status-pill">${statusText}</div>
+                            <div>Printed: ${dayjs().format('DD/MM/YYYY hh:mm A')}</div>
+                        </div>
                     </div>
-                    
-                    <div class="section-title">PATIENT & ADMISSION DETAILS</div>
-                    <div class="row"><div class="label">Patient Name:</div><div class="value">${record.patient_name || '-'}</div></div>
-                    <div class="row"><div class="label">UHID:</div><div class="value">${record.uhid || '-'}</div></div>
-                    <div class="row"><div class="label">IP Number:</div><div class="value">${record.ipNumber}</div></div>
-                    <div class="row"><div class="label">Customer Type:</div><div class="value">${record.customer_type || '-'}</div></div>
-                    <div class="row"><div class="label">Insurance Company:</div><div class="value">${record.company_name || '-'} (Code: ${record.company_code || 'N/A'})</div></div>
-                    
-                    <div class="section-title">BILLING & EXPENSE DETAILS</div>
-                    <div class="row"><div class="label">Total Amount:</div><div class="value">₹${parseFloat(record.total_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Discount Amount:</div><div class="value">₹${parseFloat(record.discount_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Medicines Expense:</div><div class="value" style="color:#6d28d9;">₹${parseFloat(record.medicines_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Implant Expense:</div><div class="value" style="color:#b45309;">₹${parseFloat(record.implant_amount || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Net Amount:</div><div class="value" style="color:#1d4ed8;">₹${(parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0)).toFixed(2)}</div></div>
-                    ${String(record.customer_type || "").toUpperCase().includes("INSURANCE") ? `
-                        <div class="row"><div class="label">Insurance Advance:</div><div class="value" style="color:#c2410c;">₹${parseFloat(record.insurance_advance || 0).toFixed(2)}</div></div>
-                        <div class="row"><div class="label">Approved Amount:</div><div class="value" style="color:#15803d;">₹${parseFloat(record.insurance_approved_amount || 0).toFixed(2)}</div></div>
-                        <div class="row"><div class="label">Refund:</div><div class="value" style="color:#dc2626;">₹${parseFloat(record.insurance_refund || 0).toFixed(2)}</div></div>
-                    ` : ''}
-                    
-                    <div class="section-title">DOCTORS FEE BREAKDOWN</div>
-                    ${doctorsHtml || '<div class="row"><div class="value">No individual doctor fee breakdown recorded</div></div>'}
 
-                    <div class="section-title">MANAGEMENT APPROVAL SUMMARY</div>
-                    <div class="row"><div class="label">Total Doctor Fee Requested:</div><div class="value">₹${parseFloat(record.doctor_fee_requested || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Total Doctor Fee Approved:</div><div class="value" style="color:#166534;">₹${parseFloat(record.doctor_fee_approved || 0).toFixed(2)}</div></div>
-                    <div class="row"><div class="label">Status:</div><div class="value">${record.status || 'Pending'}</div></div>
-                    
-                    <div style="margin-top: 80px; display: flex; justify-content: space-between;">
-                        <div>Prepared By</div>
-                        <div>Authorized Signatory</div>
+                    <div class="two-col-grid">
+                        <div class="card">
+                            <div class="card-title">Patient &amp; Admission Details</div>
+                            <div class="card-body">
+                                <div class="kv-row"><span class="kv-label">Patient Name</span><span class="kv-value">${record.patient_name || '-'}</span></div>
+                                <div class="kv-row"><span class="kv-label">UHID</span><span class="kv-value">${record.uhid || '-'}</span></div>
+                                <div class="kv-row"><span class="kv-label">IP Number</span><span class="kv-value">${record.ipNumber || '-'}</span></div>
+                                <div class="kv-row"><span class="kv-label">DOA</span><span class="kv-value">${(record.doa || record.admission_date) ? dayjs(record.doa || record.admission_date).format('DD/MM/YYYY') : '-'}</span></div>
+                                <div class="kv-row"><span class="kv-label">DOD</span><span class="kv-value">${(record.dod || record.discharge_date || record.bill_date) ? dayjs(record.dod || record.discharge_date || record.bill_date).format('DD/MM/YYYY') : '-'}</span></div>
+                                ${record.surgery_name ? `<div class="kv-row"><span class="kv-label">Surgery</span><span class="kv-value" style="color:#0f766e;">${record.surgery_name}</span></div>` : ''}
+                                ${record.diagnosis ? `<div class="kv-row"><span class="kv-label">Diagnosis</span><span class="kv-value">${record.diagnosis}</span></div>` : ''}
+                                <div class="kv-row"><span class="kv-label">Customer Type</span><span class="kv-value">${record.customer_type || '-'}</span></div>
+                                <div class="kv-row"><span class="kv-label">Company / Insurer</span><span class="kv-value">${record.company_name || '-'} (${record.company_code || 'N/A'})</span></div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-title">Billing &amp; Expense Details</div>
+                            <div class="card-body">
+                                <div class="kv-row"><span class="kv-label">Total Bill</span><span class="kv-value">₹${fmtMoney(record.total_amount)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Discount</span><span class="kv-value" style="color:#dc2626;">₹${fmtMoney(record.discount_amount)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Sales Return</span><span class="kv-value" style="color:#dc2626;">₹${fmtMoney(printSalesReturn)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Medicines Expense</span><span class="kv-value" style="color:#6d28d9;">₹${fmtMoney(record.medicines_amount)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Implant Expense</span><span class="kv-value" style="color:#b45309;">₹${fmtMoney(record.implant_amount)}</span></div>
+                                <div class="net-row">
+                                    <span>Net Bill Amount</span>
+                                    <span>₹${fmtMoney(printNetAmount)}</span>
+                                </div>
+                                ${isInsurancePrint ? `
+                                    <div class="ins-box">
+                                        <div class="kv-row"><span class="kv-label" style="color:#c2410c;">Insurance Advance</span><span class="kv-value" style="color:#c2410c;">₹${fmtMoney(record.insurance_advance)}</span></div>
+                                        <div class="kv-row"><span class="kv-label" style="color:#15803d;">Approved Amount</span><span class="kv-value" style="color:#15803d;">₹${fmtMoney(record.insurance_approved_amount)}</span></div>
+                                        <div class="kv-row"><span class="kv-label" style="color:#dc2626;">Refund</span><span class="kv-value" style="color:#dc2626;">₹${fmtMoney(record.insurance_refund)}</span></div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card section-block">
+                        <div class="card-title">Doctors Fee Breakdown</div>
+                        <div class="card-body" style="padding: 10px;">
+                            ${doctorsHtml}
+                        </div>
+                    </div>
+
+                    <div class="card section-block">
+                        <div class="card-title">Management Approval Summary</div>
+                        <div class="approval-grid">
+                            <div class="approval-box" style="border-color:#bae6fd; background:#f0f9ff;">
+                                <div class="kv-row"><span class="kv-label">Total Fee Requested</span><span class="kv-value" style="color:#0369a1; font-size:13px;">₹${fmtMoney(record.doctor_fee_requested)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Requested By</span><span class="kv-value">${record.requested_by_name || record.created_by || '-'}</span></div>
+                            </div>
+                            <div class="approval-box" style="border-color:#bbf7d0; background:#f0fdf4;">
+                                <div class="kv-row"><span class="kv-label">Total Fee Approved</span><span class="kv-value" style="color:#15803d; font-size:13px;">₹${fmtMoney(record.doctor_fee_approved)}</span></div>
+                                <div class="kv-row"><span class="kv-label">Approved By</span><span class="kv-value">${record.approved_by_name || record.approved_by || '-'}</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="signatures">
+                        <div class="sig-item">Prepared By</div>
+                        <div class="sig-item">Verified By</div>
+                        <div class="sig-item">Authorized Signatory</div>
                     </div>
                 </body>
             </html>
@@ -569,9 +809,14 @@ const DoctorFeeCuts = () => {
                     {record.customer_type}
                 </div>
             ) : null}
-            {(record.bill_date || record.scheduled_date || record.admission_date) && (
-                <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 2 }}>
-                    Date: {dayjs(record.bill_date || record.scheduled_date || record.admission_date).format('DD/MM/YYYY')}
+            {(record.doa || record.admission_date || record.dod || record.discharge_date || record.bill_date) && (
+                <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+                    {(record.doa || record.admission_date) && (
+                        <span><strong>DOA:</strong> {dayjs(record.doa || record.admission_date).format('DD/MM/YYYY')}</span>
+                    )}
+                    {(record.dod || record.discharge_date || record.bill_date) && (
+                        <span><strong>DOD:</strong> {dayjs(record.dod || record.discharge_date || record.bill_date).format('DD/MM/YYYY')}</span>
+                    )}
                 </div>
             )}
             {record.surgery_name ? (
@@ -589,17 +834,24 @@ const DoctorFeeCuts = () => {
 
     const renderBillingExpenses = (record) => {
         const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);
-        const netBillAmount = parseFloat(record.total_amount || 0) - parseFloat(record.discount_amount || 0);
+        const totalBillAmount = parseFloat(record.total_amount || 0);
+        const discountAmount = parseFloat(record.discount_amount || 0);
+        const salesReturnAmount = parseFloat(record.package_amount || 0) > 0 ? 0 : parseFloat(record.sales_return || 0);
+        const netBillAmount = totalBillAmount - discountAmount - salesReturnAmount;
         const isInsurance = String(record.customer_type || "").toUpperCase().includes("INSURANCE");
         return (
             <div style={{ fontSize: '0.82rem', background: '#fafafa', padding: '8px 10px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
                     <span style={{ color: colors.textMuted }}>Total Bill:</span>
-                    <span style={{ fontWeight: 600, textAlign: 'right' }}>₹{parseFloat(record.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>₹{totalBillAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
                     <span style={{ color: colors.textMuted }}>Discount:</span>
-                    <span style={{ fontWeight: 600, color: '#dc2626', textAlign: 'right' }}>₹{parseFloat(record.discount_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    <span style={{ fontWeight: 600, color: '#dc2626', textAlign: 'right' }}>₹{discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                    <span style={{ color: colors.textMuted }}>Sales Return:</span>
+                    <span style={{ fontWeight: 600, color: '#dc2626', textAlign: 'right' }}>₹{salesReturnAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, background: '#f5f3ff', padding: '2px 6px', borderRadius: 4 }}>
                     <span style={{ color: '#6d28d9', fontWeight: 600 }}>💊 Medicines:</span>
@@ -766,83 +1018,100 @@ const DoctorFeeCuts = () => {
                     )
                 )}
             </div>
-        </div>
-    );
-
-    const renderApprovedFee = (record) => (
-        <div>
-            <div style={{ marginBottom: 6 }}>
-                <Checkbox
-                    checked={record.same_as_requested}
-                    onChange={e => handleSameAsRequestedToggle(record.ipNumber, e.target.checked)}
-                    style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}
-                >
-                    Sanction Same as Requested
-                </Checkbox>
-            </div>
-
-            {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
-                <DoctorBreakdownBox style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <FaUserMd color="#15803d" /> Per-Doctor Approved Fees:
-                    </div>
-                    {record.doctor_breakdown.map((doc, idx) => (
-                        <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
-                            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2 }}>
-                                <span style={{ wordBreak: 'break-word' }}>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
-                                <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>Req: ₹{parseFloat(doc.requested_amount || 0).toFixed(0)}</span>
-                            </div>
-                            <Input
-                                type="number"
-                                prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
-                                min={0}
-                                placeholder="0.00"
-                                disabled={record.same_as_requested}
-                                value={doc.approved_amount !== undefined ? doc.approved_amount : ""}
-                                onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "approved_amount", e.target.value)}
-                                style={{
-                                    borderRadius: 4,
-                                    height: 32,
-                                    fontSize: '0.88rem',
-                                    fontWeight: 700,
-                                    color: '#15803d',
-                                    WebkitTextFillColor: '#15803d',
-                                    opacity: 1,
-                                    background: '#f0fdf4',
-                                    borderColor: '#86efac'
-                                }}
-                            />
-                        </div>
-                    ))}
-                </DoctorBreakdownBox>
-            ) : (
-                <Input
-                    type="number"
-                    prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
-                    min={0}
-                    placeholder="0.00"
-                    disabled={record.same_as_requested}
-                    value={record.doctor_fee_approved !== undefined ? record.doctor_fee_approved : ""}
-                    onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_approved", e.target.value)}
-                    style={{
-                        borderRadius: 6,
-                        fontWeight: 700,
-                        color: '#15803d',
-                        WebkitTextFillColor: '#15803d',
-                        opacity: 1,
-                        background: '#f0fdf4',
-                        borderColor: '#86efac'
-                    }}
-                />
+            {(record.requested_by_name || record.created_by) && (
+                <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: 4 }}>
+                    <span style={{ color: colors.textMuted }}>Requested By: </span>
+                    <strong style={{ color: '#0369a1' }}>{record.requested_by_name || record.created_by}</strong>
+                </div>
             )}
-
-            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', marginTop: 4 }}>
-                Total Approved: ₹{parseFloat(record.doctor_fee_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </div>
         </div>
     );
+
+    const renderApprovedFee = (record) => {
+        const isApproved = record.status === "Approved";
+        return (
+            <div>
+                <div style={{ marginBottom: 6 }}>
+                    <Checkbox
+                        checked={record.same_as_requested}
+                        disabled={isApproved}
+                        onChange={e => handleSameAsRequestedToggle(record.ipNumber, e.target.checked)}
+                        style={{ fontSize: '0.78rem', fontWeight: 700, color: isApproved ? '#94a3b8' : '#15803d' }}
+                    >
+                        Sanction Same as Requested
+                    </Checkbox>
+                </div>
+
+                {record.doctor_breakdown && record.doctor_breakdown.length > 0 ? (
+                    <DoctorBreakdownBox style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#15803d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <FaUserMd color="#15803d" /> Per-Doctor Approved Fees:
+                        </div>
+                        {record.doctor_breakdown.map((doc, idx) => (
+                            <div key={idx} style={{ marginBottom: 6, background: '#fff', padding: '4px 8px', borderRadius: 6, border: '1px solid #bbf7d0' }}>
+                                <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 2 }}>
+                                    <span style={{ wordBreak: 'break-word' }}>{doc.doctor_name} <span style={{ color: '#64748b', fontSize: '0.7rem' }}>({doc.role})</span></span>
+                                    <span style={{ color: '#0284c7', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>Req: ₹{parseFloat(doc.requested_amount || 0).toFixed(0)}</span>
+                                </div>
+                                <Input
+                                    type="number"
+                                    prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
+                                    min={0}
+                                    placeholder="0.00"
+                                    disabled={record.same_as_requested || isApproved}
+                                    value={doc.approved_amount !== undefined ? doc.approved_amount : ""}
+                                    onChange={e => handleDoctorAmountChange(record.ipNumber, doc.doctor_id, doc.role, "approved_amount", e.target.value)}
+                                    style={{
+                                        borderRadius: 4,
+                                        height: 32,
+                                        fontSize: '0.88rem',
+                                        fontWeight: 700,
+                                        color: '#15803d',
+                                        WebkitTextFillColor: '#15803d',
+                                        opacity: 1,
+                                        background: '#f0fdf4',
+                                        borderColor: '#86efac'
+                                    }}
+                                />
+                            </div>
+                        ))}
+                    </DoctorBreakdownBox>
+                ) : (
+                    <Input
+                        type="number"
+                        prefix={<span style={{ color: '#15803d', fontWeight: 700 }}>₹</span>}
+                        min={0}
+                        placeholder="0.00"
+                        disabled={record.same_as_requested || isApproved}
+                        value={record.doctor_fee_approved !== undefined ? record.doctor_fee_approved : ""}
+                        onChange={e => handleAmountChange(record.ipNumber, "doctor_fee_approved", e.target.value)}
+                        style={{
+                            borderRadius: 6,
+                            fontWeight: 700,
+                            color: '#15803d',
+                            WebkitTextFillColor: '#15803d',
+                            opacity: 1,
+                            background: '#f0fdf4',
+                            borderColor: '#86efac'
+                        }}
+                    />
+                )}
+
+                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', marginTop: 4 }}>
+                    Total Approved: ₹{parseFloat(record.doctor_fee_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+                {(record.approved_by_name || record.approved_by) && (
+                    <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: 4 }}>
+                        <span style={{ color: colors.textMuted }}>Approved By: </span>
+                        <strong style={{ color: '#15803d' }}>{record.approved_by_name || record.approved_by}</strong>
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     const renderActionButtons = (record, fullWidth = false) => {
+        const isApproved = record.status === "Approved";
         if (!fullWidth) {
             return (
                 <div
@@ -859,10 +1128,11 @@ const DoctorFeeCuts = () => {
                     }}
                 >
                     {canApprove && (
-                        <Tooltip title={record.status === "Approved" ? "Approved" : "Approve Fee Cut"} placement="left">
+                        <Tooltip title={isApproved ? "Already Approved" : "Approve Fee Cut"} placement="left">
                             <Button
                                 type="primary"
                                 icon={<FaCheck />}
+                                disabled={isApproved}
                                 loading={approvingIp === record.ipNumber}
                                 onClick={() => handleApprove(record)}
                                 aria-label="Approve"
@@ -873,10 +1143,11 @@ const DoctorFeeCuts = () => {
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    background: record.status === "Approved" ? '#16a34a' : colors.primary,
-                                    borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
+                                    background: isApproved ? '#cbd5e1' : colors.primary,
+                                    borderColor: isApproved ? '#cbd5e1' : colors.primary,
+                                    color: isApproved ? '#64748b' : '#fff',
                                     borderRadius: 9,
-                                    boxShadow: '0 2px 4px rgba(13, 148, 136, 0.25)'
+                                    boxShadow: isApproved ? 'none' : '0 2px 4px rgba(13, 148, 136, 0.25)'
                                 }}
                             />
                         </Tooltip>
@@ -910,18 +1181,20 @@ const DoctorFeeCuts = () => {
                     <Button
                         type="primary"
                         icon={<FaCheck />}
+                        disabled={isApproved}
                         loading={approvingIp === record.ipNumber}
                         onClick={() => handleApprove(record)}
                         style={{
                             flex: 1,
                             height: 38,
-                            background: record.status === "Approved" ? '#16a34a' : colors.primary,
-                            borderColor: record.status === "Approved" ? '#16a34a' : colors.primary,
+                            background: isApproved ? '#cbd5e1' : colors.primary,
+                            borderColor: isApproved ? '#cbd5e1' : colors.primary,
+                            color: isApproved ? '#64748b' : '#fff',
                             borderRadius: 6,
                             fontWeight: 600
                         }}
                     >
-                        {record.status === "Approved" ? "Approved" : "Approve"}
+                        {isApproved ? "Approved" : "Approve"}
                     </Button>
                 )}
                 <Button
@@ -976,7 +1249,7 @@ const DoctorFeeCuts = () => {
         }
     ];
 
-    const pagedMobilePatients = admittedPatients.slice(
+    const pagedMobilePatients = filteredPatients.slice(
         (mobilePage - 1) * mobilePageSize,
         mobilePage * mobilePageSize
     );
@@ -1000,7 +1273,7 @@ const DoctorFeeCuts = () => {
                 <FilterSection className="no-print">
                     <Row gutter={[12, 12]} align="bottom">
                         <Col xs={24} sm={12} md={3}>
-                            <FormLabel>From Date</FormLabel>
+                            <FormLabel>From Date (DOD)</FormLabel>
                             <Input
                                 type="date"
                                 value={fromDate}
@@ -1009,7 +1282,7 @@ const DoctorFeeCuts = () => {
                             />
                         </Col>
                         <Col xs={24} sm={12} md={3}>
-                            <FormLabel>To Date</FormLabel>
+                            <FormLabel>To Date (DOD)</FormLabel>
                             <Input
                                 type="date"
                                 value={toDate}
@@ -1059,6 +1332,7 @@ const DoctorFeeCuts = () => {
                                 <Option value="ALL">ALL STATUSES</Option>
                                 <Option value="Pending">Pending</Option>
                                 <Option value="Requested">Requested</Option>
+                                <Option value="Approved">Approved</Option>
                             </Select>
                         </Col>
                         <Col xs={24} sm={16} md={5}>
@@ -1090,6 +1364,86 @@ const DoctorFeeCuts = () => {
                     </Row>
                 </FilterSection>
 
+                {/* Status Count Cards */}
+                <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                    {[
+                        {
+                            key: "Pending",
+                            label: "Pending",
+                            count: statusCounts.pending,
+                            color: "#b45309",
+                            bg: "#fffbeb",
+                            border: "#fde68a",
+                            accent: "#d97706",
+                            icon: <FaClock size={18} color="#d97706" />,
+                        },
+                        {
+                            key: "Requested",
+                            label: "Requested",
+                            count: statusCounts.requested,
+                            color: "#1d4ed8",
+                            bg: "#eff6ff",
+                            border: "#bfdbfe",
+                            accent: "#2563eb",
+                            icon: <FaPaperPlane size={18} color="#2563eb" />,
+                        },
+                        {
+                            key: "Approved",
+                            label: "Approved",
+                            count: statusCounts.approved,
+                            color: "#15803d",
+                            bg: "#f0fdf4",
+                            border: "#bbf7d0",
+                            accent: "#16a34a",
+                            icon: <FaCheckCircle size={18} color="#16a34a" />,
+                        },
+                    ].map(cardItem => {
+                        const isActive = filterStatus === cardItem.key;
+                        return (
+                            <Col xs={24} sm={8} key={cardItem.key}>
+                                <Card
+                                    hoverable
+                                    onClick={() => setFilterStatus(isActive ? "ALL" : cardItem.key)}
+                                    style={{
+                                        borderRadius: 10,
+                                        background: cardItem.bg,
+                                        border: `1.5px solid ${isActive ? cardItem.accent : cardItem.border}`,
+                                        boxShadow: isActive
+                                            ? `0 0 0 2px ${cardItem.accent}25, 0 4px 10px rgba(0,0,0,0.06)`
+                                            : "0 2px 6px rgba(0,0,0,0.04)",
+                                        cursor: "pointer",
+                                        transition: "all 0.2s ease",
+                                    }}
+                                    styles={{ body: { padding: "12px 16px" } }}
+                                >
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                        <div>
+                                            <div style={{ fontSize: "0.78rem", fontWeight: 700, color: cardItem.color, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                                {cardItem.label}
+                                            </div>
+                                            <div style={{ fontSize: "1.55rem", fontWeight: 800, color: "#0f172a", lineHeight: 1.2, marginTop: 2 }}>
+                                                {cardItem.count}
+                                            </div>
+                                        </div>
+                                        <div style={{
+                                            width: 42,
+                                            height: 42,
+                                            borderRadius: 10,
+                                            background: "#ffffff",
+                                            border: `1px solid ${cardItem.border}`,
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                        }}>
+                                            {cardItem.icon}
+                                        </div>
+                                    </div>
+                                </Card>
+                            </Col>
+                        );
+                    })}
+                </Row>
+
                 {/* Admitted Patients Table / Mobile Cards */}
                 <Card
                     style={{ borderRadius: 12, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}
@@ -1097,7 +1451,7 @@ const DoctorFeeCuts = () => {
                 >
                     <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <span style={{ fontWeight: 700, fontSize: '1rem', color: colors.textMain }}>
-                            Discharged Patient List ({admittedPatients.length})
+                            Discharged Patient List ({filteredPatients.length})
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: '0.78rem', fontWeight: 600 }}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#ffedd5', border: '1px solid #fdba74', color: '#9a3412', padding: '2px 10px', borderRadius: 20 }}>
@@ -1116,7 +1470,7 @@ const DoctorFeeCuts = () => {
                     </div>
                     {isMobile ? (
                         <Spin spinning={loading}>
-                            {admittedPatients.length === 0 ? (
+                            {filteredPatients.length === 0 ? (
                                 <Empty description="No matching patients found" style={{ padding: '24px 0' }} />
                             ) : (
                                 <>
@@ -1156,7 +1510,7 @@ const DoctorFeeCuts = () => {
                                         <Pagination
                                             current={mobilePage}
                                             pageSize={mobilePageSize}
-                                            total={admittedPatients.length}
+                                            total={filteredPatients.length}
                                             size="small"
                                             showSizeChanger
                                             onChange={(page, size) => {
@@ -1171,7 +1525,7 @@ const DoctorFeeCuts = () => {
                     ) : (
                         <StyledTableWrapper>
                             <Table
-                                dataSource={admittedPatients}
+                                dataSource={filteredPatients}
                                 columns={columns}
                                 rowKey="ipNumber"
                                 rowClassName={(record) => getRowHighlightColors(record.customer_type).className}

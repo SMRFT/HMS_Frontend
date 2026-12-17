@@ -935,8 +935,43 @@ const OTLabBilling = () => {
 
     if (targetIp) {
       fetchBilledItems(targetIp);
+      fetchCustomerByIp(targetIp);
     }
   }, [location.state]); // eslint-disable-line
+
+  const fetchCustomerByIp = async (ipNo) => {
+    const cleanIp = String(ipNo || "").trim();
+    if (!cleanIp) return;
+    try {
+      const res = await apiRequest(
+        `${HMSURL}ip-patient/search/?search=1&ip_number=${encodeURIComponent(cleanIp)}`,
+        "GET"
+      );
+      if (!res?.success) return;
+      const raw = res.data || res;
+      const list = Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.results)
+          ? raw.results
+          : Array.isArray(raw)
+            ? raw
+            : [];
+      const normIp = cleanIp.toLowerCase();
+      const match = list.find(
+        (p) => String(p.ipNumber || p.ip_number || "").trim().toLowerCase() === normIp
+      );
+      if (match) {
+        setFormData((prev) => ({
+          ...prev,
+          customer_type: match.customer_type || match.customerType || "",
+          company_name: match.company_name || match.companyName || "",
+          company_code: match.company_code || "",
+        }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch customer details by IP:", err);
+    }
+  };
 
   // ── Resolve Raw Doctor ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -1717,6 +1752,7 @@ const OTLabBilling = () => {
               roomNo: formData.roomNo,
               surgeryRef: formData.surgeryRef,
               customerType: formData.customer_type,
+              companyName: formData.company_name,
             },
             billedItems: flattenedBilledItems,
             totalAmount: totalBilledAmount,
