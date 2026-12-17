@@ -1,0 +1,796 @@
+import React, { useEffect, useState, useCallback } from "react";
+import styled from "styled-components";
+import { toast } from "react-toastify";
+import apiRequest from "../../Auth/apiRequest";
+import { PageWrapper, Container, colors } from "../GlobalStyles";
+
+// ─── Styled Components ────────────────────────────────────────────────────────
+const PageHeader = styled.div`
+  background: linear-gradient(135deg, ${colors.primary} 0%, #0d9488 100%);
+  color: #fff;
+  padding: 20px 26px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.18);
+`;
+
+const HeaderTitle = styled.div`
+  h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  p {
+    margin: 4px 0 0 0;
+    font-size: 0.85rem;
+    opacity: 0.9;
+  }
+`;
+
+const Toolbar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  background: #fff;
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+`;
+
+const FilterGroup = styled.div`
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+`;
+
+const FilterTab = styled.button`
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1.5px solid ${(p) => (p.$active ? colors.primary : "#cbd5e1")};
+  background: ${(p) => (p.$active ? colors.primary : "#fff")};
+  color: ${(p) => (p.$active ? "#fff" : "#475569")};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: ${colors.primary};
+    color: ${(p) => (p.$active ? "#fff" : colors.primary)};
+  }
+`;
+
+const SearchBox = styled.div`
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+`;
+
+const SearchInput = styled.input`
+  padding: 8px 12px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  min-width: 240px;
+  outline: none;
+
+  &:focus {
+    border-color: ${colors.primary};
+  }
+`;
+
+const SelectControl = styled.select`
+  padding: 8px 10px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  background: #fff;
+  color: #334155;
+  outline: none;
+
+  &:focus {
+    border-color: ${colors.primary};
+  }
+`;
+
+const RefreshBtn = styled.button`
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1.5px solid ${colors.primary};
+  background: #fff;
+  color: ${colors.primary};
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+
+  &:hover {
+    background: #f0fdfa;
+  }
+`;
+
+const TableCard = styled.div`
+  background: #fff;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  overflow-x: auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+`;
+
+const StyledTable = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+
+  thead {
+    background: #f8fafc;
+    border-bottom: 2px solid #e2e8f0;
+  }
+
+  th {
+    padding: 12px 14px;
+    text-align: left;
+    font-weight: 700;
+    color: #334155;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #1e293b;
+    vertical-align: middle;
+  }
+
+  tbody tr:hover {
+    background: #f8fafc;
+  }
+`;
+
+const StatusBadge = styled.span`
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: ${(p) =>
+    p.$variant === "issued"
+      ? "#dcfce7"
+      : p.$variant === "paid"
+      ? "#dbeafe"
+      : p.$variant === "billed"
+      ? "#e0f2fe"
+      : "#fef3c7"};
+  color: ${(p) =>
+    p.$variant === "issued"
+      ? "#166534"
+      : p.$variant === "paid"
+      ? "#1e40af"
+      : p.$variant === "billed"
+      ? "#0369a1"
+      : "#92400e"};
+`;
+
+const ActionBtn = styled.button`
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: ${(p) => (p.$secondary ? "#0284c7" : colors.primary)};
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+
+  &:hover {
+    opacity: 0.92;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+`;
+
+const PaginationBar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+  font-size: 0.83rem;
+  color: #475569;
+  flex-wrap: wrap;
+  gap: 10px;
+`;
+
+const PageBtn = styled.button`
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+`;
+
+// ─── Modal Styles ─────────────────────────────────────────────────────────────
+const ModalOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+`;
+
+const ModalBox = styled.div`
+  background: #fff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 540px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+`;
+
+const ModalHeader = styled.div`
+  background: ${colors.primary};
+  color: #fff;
+  padding: 15px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  button {
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 1.3rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+`;
+
+const ModalBody = styled.div`
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+`;
+
+const SummaryGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 0.83rem;
+
+  div strong {
+    display: block;
+    font-size: 0.72rem;
+    color: #64748b;
+    text-transform: uppercase;
+  }
+`;
+
+const FormField = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #334155;
+  }
+
+  input,
+  textarea {
+    padding: 8px 11px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    outline: none;
+
+    &:focus {
+      border-color: ${colors.primary};
+    }
+  }
+`;
+
+const ModalFooter = styled.div`
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+`;
+
+const CancelBtn = styled.button`
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  color: #475569;
+  font-weight: 600;
+  cursor: pointer;
+`;
+
+const formatDateTime = (val) => {
+  if (!val) return "—";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
+const GatePass = () => {
+  const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
+
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("pending");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+
+  // Issue Modal State
+  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [attenderName, setAttenderName] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const fetchGatePassList = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        status_filter: statusFilter,
+        page: String(page),
+        page_size: String(pageSize),
+      });
+      if (debouncedSearch) {
+        params.append("search", debouncedSearch);
+      }
+
+      const res = await apiRequest(`${HmsBaseUrl}gate-pass/?${params.toString()}`, "GET");
+      if (res?.success) {
+        setRows(res.data?.data || []);
+        setTotalCount(res.data?.count || 0);
+        setTotalPages(res.data?.total_pages || 1);
+      } else {
+        toast.error(res?.error || "Failed to fetch gate pass list");
+      }
+    } catch (err) {
+      toast.error("Error loading gate pass list");
+    } finally {
+      setLoading(false);
+    }
+  }, [HmsBaseUrl, statusFilter, page, pageSize, debouncedSearch]);
+
+  useEffect(() => {
+    fetchGatePassList();
+  }, [fetchGatePassList]);
+
+  const openIssueModal = (row) => {
+    setSelectedPatient(row);
+    setAttenderName("");
+    setRemarks("");
+  };
+
+  const closeIssueModal = () => {
+    setSelectedPatient(null);
+    setAttenderName("");
+    setRemarks("");
+  };
+
+  const handlePrintGatePass = (row, gp) => {
+    const gatePass = gp || row.gate_pass;
+    if (!gatePass) return;
+
+    const printWin = window.open("", "_blank", "width=750,height=650");
+    if (!printWin) {
+      toast.error("Popup blocked! Please allow popups to print Gate Pass.");
+      return;
+    }
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Patient Gate Pass - ${gatePass.gate_pass_no}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 28px; color: #111; }
+            .slip { border: 2px solid #0f766e; border-radius: 10px; padding: 22px; max-width: 680px; margin: 0 auto; }
+            .header { text-align: center; border-bottom: 2px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 16px; }
+            .header h2 { margin: 0; color: #0f766e; font-size: 20px; letter-spacing: 0.5px; }
+            .header p { margin: 4px 0 0; font-size: 13px; color: #475569; }
+            .gp-no { display: inline-block; margin-top: 8px; padding: 4px 12px; background: #f0fdfa; border: 1px solid #0f766e; border-radius: 6px; font-weight: bold; color: #0f766e; font-size: 14px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
+            td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
+            td.label { font-weight: bold; color: #475569; width: 34%; }
+            .footer { margin-top: 42px; display: flex; justify-content: space-between; font-size: 13px; }
+            .sig { text-align: center; width: 180px; border-top: 1px solid #334155; padding-top: 6px; }
+            @media print { body { padding: 10px; } }
+          </style>
+        </head>
+        <body>
+          <div class="slip">
+            <div class="header">
+              <h2>SHANMUGA HOSPITAL — PATIENT GATE PASS</h2>
+              <p>Inpatient Discharge / Exit Clearance Slip</p>
+              <div class="gp-no">Gate Pass No: ${gatePass.gate_pass_no}</div>
+            </div>
+            <table>
+              <tr><td class="label">Patient Name</td><td>${row.patient_name || "—"}</td></tr>
+              <tr><td class="label">UHID / IP Number</td><td>${row.uhid || "—"} &nbsp;/&nbsp; <strong>${row.ip_number || "—"}</strong></td></tr>
+              <tr><td class="label">Room / Bed / Floor</td><td>${row.room_no || "—"} / Bed ${row.bed_no || "—"} ${row.floor ? `(${row.floor})` : ""}</td></tr>
+              <tr><td class="label">Ward Status</td><td>${row.ward_status || "—"}</td></tr>
+              <tr><td class="label">Discharge Bill No / Status</td><td>${row.bill_no || "Not Billed"} ${row.bill_status ? `(${row.bill_status})` : ""}</td></tr>
+              <tr><td class="label">Attender / Receiver</td><td>${gatePass.attender_name || "—"}</td></tr>
+              <tr><td class="label">Issued By</td><td>${gatePass.issued_by || "—"}</td></tr>
+              <tr><td class="label">Issued Date & Time</td><td>${formatDateTime(gatePass.issued_date)}</td></tr>
+              ${gatePass.remarks ? `<tr><td class="label">Remarks</td><td>${gatePass.remarks}</td></tr>` : ""}
+            </table>
+            <div class="footer">
+              <div class="sig">Billing / Ward Authority</div>
+              <div class="sig">Security Gate Verification</div>
+            </div>
+          </div>
+          <script>
+            window.onload = function() { window.print(); };
+          </script>
+        </body>
+      </html>
+    `;
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+  };
+
+  const handleConfirmIssue = async () => {
+    if (!selectedPatient) return;
+    setSubmitting(true);
+    try {
+      const payload = {
+        uhid: selectedPatient.uhid,
+        ip_number: selectedPatient.ip_number,
+        patient_name: selectedPatient.patient_name,
+        room_no: selectedPatient.room_no,
+        bed_no: selectedPatient.bed_no,
+        floor: selectedPatient.floor,
+        bill_no: selectedPatient.bill_no,
+        bill_status: selectedPatient.bill_status,
+        attender_name: attenderName.trim(),
+        remarks: remarks.trim(),
+      };
+
+      const res = await apiRequest(`${HmsBaseUrl}gate-pass/`, "POST", payload);
+      if (res?.success) {
+        const createdGp = res.data?.data;
+        toast.success(`Gate Pass issued: ${createdGp?.gate_pass_no || ""}`);
+        const patientSnapshot = selectedPatient;
+        closeIssueModal();
+        fetchGatePassList();
+        if (createdGp) {
+          handlePrintGatePass(patientSnapshot, createdGp);
+        }
+      } else {
+        toast.error(res?.error || "Failed to issue gate pass");
+      }
+    } catch (err) {
+      toast.error("Error issuing gate pass");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const renderBillVariant = (status) => {
+    if (!status) return "pending";
+    const s = status.toLowerCase();
+    if (s === "paid") return "paid";
+    if (s === "billed") return "billed";
+    return "pending";
+  };
+
+  return (
+    <PageWrapper>
+      <Container>
+        <PageHeader>
+          <HeaderTitle>
+            <h2>🚪 Patient Gate Pass</h2>
+            <p>Patients marked &quot;Sent for billing&quot; / &quot;Discharged&quot; — Issue and print exit Gate Pass</p>
+          </HeaderTitle>
+          <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>
+            Total Records: {totalCount}
+          </div>
+        </PageHeader>
+
+        <Toolbar>
+          <FilterGroup>
+            <FilterTab
+              $active={statusFilter === "pending"}
+              onClick={() => {
+                setStatusFilter("pending");
+                setPage(1);
+              }}
+            >
+              Pending Gate Pass
+            </FilterTab>
+            <FilterTab
+              $active={statusFilter === "issued"}
+              onClick={() => {
+                setStatusFilter("issued");
+                setPage(1);
+              }}
+            >
+              Issued Gate Pass
+            </FilterTab>
+            <FilterTab
+              $active={statusFilter === "all"}
+              onClick={() => {
+                setStatusFilter("all");
+                setPage(1);
+              }}
+            >
+              All
+            </FilterTab>
+          </FilterGroup>
+
+          <SearchBox>
+            <SearchInput
+              type="text"
+              placeholder="Search UHID, IP No, Patient Name..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <SelectControl
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              <option value={10}>Show 10</option>
+              <option value={25}>Show 25</option>
+              <option value={50}>Show 50</option>
+              <option value={100}>Show 100</option>
+            </SelectControl>
+            <RefreshBtn onClick={fetchGatePassList} disabled={loading}>
+              {loading ? "Loading..." : "↻ Refresh"}
+            </RefreshBtn>
+          </SearchBox>
+        </Toolbar>
+
+        <TableCard>
+          <StyledTable>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>UHID</th>
+                <th>IP No.</th>
+                <th>Patient Name</th>
+                <th>Room / Bed / Floor</th>
+                <th>Ward Status</th>
+                <th>Bill No. / Status</th>
+                <th>Gate Pass Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
+                    Loading patients...
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
+                    No records found.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row, idx) => {
+                  const serial = (page - 1) * pageSize + idx + 1;
+                  const gp = row.gate_pass;
+                  return (
+                    <tr key={`${row.ip_number}-${idx}`}>
+                      <td>{serial}</td>
+                      <td style={{ fontWeight: 600 }}>{row.uhid || "—"}</td>
+                      <td style={{ fontWeight: 700, color: colors.primary }}>{row.ip_number || "—"}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{row.patient_name || "—"}</div>
+                        <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                          {row.age ? `${row.age}Y` : ""} {row.gender ? `/ ${row.gender}` : ""}{" "}
+                          {row.mobile ? `• ${row.mobile}` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>
+                          {row.room_no || "—"} {row.bed_no ? `• Bed ${row.bed_no}` : ""}
+                        </div>
+                        {row.floor && (
+                          <div style={{ fontSize: "0.75rem", color: "#64748b" }}>{row.floor}</div>
+                        )}
+                      </td>
+                      <td>
+                        <StatusBadge $variant="pending">{row.ward_status || "—"}</StatusBadge>
+                      </td>
+                      <td>
+                        {row.bill_no ? (
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{row.bill_no}</div>
+                            <StatusBadge $variant={renderBillVariant(row.bill_status)}>
+                              {row.bill_status || "Billed"}
+                            </StatusBadge>
+                          </div>
+                        ) : (
+                          <span style={{ color: "#94a3b8", fontSize: "0.8rem" }}>Not Billed</span>
+                        )}
+                      </td>
+                      <td>
+                        {gp ? (
+                          <div>
+                            <StatusBadge $variant="issued">{gp.gate_pass_no}</StatusBadge>
+                            <div style={{ fontSize: "0.73rem", color: "#64748b", marginTop: "3px" }}>
+                              {formatDateTime(gp.issued_date)}
+                            </div>
+                          </div>
+                        ) : (
+                          <StatusBadge $variant="pending">Pending</StatusBadge>
+                        )}
+                      </td>
+                      <td>
+                        {gp ? (
+                          <ActionBtn $secondary onClick={() => handlePrintGatePass(row, gp)}>
+                            🖨️ Print Gate Pass
+                          </ActionBtn>
+                        ) : (
+                          <ActionBtn onClick={() => openIssueModal(row)}>
+                            ✓ Issue Gate Pass
+                          </ActionBtn>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </StyledTable>
+
+          <PaginationBar>
+            <div>
+              Page <strong>{page}</strong> of <strong>{totalPages}</strong> ({totalCount} total)
+            </div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <PageBtn disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                Previous
+              </PageBtn>
+              <PageBtn
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </PageBtn>
+            </div>
+          </PaginationBar>
+        </TableCard>
+
+        {selectedPatient && (
+          <ModalOverlay onClick={closeIssueModal}>
+            <ModalBox onClick={(e) => e.stopPropagation()}>
+              <ModalHeader>
+                <h3>🚪 Issue Patient Gate Pass</h3>
+                <button onClick={closeIssueModal} aria-label="Close modal">
+                  ×
+                </button>
+              </ModalHeader>
+              <ModalBody>
+                <SummaryGrid>
+                  <div>
+                    <strong>Patient Name</strong>
+                    {selectedPatient.patient_name || "—"}
+                  </div>
+                  <div>
+                    <strong>UHID / IP Number</strong>
+                    {selectedPatient.uhid} / {selectedPatient.ip_number}
+                  </div>
+                  <div>
+                    <strong>Room / Bed</strong>
+                    {selectedPatient.room_no || "—"} {selectedPatient.bed_no ? `Bed ${selectedPatient.bed_no}` : ""}
+                  </div>
+                  <div>
+                    <strong>Bill No. / Status</strong>
+                    {selectedPatient.bill_no ? `${selectedPatient.bill_no} (${selectedPatient.bill_status || ""})` : "Not Billed"}
+                  </div>
+                </SummaryGrid>
+
+                <FormField>
+                  <label>Attender / Receiver Name</label>
+                  <input
+                    type="text"
+                    placeholder="Enter attender or receiver name (optional)"
+                    value={attenderName}
+                    onChange={(e) => setAttenderName(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField>
+                  <label>Remarks</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Optional notes / clearance remarks"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                  />
+                </FormField>
+              </ModalBody>
+              <ModalFooter>
+                <CancelBtn onClick={closeIssueModal} disabled={submitting}>
+                  Cancel
+                </CancelBtn>
+                <ActionBtn onClick={handleConfirmIssue} disabled={submitting}>
+                  {submitting ? "Issuing..." : "✓ Confirm & Issue Gate Pass"}
+                </ActionBtn>
+              </ModalFooter>
+            </ModalBox>
+          </ModalOverlay>
+        )}
+      </Container>
+    </PageWrapper>
+  );
+};
+
+export default GatePass;

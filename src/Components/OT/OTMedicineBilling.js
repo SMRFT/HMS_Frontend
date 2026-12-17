@@ -1206,18 +1206,25 @@ const OTMedicineBilling = () => {
   const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
   const pd = location.state?.patientData || {};
+  const [ipPatientMeta, setIpPatientMeta] = useState(null);
+
+  const targetIp = pd.ipNumber || pd.ip_number || "";
 
   const resolvedPatient = {
-    ipNo: pd.ipNumber || "-",
-    uhid: pd.uhid || "-",
+    ipNo: targetIp || "-",
+    uhid: pd.uhid || ipPatientMeta?.uhid || "-",
     name: pd.patient_name || pd.firstName || "Unknown Patient",
-    age: pd.age || "-",
-    gender: pd.gender || "-",
+    age: pd.age || (ipPatientMeta?.age ? `${ipPatientMeta.age}` : "-"),
+    gender: pd.gender || ipPatientMeta?.gender || "-",
     admittingDr: pd.admittingDoctor || "-",
     ot_name: pd.ot_name || pd.otName || pd.roomNo || "",
-    roomBed: `${pd.ot_name || pd.otName || pd.roomNo || "-"} | ${pd.bedNo || "-"}`,
-    customerType: pd.customerType || pd.customer_type || "-",
-    companyName: pd.companyName || pd.company_name || "-",
+    roomBed: `${pd.ot_name || pd.otName || pd.roomNo || ipPatientMeta?.room_no || "-"} | ${pd.bedNo || ipPatientMeta?.bed_no || "-"}`,
+    customerType: ipPatientMeta
+      ? ipPatientMeta.customer_type || ipPatientMeta.customerType || "-"
+      : pd.customerType || pd.customer_type || "-",
+    companyName: ipPatientMeta
+      ? ipPatientMeta.company_name || ipPatientMeta.companyName || "-"
+      : pd.companyName || pd.company_name || "-",
     surgeryRef: pd.surgeryRef || "",
     billTypeNo: pd.billTypeNo || "",
     surgeryCategory: pd.surgeryCategory || "",
@@ -1267,7 +1274,38 @@ const OTMedicineBilling = () => {
     fetchDoctors();
     fetchDosages();
     fetchPackages();
+    fetchCustomerByIp();
   }, []); // eslint-disable-line
+
+  const fetchCustomerByIp = async () => {
+    const cleanIp = String(targetIp || "").trim();
+    if (!cleanIp) return;
+    try {
+      const res = await apiRequest(
+        `${HmsBaseUrl}ip-patient/search/?search=1&ip_number=${encodeURIComponent(cleanIp)}`,
+        "GET",
+      );
+      if (!res?.success) return;
+      const raw = res.data || res;
+      const list = Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.results)
+          ? raw.results
+          : Array.isArray(raw)
+            ? raw
+            : [];
+      const normIp = cleanIp.toLowerCase();
+      const match = list.find(
+        (p) =>
+          String(p.ipNumber || p.ip_number || "")
+            .trim()
+            .toLowerCase() === normIp,
+      );
+      if (match) setIpPatientMeta(match);
+    } catch (err) {
+      console.error("Failed to fetch customer details by IP:", err);
+    }
+  };
 
   useEffect(() => {
     if (!doctors.length || !pd.admittingDoctor) return;
