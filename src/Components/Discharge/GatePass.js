@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import styled from "styled-components";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
@@ -370,6 +370,8 @@ const GatePass = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("pending");
+  const [customerTypeFilter, setCustomerTypeFilter] = useState("ALL");
+  const [customerTypes, setCustomerTypes] = useState([]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -382,6 +384,33 @@ const GatePass = () => {
   const [attenderName, setAttenderName] = useState("");
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Fetch customer types (same as Admission & Discharge Billing)
+  useEffect(() => {
+    const fetchCustomerTypes = async () => {
+      try {
+        const res = await apiRequest(`${HmsBaseUrl}customer-types/`, "GET");
+        const list = res?.data || res || [];
+        if (Array.isArray(list)) {
+          setCustomerTypes(list.filter((t) => t.is_active !== false));
+        }
+      } catch {
+        // fallback to base options
+      }
+    };
+    fetchCustomerTypes();
+  }, [HmsBaseUrl]);
+
+  const customerTypeOptions = useMemo(() => {
+    const base = ["GENERAL", "INSURANCE"];
+    const extra = customerTypes
+      .filter((ct) => {
+        const u = (ct.type_name || "").trim().toUpperCase();
+        return u && u !== "GENERAL" && u !== "INSURANCE";
+      })
+      .map((ct) => (ct.type_name || "").trim().toUpperCase());
+    return [...base, ...extra];
+  }, [customerTypes]);
 
   // Debounce search input
   useEffect(() => {
@@ -397,6 +426,7 @@ const GatePass = () => {
     try {
       const params = new URLSearchParams({
         status_filter: statusFilter,
+        customer_type: customerTypeFilter,
         page: String(page),
         page_size: String(pageSize),
       });
@@ -417,7 +447,7 @@ const GatePass = () => {
     } finally {
       setLoading(false);
     }
-  }, [HmsBaseUrl, statusFilter, page, pageSize, debouncedSearch]);
+  }, [HmsBaseUrl, statusFilter, customerTypeFilter, page, pageSize, debouncedSearch]);
 
   useEffect(() => {
     fetchGatePassList();
@@ -550,7 +580,7 @@ const GatePass = () => {
         <PageHeader>
           <HeaderTitle>
             <h2>🚪 Patient Gate Pass</h2>
-            <p>Patients marked &quot;Sent for billing&quot; / &quot;Discharged&quot; — Issue and print exit Gate Pass</p>
+            <p>Patients marked &quot;Sent for billing&quot; (Insurance: Billed, Others: Paid) — Issue and print exit Gate Pass</p>
           </HeaderTitle>
           <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>
             Total Records: {totalCount}
@@ -589,6 +619,21 @@ const GatePass = () => {
           </FilterGroup>
 
           <SearchBox>
+            <SelectControl
+              value={customerTypeFilter}
+              onChange={(e) => {
+                setCustomerTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              title="Filter by Customer Type"
+            >
+              <option value="ALL">Customer Type: ALL</option>
+              {customerTypeOptions.map((ct) => (
+                <option key={ct} value={ct}>
+                  {ct}
+                </option>
+              ))}
+            </SelectControl>
             <SearchInput
               type="text"
               placeholder="Search UHID, IP No, Patient Name..."
@@ -621,6 +666,7 @@ const GatePass = () => {
                 <th>UHID</th>
                 <th>IP No.</th>
                 <th>Patient Name</th>
+                <th>Customer Type</th>
                 <th>Room / Bed / Floor</th>
                 <th>Ward Status</th>
                 <th>Bill No. / Status</th>
@@ -631,13 +677,13 @@ const GatePass = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
+                  <td colSpan={10} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
                     Loading patients...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
+                  <td colSpan={10} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
                     No records found.
                   </td>
                 </tr>
@@ -656,6 +702,16 @@ const GatePass = () => {
                           {row.age ? `${row.age}Y` : ""} {row.gender ? `/ ${row.gender}` : ""}{" "}
                           {row.mobile ? `• ${row.mobile}` : ""}
                         </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, fontSize: "0.78rem", color: "#0f766e" }}>
+                          {row.customer_type || "GENERAL"}
+                        </div>
+                        {row.insurance_company && (
+                          <div style={{ fontSize: "0.72rem", color: "#64748b" }}>
+                            {row.insurance_company}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>
@@ -738,6 +794,19 @@ const GatePass = () => {
                 </button>
               </ModalHeader>
               <ModalBody>
+                <div
+                  style={{
+                    background: "#fef3c7",
+                    border: "1px solid #f59e0b",
+                    color: "#92400e",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    fontSize: "0.86rem",
+                    fontWeight: 600,
+                  }}
+                >
+                  Are you sure to issue gate pass for this patient?
+                </div>
                 <SummaryGrid>
                   <div>
                     <strong>Patient Name</strong>
@@ -782,7 +851,7 @@ const GatePass = () => {
                   Cancel
                 </CancelBtn>
                 <ActionBtn onClick={handleConfirmIssue} disabled={submitting}>
-                  {submitting ? "Issuing..." : "✓ Confirm & Issue Gate Pass"}
+                  {submitting ? "Issuing..." : "✓ Yes, Issue Gate Pass"}
                 </ActionBtn>
               </ModalFooter>
             </ModalBox>
