@@ -35,6 +35,32 @@ import {
 const ROW_CHUNK = 100; // rows rendered per "page" while scrolling
 const SEARCH_DEBOUNCE_MS = 300; // wait before filtering on keystrokes
 
+const sortOptionsAlphabetically = (options) =>
+  [...options].sort((a, b) =>
+    String(a?.label || "")
+      .trim()
+      .localeCompare(String(b?.label || "").trim(), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
+  );
+
+const prioritizePrefixOptions = (options, query) => {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return options;
+  return [...options].sort((a, b) => {
+    const aStarts = String(a?.label || "").trim().toLowerCase().startsWith(q) ? 0 : 1;
+    const bStarts = String(b?.label || "").trim().toLowerCase().startsWith(q) ? 0 : 1;
+    return aStarts - bStarts;
+  });
+};
+
+const labelFilterOption = (option, inputValue) => {
+  const q = String(inputValue || "").trim().toLowerCase();
+  if (!q) return true;
+  return String(option?.label || "").trim().toLowerCase().includes(q);
+};
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 export const isBillDeleted = (bill) =>
   Boolean(
@@ -1569,47 +1595,51 @@ const BillsReport = () => {
   const [doctors, setDoctors] = useState([]);
 
   const paymentModeOptions = useMemo(
-    () => [
-      { value: "ALL", label: "All Payment Modes" },
-      { value: "Cash", label: "Cash" },
-      { value: "Card", label: "Card" },
-      { value: "Multiple", label: "Multiple" },
-      { value: "Credit", label: "Credit" },
-      { value: "Online", label: "Online" },
-      { value: "Cheque", label: "Cheque" },
-    ],
+    () =>
+      sortOptionsAlphabetically([
+        { value: "ALL", label: "All Payment Modes" },
+        { value: "Cash", label: "Cash" },
+        { value: "Card", label: "Card" },
+        { value: "Multiple", label: "Multiple" },
+        { value: "Credit", label: "Credit" },
+        { value: "Online", label: "Online" },
+        { value: "Cheque", label: "Cheque" },
+      ]),
     [],
   );
 
   const statusOptions = useMemo(
-    () => [
-      { value: "Paid", label: "Paid" },
-      { value: "Pending", label: "Pending" },
-      { value: "Deleted", label: "Deleted" },
-      { value: "Delete Initiated", label: "Delete Initiated" },
-      { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
-      { value: "Partially Refunded", label: "Partially Refunded" },
-      { value: "Sales Refunded", label: "Sales Refunded" },
-      { value: "Cancelled", label: "Cancelled" },
-    ],
+    () =>
+      sortOptionsAlphabetically([
+        { value: "Paid", label: "Paid" },
+        { value: "Pending", label: "Pending" },
+        { value: "Deleted", label: "Deleted" },
+        { value: "Delete Initiated", label: "Delete Initiated" },
+        { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
+        { value: "Partially Refunded", label: "Partially Refunded" },
+        { value: "Sales Refunded", label: "Sales Refunded" },
+        { value: "Cancelled", label: "Cancelled" },
+      ]),
     [],
   );
 
   const billTypeOptions = useMemo(() => {
-    return billTypes.map((b) => ({
-      value: String(b.bill_type),
-      label: b.bill_name,
-    }));
+    return sortOptionsAlphabetically(
+      billTypes.map((b) => ({
+        value: String(b.bill_type),
+        label: String(b.bill_name || "").trim(),
+      })),
+    );
   }, [billTypes]);
 
   const doctorOptions = useMemo(() => {
-    return [
+    return sortOptionsAlphabetically([
       { value: "SELF", label: "SELF" },
       ...doctors.map((d) => ({
         value: String(d.employeeId),
-        label: d.employeeName,
+        label: String(d.employeeName || "").trim(),
       })),
-    ];
+    ]);
   }, [doctors]);
   const [fromDate, setFromDate] = useState(dayjs());
   const [toDate, setToDate] = useState(dayjs());
@@ -1632,6 +1662,26 @@ const BillsReport = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [billTypeSearch, setBillTypeSearch] = useState("");
+  const [doctorSearch, setDoctorSearch] = useState("");
+  const [statusSearch, setStatusSearch] = useState("");
+  const [paymentModeSearch, setPaymentModeSearch] = useState("");
+
+  const displayedBillTypeOptions = useMemo(
+    () => prioritizePrefixOptions(billTypeOptions, billTypeSearch),
+    [billTypeOptions, billTypeSearch],
+  );
+  const displayedDoctorOptions = useMemo(
+    () => prioritizePrefixOptions(doctorOptions, doctorSearch),
+    [doctorOptions, doctorSearch],
+  );
+  const displayedStatusOptions = useMemo(
+    () => prioritizePrefixOptions(statusOptions, statusSearch),
+    [statusOptions, statusSearch],
+  );
+  const displayedPaymentModeOptions = useMemo(
+    () => prioritizePrefixOptions(paymentModeOptions, paymentModeSearch),
+    [paymentModeOptions, paymentModeSearch],
+  );
   const [actionsBill, setActionsBill] = useState(null);
   const [visibleCount, setVisibleCount] = useState(ROW_CHUNK);
 
@@ -1651,6 +1701,9 @@ const BillsReport = () => {
     setSearchTerm("");
     setDebouncedSearch("");
     setBillTypeSearch("");
+    setDoctorSearch("");
+    setStatusSearch("");
+    setPaymentModeSearch("");
   };
 
   // Print modal state — { bill, isEstimate }
@@ -2518,7 +2571,8 @@ const BillsReport = () => {
               }}
               components={{ Option: CheckboxOption }}
               placeholder="Select Bill Type(s)"
-              options={billTypeOptions}
+              options={displayedBillTypeOptions}
+              filterOption={labelFilterOption}
               value={
                 Array.isArray(filters.billType) && filters.billType.length > 0
                   ? billTypeOptions.filter((o) =>
@@ -2548,7 +2602,9 @@ const BillsReport = () => {
               isClearable
               isSearchable
               placeholder="Select Doctor"
-              options={doctorOptions}
+              options={displayedDoctorOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setDoctorSearch(newVal)}
               value={
                 filters.doctor
                   ? doctorOptions.find(
@@ -2573,9 +2629,11 @@ const BillsReport = () => {
             <Label>Status</Label>
             <ReactSelect
               isClearable
-              isSearchable={false}
+              isSearchable
               placeholder="All Statuses"
-              options={statusOptions}
+              options={displayedStatusOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setStatusSearch(newVal)}
               value={
                 filters.status
                   ? statusOptions.find((o) => o.value === filters.status) || null
@@ -2598,9 +2656,11 @@ const BillsReport = () => {
             <Label>Payment Mode</Label>
             <ReactSelect
               isClearable
-              isSearchable={false}
+              isSearchable
               placeholder="All Payment Modes"
-              options={paymentModeOptions}
+              options={displayedPaymentModeOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setPaymentModeSearch(newVal)}
               value={
                 filters.paymentMode && filters.paymentMode !== "ALL"
                   ? paymentModeOptions.find(

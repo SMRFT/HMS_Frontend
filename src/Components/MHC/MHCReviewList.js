@@ -72,6 +72,68 @@ const formatDateForInput = (d) => {
   }
 };
 
+// ─── Impression & Communication Helpers ──────────────────────────────────────
+const COMMUNICATION_STATUS_OPTIONS = [
+  {
+    value: "",
+    label: "Pending",
+    bg: "#f8fafc",
+    color: "#475569",
+    border: "#cbd5e1",
+  },
+  {
+    value: "Informed",
+    label: "Informed",
+    bg: "#dcfce7",
+    color: "#15803d",
+    border: "#86efac",
+  },
+  {
+    value: "Called but no response",
+    label: "Called but no response",
+    bg: "#fef3c7",
+    color: "#b45309",
+    border: "#fde68a",
+  },
+  {
+    value: "Call Rejected",
+    label: "Call Rejected",
+    bg: "#fee2e2",
+    color: "#991b1b",
+    border: "#fecaca",
+  },
+];
+
+const getCommunicationStyle = (statusVal) => {
+  return (
+    COMMUNICATION_STATUS_OPTIONS.find((opt) => opt.value === (statusVal || "")) ||
+    COMMUNICATION_STATUS_OPTIONS[0]
+  );
+};
+
+const sanitizeImpressionHtml = (html) => {
+  if (!html) return "";
+  return String(html)
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/\son\w+="[^"]*"/gi, "")
+    .replace(/\son\w+='[^']*'/gi, "");
+};
+
+const stripHtmlText = (html) => {
+  if (!html) return "";
+  return String(html)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .trim();
+};
+
 // ─── Styled Components ────────────────────────────────────────────────────────
 const ContentCard = styled.div`
   background: #ffffff;
@@ -410,6 +472,88 @@ const ContactButton = styled.a`
   }
 `;
 
+const ImpressionCellBox = styled.div`
+  max-width: 300px;
+  min-width: 220px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #1e293b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 8px;
+`;
+
+const ImpressionPreview = styled.div`
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+`;
+
+const ViewFullBtn = styled.button`
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #0d9488;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+
+  &:hover {
+    color: #0f766e;
+  }
+`;
+
+const CommStatusSelect = styled.select`
+  min-width: 175px;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1.5px solid ${(p) => p.$border || "#cbd5e1"};
+  background: ${(p) => p.$bg || "#f8fafc"};
+  color: ${(p) => p.$color || "#475569"};
+  outline: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:focus {
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+`;
+
+const StickyCommTh = styled(Th)`
+  position: sticky;
+  right: 0;
+  top: 0;
+  z-index: 20;
+  background: ${colors.tabBg};
+  border-left: 1.5px solid #e2e8f0;
+  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.1);
+`;
+
+const StickyCommTd = styled(Td)`
+  position: sticky;
+  right: 0;
+  z-index: 5;
+  background: #ffffff;
+  border-left: 1.5px solid #e2e8f0;
+  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+
+  ${Tr}:hover & {
+    background-color: #f1f5f9;
+  }
+`;
+
 // ─── Modal ────────────────────────────────────────────────────────────────────
 const ModalOverlay = styled.div`
   position: fixed;
@@ -480,6 +624,9 @@ const MHCReviewList = () => {
   const [selectedDoctor, setSelectedDoctor] = useState("ALL");
   const [contactFilter, setContactFilter] = useState("ALL"); // "ALL" | "HAS_PHONE" | "NO_PHONE"
   const [reportStatusFilter, setReportStatusFilter] = useState("ALL"); // "ALL" | "APPROVED" | "PENDING"
+  const [communicationFilter, setCommunicationFilter] = useState("ALL");
+  const [updatingCommMap, setUpdatingCommMap] = useState({});
+  const [selectedImpressionRow, setSelectedImpressionRow] = useState(null);
 
   // ── Calculated Target Date based on Days Offset ─────────────────────────────
   const baseToday = useMemo(() => new Date(), []);
@@ -519,6 +666,104 @@ const MHCReviewList = () => {
   useEffect(() => {
     fetchInvestigations();
   }, [fetchInvestigations]);
+
+  // ── Handle Communication Status Update ──────────────────────────────────────
+  const handleCommunicationStatusChange = async (row, newStatus) => {
+    const billNo = row.investBillNo;
+    if (!billNo) return;
+
+    const prevStatus = row.communication_status ?? row.report?.communication_status ?? "";
+    if (prevStatus === newStatus) return;
+
+    setUpdatingCommMap((prev) => ({ ...prev, [billNo]: true }));
+    setRecords((prev) =>
+      prev.map((item) =>
+        item.investBillNo === billNo
+          ? {
+              ...item,
+              communication_status: newStatus,
+              report: item.report
+                ? { ...item.report, communication_status: newStatus }
+                : item.report,
+            }
+          : item,
+      ),
+    );
+
+    try {
+      const result = await apiRequest(
+        `${HMSURL}mhc-reports/communication-status/${encodeURIComponent(billNo)}/`,
+        "PATCH",
+        {
+          communication_status: newStatus,
+          uhid: row.uhid || "",
+          package_id: row.package_id || "",
+          packageName: row.packageName || "",
+        },
+      );
+
+      if (result.success) {
+        const updatedReport = result.data || {};
+        setRecords((prev) =>
+          prev.map((item) =>
+            item.investBillNo === billNo
+              ? {
+                  ...item,
+                  communication_status: updatedReport.communication_status ?? newStatus,
+                  communication_updated_by: updatedReport.communication_updated_by || "",
+                  communication_updated_date: updatedReport.communication_updated_date || "",
+                  report: item.report
+                    ? { ...item.report, ...updatedReport }
+                    : updatedReport,
+                }
+              : item,
+          ),
+        );
+        toast.success(
+          newStatus
+            ? `Communication status updated to "${newStatus}"`
+            : "Communication status reset to Pending",
+        );
+      } else {
+        setRecords((prev) =>
+          prev.map((item) =>
+            item.investBillNo === billNo
+              ? {
+                  ...item,
+                  communication_status: prevStatus,
+                  report: item.report
+                    ? { ...item.report, communication_status: prevStatus }
+                    : item.report,
+                }
+              : item,
+          ),
+        );
+        toast.error(result.error || "Failed to update communication status");
+      }
+    } catch (err) {
+      console.error("Error updating communication status:", err);
+      setRecords((prev) =>
+        prev.map((item) =>
+          item.investBillNo === billNo
+            ? {
+                ...item,
+                communication_status: prevStatus,
+                report: item.report
+                  ? { ...item.report, communication_status: prevStatus }
+                  : item.report,
+              }
+            : item,
+        ),
+      );
+      toast.error("Failed to update communication status");
+    } finally {
+      setUpdatingCommMap((prev) => {
+        const next = { ...prev };
+        delete next[billNo];
+        return next;
+      });
+    }
+  };
 
   // ── Handle Days Offset Change ───────────────────────────────────────────────
   const handleDaysChange = (val) => {
@@ -650,7 +895,18 @@ const MHCReviewList = () => {
       if (reportStatusFilter === "APPROVED" && !row.is_approved) return false;
       if (reportStatusFilter === "PENDING" && row.is_approved) return false;
 
-      // 6. Search Query
+      // 6. Communication Status Filter
+      const commStatus = row.communication_status || row.report?.communication_status || "";
+      if (communicationFilter === "PENDING" && commStatus !== "") return false;
+      if (
+        communicationFilter !== "ALL" &&
+        communicationFilter !== "PENDING" &&
+        commStatus !== communicationFilter
+      ) {
+        return false;
+      }
+
+      // 7. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const name = (row.patientName || "").toLowerCase();
@@ -659,13 +915,17 @@ const MHCReviewList = () => {
         const pkg = (row.packageName || "").toLowerCase();
         const ph = (row.phone || row.mobilePhone || "").toLowerCase();
         const doc = (row.doctorName || row.referredByName || "").toLowerCase();
+        const imp = stripHtmlText(row.impression || row.report?.impression || "").toLowerCase();
+        const comm = commStatus.toLowerCase();
         if (
           !name.includes(q) &&
           !uhid.includes(q) &&
           !bill.includes(q) &&
           !pkg.includes(q) &&
           !ph.includes(q) &&
-          !doc.includes(q)
+          !doc.includes(q) &&
+          !imp.includes(q) &&
+          !comm.includes(q)
         ) {
           return false;
         }
@@ -682,6 +942,7 @@ const MHCReviewList = () => {
     selectedDoctor,
     contactFilter,
     reportStatusFilter,
+    communicationFilter,
     searchQuery,
   ]);
 
@@ -754,6 +1015,8 @@ const MHCReviewList = () => {
         <td>${r.packageName || "—"}</td>
         <td style="font-weight:700;color:#0f766e;">${r.formattedDueDate}</td>
         <td>${r.doctorName || r.referredByName || "SELF"}</td>
+        <td style="max-width:260px;font-size:11px;line-height:1.35;">${sanitizeImpressionHtml(r.impression || r.report?.impression || "") || "—"}</td>
+        <td style="font-weight:600;">${r.communication_status || r.report?.communication_status || "Pending"}</td>
       </tr>
     `,
       )
@@ -813,6 +1076,8 @@ const MHCReviewList = () => {
                 <th>Package Name</th>
                 <th>Next Due Date</th>
                 <th>Doctor / Ref By</th>
+                <th>Overall Impression, Clinical Assessment &amp; Advice</th>
+                <th>Communication Status</th>
               </tr>
             </thead>
             <tbody>
@@ -869,6 +1134,8 @@ const MHCReviewList = () => {
       "Days Relative",
       "Doctor",
       "Referred By",
+      "Overall Impression, Clinical Assessment & Advice",
+      "Communication Status",
     ];
 
     const lines = [headers.map(escapeCell).join(",")];
@@ -899,6 +1166,8 @@ const MHCReviewList = () => {
           relStr,
           r.doctorName || "",
           r.referredByName || "",
+          stripHtmlText(r.impression || r.report?.impression || ""),
+          r.communication_status || r.report?.communication_status || "Pending",
         ]
           .map(escapeCell)
           .join(","),
@@ -1217,6 +1486,20 @@ const MHCReviewList = () => {
                 <option value="PENDING">Pending / Draft Reports</option>
               </StyledSelect>
             </FilterField>
+
+            <FilterField>
+              <FilterLabel>📞 Communication Status</FilterLabel>
+              <StyledSelect
+                value={communicationFilter}
+                onChange={(e) => setCommunicationFilter(e.target.value)}
+              >
+                <option value="ALL">All Communication Statuses</option>
+                <option value="PENDING">Pending / Not Updated</option>
+                <option value="Informed">Informed</option>
+                <option value="Called but no response">Called but no response</option>
+                <option value="Call Rejected">Call Rejected</option>
+              </StyledSelect>
+            </FilterField>
           </FilterBar>
 
           {/* Results Summary Header */}
@@ -1232,7 +1515,7 @@ const MHCReviewList = () => {
             <span style={{ fontSize: "0.86rem", fontWeight: 700, color: "#1e293b" }}>
               Showing {filteredRows.length} client{filteredRows.length !== 1 ? "s" : ""} matching due schedule
             </span>
-            {(searchQuery || selectedPackage !== "ALL" || selectedDoctor !== "ALL" || contactFilter !== "ALL" || reportStatusFilter !== "ALL") && (
+            {(searchQuery || selectedPackage !== "ALL" || selectedDoctor !== "ALL" || contactFilter !== "ALL" || reportStatusFilter !== "ALL" || communicationFilter !== "ALL") && (
               <button
                 onClick={() => {
                   setSearchQuery("");
@@ -1240,6 +1523,7 @@ const MHCReviewList = () => {
                   setSelectedDoctor("ALL");
                   setContactFilter("ALL");
                   setReportStatusFilter("ALL");
+                  setCommunicationFilter("ALL");
                 }}
                 style={{
                   background: "transparent",
@@ -1269,18 +1553,20 @@ const MHCReviewList = () => {
                   <Th style={{ minWidth: "180px" }}>Package Name</Th>
                   <Th style={{ minWidth: "140px" }}>Next Due Date</Th>
                   <Th style={{ minWidth: "140px" }}>Doctor / Ref By</Th>
+                  <Th style={{ minWidth: "240px" }}>Overall Impression, Clinical Assessment &amp; Advice</Th>
+                  <StickyCommTh style={{ minWidth: "195px" }}>Communication Status</StickyCommTh>
                 </Tr>
               </thead>
               <tbody>
                 {loading ? (
                   <Tr>
-                    <Td colSpan={8} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <Td colSpan={10} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       🔄 Loading MHC patient investigations & due dates...
                     </Td>
                   </Tr>
                 ) : filteredRows.length === 0 ? (
                   <Tr>
-                    <Td colSpan={8} style={{ textAlign: "center", padding: "45px 20px", color: "#64748b" }}>
+                    <Td colSpan={10} style={{ textAlign: "center", padding: "45px 20px", color: "#64748b" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px" }}>📭</div>
                       <div style={{ fontWeight: 700, fontSize: "1rem", color: "#334155" }}>
                         No MHC clients found for this due date schedule.
@@ -1399,6 +1685,84 @@ const MHCReviewList = () => {
                         <Td style={{ fontSize: "0.82rem", color: "#475569" }}>
                           {row.doctorName || row.referredByName || "SELF"}
                         </Td>
+
+                        {/* Overall Impression, Clinical Assessment & Advice */}
+                        <Td style={{ verticalAlign: "top" }}>
+                          {(() => {
+                            const rawImpression = row.impression || row.report?.impression || "";
+                            const plainText = stripHtmlText(rawImpression);
+                            if (!plainText) {
+                              return <span style={{ color: "#94a3b8", fontSize: "0.82rem" }}>—</span>;
+                            }
+                            const safeHtml = sanitizeImpressionHtml(rawImpression);
+                            return (
+                              <ImpressionCellBox>
+                                <ImpressionPreview
+                                  dangerouslySetInnerHTML={{ __html: safeHtml }}
+                                />
+                                {plainText.length > 110 && (
+                                  <ViewFullBtn
+                                    type="button"
+                                    onClick={() => setSelectedImpressionRow(row)}
+                                  >
+                                    View Full
+                                  </ViewFullBtn>
+                                )}
+                              </ImpressionCellBox>
+                            );
+                          })()}
+                        </Td>
+
+                        {/* Communication Status */}
+                        <StickyCommTd>
+                          {(() => {
+                            const currentStatus =
+                              row.communication_status ??
+                              row.report?.communication_status ??
+                              "";
+                            const styleInfo = getCommunicationStyle(currentStatus);
+                            const isUpdating = Boolean(updatingCommMap[row.investBillNo]);
+                            const updatedAt =
+                              row.communication_updated_date ||
+                              row.report?.communication_updated_date ||
+                              "";
+                            const updatedBy =
+                              row.communication_updated_by ||
+                              row.report?.communication_updated_by ||
+                              "";
+                            return (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                <CommStatusSelect
+                                  value={currentStatus}
+                                  disabled={isUpdating}
+                                  $bg={styleInfo.bg}
+                                  $color={styleInfo.color}
+                                  $border={styleInfo.border}
+                                  onChange={(e) =>
+                                    handleCommunicationStatusChange(row, e.target.value)
+                                  }
+                                >
+                                  {COMMUNICATION_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value || "PENDING"} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </CommStatusSelect>
+                                {isUpdating ? (
+                                  <span style={{ fontSize: "0.7rem", color: "#0d9488", fontWeight: 600 }}>
+                                    Saving...
+                                  </span>
+                                ) : currentStatus && (updatedBy || updatedAt) ? (
+                                  <span style={{ fontSize: "0.69rem", color: "#64748b" }}>
+                                    {updatedBy ? `By ${updatedBy}` : ""}
+                                    {updatedBy && updatedAt ? " • " : ""}
+                                    {updatedAt}
+                                  </span>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
+                        </StickyCommTd>
                       </Tr>
                     );
                   })
@@ -1408,6 +1772,68 @@ const MHCReviewList = () => {
           </TableWrapper>
         </ContentCard>
       </Container>
+
+      {selectedImpressionRow && (
+        <ModalOverlay onClick={() => setSelectedImpressionRow(null)}>
+          <ModalBox onClick={(e) => e.stopPropagation()}>
+            <ModalHead>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "1rem" }}>
+                  Overall Impression, Clinical Assessment &amp; Advice
+                </div>
+                <div style={{ fontSize: "0.78rem", opacity: 0.9 }}>
+                  {selectedImpressionRow.patientName || "—"} ({selectedImpressionRow.uhid || "—"}) • Bill #{selectedImpressionRow.investBillNo}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedImpressionRow(null)}
+                style={{
+                  background: "rgba(255,255,255,0.2)",
+                  border: "none",
+                  color: "#ffffff",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </ModalHead>
+            <ModalBody style={{ maxHeight: "65vh", overflowY: "auto" }}>
+              <div
+                style={{
+                  fontSize: "0.88rem",
+                  lineHeight: 1.6,
+                  color: "#1e293b",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "10px",
+                  padding: "1rem",
+                  wordBreak: "break-word",
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeImpressionHtml(
+                    selectedImpressionRow.impression ||
+                      selectedImpressionRow.report?.impression ||
+                      "",
+                  ),
+                }}
+              />
+            </ModalBody>
+            <ModalFoot>
+              <ActionBtn
+                type="button"
+                $bg="#0f766e"
+                onClick={() => setSelectedImpressionRow(null)}
+              >
+                Close
+              </ActionBtn>
+            </ModalFoot>
+          </ModalBox>
+        </ModalOverlay>
+      )}
     </PageWrapper>
   );
 };
