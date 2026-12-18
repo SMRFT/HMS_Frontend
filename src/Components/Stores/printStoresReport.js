@@ -19,11 +19,15 @@ export const sortDateGrnItems = (items, { sortByGrnNo = false, sortByVendor = tr
             );
             if (vDiff !== 0) return vDiff;
         }
+        const gDiff = String(a.grn_number || '').trim().localeCompare(
+            String(b.grn_number || '').trim(),
+            undefined,
+            { numeric: true, sensitivity: 'base' }
+        );
+        if (gDiff !== 0) return gDiff;
         const invDiff = dayjs(a.invoice_date || a.date).valueOf() - dayjs(b.invoice_date || b.date).valueOf();
         if (invDiff !== 0) return invDiff;
-        const dDiff = dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
-        if (dDiff !== 0) return dDiff;
-        return String(a.grn_number || '').trim().localeCompare(String(b.grn_number || '').trim(), undefined, { numeric: true, sensitivity: 'base' });
+        return dayjs(a.date).valueOf() - dayjs(b.date).valueOf();
     });
 };
 
@@ -525,14 +529,14 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
 
     let rowsHtml = '';
     dates.forEach((d) => {
-        const dateTitle = `INVOICE DATE: ${formatDate(d.date)} ${d.day_of_week ? `(${d.day_of_week})` : ''} - ${d.total_grns || 0} INVOICE(S)`.toUpperCase();
+        const dateTitle = `GRN DATE: ${formatDate(d.date)} ${d.day_of_week ? `(${d.day_of_week})` : ''} - ${d.total_grns || 0} GRN(S)`.toUpperCase();
         const grns = sortDateGrnItems(d.grns, { sortByGrnNo: Boolean(options.sortByGrnNo), sortByVendor: options.sortByVendor !== false });
         const returns = sortDateReturnItems(d.returns, { sortByGrnNo: Boolean(options.sortByGrnNo), sortByVendor: options.sortByVendor !== false });
 
         // Date Header Row in Maroon
         rowsHtml += `
             <tr class="supplier-row">
-                <td colspan="5" class="supplier-title">${dateTitle}</td>
+                <td colspan="6" class="supplier-title">${dateTitle}</td>
             </tr>
         `;
 
@@ -540,6 +544,7 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
         grns.forEach((g, gIdx) => {
             const purchaseNo = g.grn_number || g.purchase_number || '-';
             const invoiceNo = g.invoice_no || '-';
+            const invoiceDate = g.invoice_date ? formatDate(g.invoice_date) : '-';
             const supplierName = g.vendor_name || g.vendor_id || '-';
             const billAmount = formatAmount(g.total_amount);
             const statusBadge = g.is_approved
@@ -548,11 +553,12 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
 
             rowsHtml += `
                 <tr class="item-row">
-                    <td style="width: 45px;">${gIdx + 1}</td>
-                    <td style="width: 155px;">${purchaseNo}${statusBadge}</td>
-                    <td style="width: 175px;">${invoiceNo}</td>
-                    <td style="width: 150px;">${supplierName}</td>
-                    <td style="width: 110px;" class="text-right">${billAmount}</td>
+                    <td style="width: 40px;">${gIdx + 1}</td>
+                    <td style="width: 140px;">${purchaseNo}${statusBadge}</td>
+                    <td style="width: 135px;">${invoiceNo}</td>
+                    <td style="width: 85px;">${invoiceDate}</td>
+                    <td style="width: 145px;">${supplierName}</td>
+                    <td style="width: 95px;" class="text-right">${billAmount}</td>
                 </tr>
             `;
         });
@@ -561,16 +567,18 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
         returns.forEach((r, rIdx) => {
             const returnNo = r.debit_note_no || r.return_id || '-';
             const refGrn = r.grn_number ? `DBN (Against ${r.grn_number})` : (r.reason || 'Purchase Return');
+            const invoiceDate = r.invoice_date ? formatDate(r.invoice_date) : '-';
             const supplierName = r.vendor_name || r.vendor_id || '-';
             const returnAmount = formatAmount(r.total_amount);
 
             rowsHtml += `
                 <tr class="item-row" style="color: #b91c1c; font-style: italic;">
-                    <td style="width: 45px;">R-${rIdx + 1}</td>
-                    <td style="width: 155px;">${returnNo}</td>
-                    <td style="width: 175px;">${refGrn}</td>
-                    <td style="width: 150px;">${supplierName}</td>
-                    <td style="width: 110px;" class="text-right">- ${returnAmount}</td>
+                    <td style="width: 40px;">R-${rIdx + 1}</td>
+                    <td style="width: 140px;">${returnNo}</td>
+                    <td style="width: 135px;">${refGrn}</td>
+                    <td style="width: 85px;">${invoiceDate}</td>
+                    <td style="width: 145px;">${supplierName}</td>
+                    <td style="width: 95px;" class="text-right">- ${returnAmount}</td>
                 </tr>
             `;
         });
@@ -582,7 +590,7 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
 
         rowsHtml += `
             <tr class="subtotal-row">
-                <td colspan="4" class="text-right">
+                <td colspan="5" class="text-right">
                     <strong>Total for ${formatDate(d.date)}${dateReturnTotal > 0 ? ` (GRN: ${formatAmount(dateGrnTotal)} - Ret: ${formatAmount(dateReturnTotal)})` : ''} :</strong>
                 </td>
                 <td class="text-right font-bold">${formatAmount(dateNetTotal)}</td>
@@ -705,31 +713,32 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
         <table class="ledger-table">
             <thead>
                 <tr class="col-headers">
-                    <th style="width: 45px;">Sl No.</th>
-                    <th style="width: 155px;">Purchase / GRN No</th>
-                    <th style="width: 175px;">Invoice / DBN No</th>
-                    <th style="width: 150px;">Supplier / Vendor</th>
-                    <th style="width: 110px;" class="text-right">Amount</th>
+                    <th style="width: 40px;">Sl No.</th>
+                    <th style="width: 140px;">Purchase / GRN No</th>
+                    <th style="width: 135px;">Invoice / DBN No</th>
+                    <th style="width: 85px;">Invoice Date</th>
+                    <th style="width: 145px;">Supplier / Vendor</th>
+                    <th style="width: 95px;" class="text-right">Amount</th>
                 </tr>
             </thead>
             <tbody>
                 <tr class="category-row">
-                    <td colspan="5" class="category-bar">${departmentName}</td>
+                    <td colspan="6" class="category-bar">${departmentName}</td>
                 </tr>
                 ${rowsHtml}
                 ${hasReturnsInSummary ? `
                 <tr style="font-size: 8.5pt; border-top: 1px solid #cbd5e1;">
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                     <td class="text-right" style="color: #475569;">Total GRN Value:</td>
                     <td class="text-right" style="color: #475569;">${formatAmount(calculatedGrandTotal)}</td>
                 </tr>
                 <tr style="font-size: 8.5pt; color: #b91c1c;">
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                     <td class="text-right">Total Purchase Returns (Debit):</td>
                     <td class="text-right">- ${formatAmount(options.summary.grand_return_amount)}</td>
                 </tr>` : ''}
                 <tr class="grand-total-row" style="font-weight: bold; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000;">
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                     <td class="text-right" style="color: #800000;"><strong>Net Amount</strong></td>
                     <td class="text-right" style="color: #800000;"><strong>${netAmountFormatted}</strong></td>
                 </tr>
