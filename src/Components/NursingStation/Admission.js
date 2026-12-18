@@ -830,7 +830,7 @@ function BarcodeSVG({ value = "", width = 140, height = 25, showText = false }) 
 // HELPERS
 // ══════════════════════════════════════════════════════════════════════════════
 const EMPTY = {
-  uhid: "", ipNumber: "", admittingDoctor: "", consultingDoctor: "",
+  uhid: "", ipNumber: "", admissionDateTime: "", admittingDoctor: "", consultingDoctor: "",
   roomNo: "", bedNo: "", reasonForAdmission: "",
   mlc_type: "", mlc_doc: null, mlc_remarks: "",
   attender_name: "", attender_relationship: "", attender_phone: "",
@@ -1061,6 +1061,27 @@ const fmtTime = d => {
   if (!ts) return "-";
   try { return new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: IST_TZ }); } catch { return "-"; }
 };
+const toDateTimeLocalIST = (d) => {
+  const ts = parseTimestamp(d);
+  if (!ts) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: IST_TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(ts));
+    const get = (t) => parts.find((p) => p.type === t)?.value || "00";
+    const hh = get("hour") === "24" ? "00" : get("hour");
+    return `${get("year")}-${get("month")}-${get("day")}T${hh}:${get("minute")}`;
+  } catch {
+    return "";
+  }
+};
+
 const fmtDateTime = d => { if (!d) return "—"; try { return `${fmtDate(d)}, ${fmtTime(d)}`; } catch { return "—"; } };
 
 function calcDuration(start, end) {
@@ -2930,6 +2951,7 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
       ...EMPTY,
       uhid: adm.uhid || "",
       ipNumber: adm.ipNumber || "",
+      admissionDateTime: toDateTimeLocalIST(adm.admissionDateTime),
       admittingDoctor: adm.admittingDoctorId || adm.admittingDoctor || "",
       consultingDoctor: adm.consultingDoctorId || adm.consultingDoctor || "",
       roomNo,
@@ -3413,7 +3435,13 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
       payload.append("age", saveAge);
       payload.append("age_type", saveAgeType);
     }
-    payload.append("admissionDateTime", new Date().toISOString());
+    if (editingId && !form.is_discharged && form.admissionDateTime) {
+      const dtStr = String(form.admissionDateTime).trim();
+      const isoAdmDt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dtStr) ? `${dtStr}:00+05:30` : dtStr;
+      payload.append("admissionDateTime", isoAdmDt);
+    } else if (!editingId) {
+      payload.append("admissionDateTime", new Date().toISOString());
+    }
     payload.append("is_high_risk", form.is_high_risk ? "true" : "false");
     if (form.is_high_risk) {
       if (form.high_risk_reason) payload.append("high_risk_reason", form.high_risk_reason.trim());
@@ -4327,8 +4355,24 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
                 </Field>
 
                 <Field span={2}>
-                  <Lbl>Date &amp; Time</Lbl>
-                  <Inp value={`${fmtDate(new Date())}  ${fmtTime(new Date())}`} readOnly style={{ fontFamily: "monospace", background: "#f3f4f6" }} />
+                  <Lbl>Date &amp; Time{editingId && form.is_discharged ? " (Locked)" : ""}</Lbl>
+                  {editingId ? (
+                    <Inp
+                      type="datetime-local"
+                      name="admissionDateTime"
+                      value={form.admissionDateTime || ""}
+                      onChange={handleFormChange}
+                      readOnly={Boolean(form.is_discharged)}
+                      disabled={Boolean(form.is_discharged)}
+                      style={{
+                        fontFamily: "monospace",
+                        ...(form.is_discharged ? { background: "#f3f4f6", cursor: "not-allowed" } : {}),
+                      }}
+                      title={form.is_discharged ? "Admission date cannot be changed for discharged patient" : ""}
+                    />
+                  ) : (
+                    <Inp value={`${fmtDate(new Date())}  ${fmtTime(new Date())}`} readOnly style={{ fontFamily: "monospace", background: "#f3f4f6" }} />
+                  )}
                 </Field>
 
                 <SecDiv>Patient Details (auto-filled from UHID)</SecDiv>
