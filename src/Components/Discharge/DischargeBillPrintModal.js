@@ -648,94 +648,99 @@ const NormalBillSheet = ({
     });
   });
 
-  if (isBreakdown) {
-    if (pharmacyMedicines.length > 0) {
-      pharmacyMedicines.forEach(med => {
-        const medName = String(
-          med.itemName ||
-          med.item_name ||
-          med.name ||
-          med.medicine_name ||
-          med.drug_name ||
-          med.description ||
-          "PHARMACY MEDICINE"
-        ).toUpperCase();
-        displayItems.push({
-          name: medName,
-          subDesc: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
-          qty: parseFloat(med.quantity || med.qty || 1),
-          amount: parseFloat(med.amount || med.calculated_price || 0),
+  const pkgAmt = parseFloat(bill.package_amount) || 0;
+
+  if (pkgAmt <= 0) {
+    if (isBreakdown) {
+      if (pharmacyMedicines.length > 0) {
+        pharmacyMedicines.forEach(med => {
+          const medName = String(
+            med.itemName ||
+            med.item_name ||
+            med.name ||
+            med.medicine_name ||
+            med.drug_name ||
+            med.description ||
+            "PHARMACY MEDICINE"
+          ).toUpperCase();
+          displayItems.push({
+            name: medName,
+            subDesc: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
+            qty: parseFloat(med.quantity || med.qty || 1),
+            amount: parseFloat(med.amount || med.calculated_price || 0),
+          });
         });
-      });
-    } else if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
+      } else if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
+        displayItems.push({
+          name: "MEDICINE CHARGES",
+          subDesc: "",
+          qty: 1,
+          amount: effectiveMedAmt,
+        });
+      }
+      if (labInvestigations.length > 0) {
+        labInvestigations.forEach(lab => {
+          const labName = String(lab.itemName || lab.name || "LAB TEST").toUpperCase();
+          const labNabh = lab.nabh_code ? `NABH: ${String(lab.nabh_code).toUpperCase()}` : "";
+          displayItems.push({
+            name: labName,
+            subDesc: lab.item_description || labNabh,
+            qty: parseFloat(lab.quantity || 1),
+            amount: parseFloat(lab.amount || 0),
+          });
+        });
+      }
+    } else {
+      // In STANDARD mode: show consolidated MEDICINE CHARGES row (do not list individual pharmacy items)
+      if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
+        displayItems.push({
+          name: "MEDICINE CHARGES",
+          subDesc: "",
+          qty: 1,
+          amount: effectiveMedAmt,
+        });
+      }
+      // In STANDARD mode: show consolidated LAB CHARGES row
+      if (consolidatedLabAmt > 0) {
+        displayItems.push({
+          name: "LAB CHARGES",
+          subDesc: "",
+          qty: 1,
+          amount: consolidatedLabAmt,
+        });
+      }
+    }
+
+    const impAmt = parseFloat(bill.implant_amount) || 0;
+    if (impAmt > 0 && !displayItems.some(i => i.name.includes("IMPLANT"))) {
       displayItems.push({
-        name: "MEDICINE CHARGES",
+        name: "IMPLANT CHARGES",
         subDesc: "",
         qty: 1,
-        amount: effectiveMedAmt,
-      });
-    }
-    if (labInvestigations.length > 0) {
-      labInvestigations.forEach(lab => {
-        const labName = String(lab.itemName || lab.name || "LAB TEST").toUpperCase();
-        const labNabh = lab.nabh_code ? `NABH: ${String(lab.nabh_code).toUpperCase()}` : "";
-        displayItems.push({
-          name: labName,
-          subDesc: lab.item_description || labNabh,
-          qty: parseFloat(lab.quantity || 1),
-          amount: parseFloat(lab.amount || 0),
-        });
+        amount: impAmt,
       });
     }
   } else {
-    // In STANDARD mode: show consolidated MEDICINE CHARGES row (do not list individual pharmacy items)
-    if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
+    const hasPkgInDisplay = rawItems.some(it =>
+      Math.abs((parseFloat(it.amount) || 0) - pkgAmt) < 0.01 ||
+      Boolean(String(it.package_name || "").trim()) ||
+      String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
+    );
+    if (!hasPkgInDisplay) {
       displayItems.push({
-        name: "MEDICINE CHARGES",
+        name: "PACKAGE CHARGES",
         subDesc: "",
         qty: 1,
-        amount: effectiveMedAmt,
+        amount: pkgAmt,
       });
     }
-    // In STANDARD mode: show consolidated LAB CHARGES row
-    if (consolidatedLabAmt > 0) {
-      displayItems.push({
-        name: "LAB CHARGES",
-        subDesc: "",
-        qty: 1,
-        amount: consolidatedLabAmt,
-      });
-    }
-  }
-
-  const impAmt = parseFloat(bill.implant_amount) || 0;
-  if (impAmt > 0 && !displayItems.some(i => i.name.includes("IMPLANT"))) {
-    displayItems.push({
-      name: "IMPLANT CHARGES",
-      subDesc: "",
-      qty: 1,
-      amount: impAmt,
-    });
   }
 
   // Sort displayItems: 1. Consultation, 2. Investigation/Lab/Radiology, 3. Medicine/Pharmacy, 4. Everything else
   displayItems.sort((a, b) => itemSortOrder(a.name) - itemSortOrder(b.name));
 
-  const pkgAmt = parseFloat(bill.package_amount) || 0;
-  if (pkgAmt > 0) {
-    const pkgRef = rawItems.find(it => String(it.package_name || it.itemName || "").trim()) || {};
-    const pkgLabel = String(pkgRef.itemName || pkgRef.package_name || "PACKAGE CHARGES").toUpperCase();
-    displayItems.length = 0;
-    displayItems.push({
-      name: pkgLabel,
-      subDesc: "",
-      qty: 1,
-      amount: pkgAmt,
-    });
-  }
-
   const itemsSum = displayItems.reduce((acc, it) => acc + (it.amount || 0), 0);
-  const totalAmt = pkgAmt > 0 ? pkgAmt : Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
+  const totalAmt = Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
   const advAmt = parseFloat(bill.advance_amount) || 0;
   const salesReturnAmt = parseFloat(bill.sales_return || bill.salesReturn || bill.ip_return || bill.ipReturn || 0) || 0;
   const discAmt = parseFloat(bill.discount_amount) ||
@@ -1193,94 +1198,100 @@ const InsuranceClaimSheet = ({
       : ((Array.isArray(loadedMeds) && loadedMeds.length > 0) ? loadedMeds : billMeds))
     : [];
 
-  // Insurance view: consolidated or breakdown based on viewMode
-  const isInsBreakdown = viewMode === "INSURANCE_BREAKDOWN";
-  if (isInsBreakdown && pharmacyMedicines.length > 0) {
-    // INSURANCE BREAKDOWN: completely replace with itemized medicines
-    groups["MEDICINE / PHARMACY CHARGES"] = pharmacyMedicines.map(med => ({
-      itemName: String(
-        med.itemName ||
-        med.item_name ||
-        med.name ||
-        med.medicine_name ||
-        med.drug_name ||
-        med.description ||
-        "PHARMACY MEDICINE"
-      ).toUpperCase(),
-      item_description: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
-      nabh_code: med.nabh_code || "-",
-      doctor: "",
-      amount: parseFloat(med.amount || med.calculated_price || 0),
-      quantity: parseFloat(med.quantity || med.qty || 1),
-      rate: parseFloat(med.rate || med.price || 0),
-    }));
-  } else {
-    // INSURANCE (default): always show ONE consolidated medicine row (no itemised breakdown)
-    const existingMedSum = (groups["MEDICINE / PHARMACY CHARGES"] || []).reduce(
-      (s, it) => s + (parseFloat(it.amount) || 0), 0
-    );
-    const totalMedForIns = medAmt > 0
-      ? medAmt
-      : (pharmacyMedicines.length > 0
-        ? pharmacyMedicines.reduce((s, m) => s + (parseFloat(m.amount || m.calculated_price || 0)), 0)
-        : existingMedSum);
+  const pkgAmt = parseFloat(bill.package_amount) || 0;
 
-    // Completely clear out any individual items under MEDICINE / PHARMACY CHARGES!
-    groups["MEDICINE / PHARMACY CHARGES"] = [];
-    if (totalMedForIns > 0) {
-      groups["MEDICINE / PHARMACY CHARGES"].push({
-        itemName: "MEDICINE CHARGES",
+  if (pkgAmt <= 0) {
+    // Insurance view: consolidated or breakdown based on viewMode
+    const isInsBreakdown = viewMode === "INSURANCE_BREAKDOWN";
+    if (isInsBreakdown && pharmacyMedicines.length > 0) {
+      // INSURANCE BREAKDOWN: completely replace with itemized medicines
+      groups["MEDICINE / PHARMACY CHARGES"] = pharmacyMedicines.map(med => ({
+        itemName: String(
+          med.itemName ||
+          med.item_name ||
+          med.name ||
+          med.medicine_name ||
+          med.drug_name ||
+          med.description ||
+          "PHARMACY MEDICINE"
+        ).toUpperCase(),
+        item_description: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
+        nabh_code: med.nabh_code || "-",
+        doctor: "",
+        amount: parseFloat(med.amount || med.calculated_price || 0),
+        quantity: parseFloat(med.quantity || med.qty || 1),
+        rate: parseFloat(med.rate || med.price || 0),
+      }));
+    } else {
+      // INSURANCE (default): always show ONE consolidated medicine row (no itemised breakdown)
+      const existingMedSum = (groups["MEDICINE / PHARMACY CHARGES"] || []).reduce(
+        (s, it) => s + (parseFloat(it.amount) || 0), 0
+      );
+      const totalMedForIns = medAmt > 0
+        ? medAmt
+        : (pharmacyMedicines.length > 0
+          ? pharmacyMedicines.reduce((s, m) => s + (parseFloat(m.amount || m.calculated_price || 0)), 0)
+          : existingMedSum);
+
+      // Completely clear out any individual items under MEDICINE / PHARMACY CHARGES!
+      groups["MEDICINE / PHARMACY CHARGES"] = [];
+      if (totalMedForIns > 0) {
+        groups["MEDICINE / PHARMACY CHARGES"].push({
+          itemName: "MEDICINE CHARGES",
+          nabh_code: "-",
+          doctor: "",
+          amount: totalMedForIns,
+          quantity: 1,
+          rate: totalMedForIns,
+        });
+      }
+    }
+
+    const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
+    if (labInvestigations.length > 0) {
+      const nonLabInvest = (groups["INVESTIGATIONS / LABORATORY CHARGES"] || []).filter(it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n !== "LAB CHARGES" && n !== "LABORATORY CHARGES" && n !== "LAB INVESTIGATIONS";
+      });
+      const itemizedLab = labInvestigations.map(lab => ({
+        itemName: String(lab.itemName || lab.name || "LAB TEST").toUpperCase(),
+        item_description: lab.item_description || "",
+        nabh_code: lab.nabh_code || "-",
+        doctor: lab.doctor || "",
+        amount: parseFloat(lab.amount || 0),
+        quantity: parseFloat(lab.quantity || 1),
+        rate: parseFloat(lab.rate || lab.price || 0),
+      }));
+      groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest, ...itemizedLab];
+    }
+
+    const impAmt = parseFloat(bill.implant_amount) || 0;
+    if (impAmt > 0 && !groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].some(i => i.itemName && i.itemName.includes("IMPLANT"))) {
+      groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
+        itemName: "IMPLANT CHARGES",
         nabh_code: "-",
         doctor: "",
-        amount: totalMedForIns,
+        amount: impAmt,
         quantity: 1,
-        rate: totalMedForIns,
+        rate: impAmt
       });
     }
-  }
-
-  const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
-  if (labInvestigations.length > 0) {
-    const nonLabInvest = (groups["INVESTIGATIONS / LABORATORY CHARGES"] || []).filter(it => {
-      const n = String(it.itemName || it.name || "").trim().toUpperCase();
-      return n !== "LAB CHARGES" && n !== "LABORATORY CHARGES" && n !== "LAB INVESTIGATIONS";
-    });
-    const itemizedLab = labInvestigations.map(lab => ({
-      itemName: String(lab.itemName || lab.name || "LAB TEST").toUpperCase(),
-      item_description: lab.item_description || "",
-      nabh_code: lab.nabh_code || "-",
-      doctor: lab.doctor || "",
-      amount: parseFloat(lab.amount || 0),
-      quantity: parseFloat(lab.quantity || 1),
-      rate: parseFloat(lab.rate || lab.price || 0),
-    }));
-    groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest, ...itemizedLab];
-  }
-
-  const impAmt = parseFloat(bill.implant_amount) || 0;
-  if (impAmt > 0 && !groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].some(i => i.itemName && i.itemName.includes("IMPLANT"))) {
-    groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
-      itemName: "IMPLANT CHARGES",
-      nabh_code: "-",
-      doctor: "",
-      amount: impAmt,
-      quantity: 1,
-      rate: impAmt
-    });
-  }
-
-  const pkgAmt = parseFloat(bill.package_amount) || 0;
-  if (pkgAmt > 0) {
-    IP_CATEGORIES.forEach(cat => { groups[cat] = []; });
-    const pkgRef = rawItems.find(it => String(it.package_name || it.itemName || "").trim()) || {};
-    groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
-      itemName: String(pkgRef.itemName || pkgRef.package_name || "PACKAGE CHARGES").toUpperCase(),
-      nabh_code: "-",
-      doctor: "",
-      amount: pkgAmt,
-      quantity: 1,
-      rate: pkgAmt,
-    });
+  } else {
+    const hasPkgInIns = rawItems.some(it =>
+      Math.abs((parseFloat(it.amount) || 0) - pkgAmt) < 0.01 ||
+      Boolean(String(it.package_name || "").trim()) ||
+      String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
+    );
+    if (!hasPkgInIns) {
+      groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
+        itemName: "PACKAGE CHARGES",
+        nabh_code: "-",
+        doctor: "",
+        amount: pkgAmt,
+        quantity: 1,
+        rate: pkgAmt,
+      });
+    }
   }
 
   const groupTotals = {};

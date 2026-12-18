@@ -669,6 +669,7 @@ const calcTotals = (items, f) => {
   const itemsTotal = items.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
   const medicines = parseFloat(f.medicines) || 0;
   const implantAmount = parseFloat(f.implant_amount) || 0;
+  const packageAmount = parseFloat(f.package_amount) || 0;
   const gstAmount = parseFloat(f.gst_amount) || 0;
   const roomTax = parseFloat(f.room_tax) || 0;
   const taxable = parseFloat(f.taxable) || 0;
@@ -682,8 +683,16 @@ const calcTotals = (items, f) => {
   );
   const effectiveMeds = hasMedItem ? 0 : medicines;
 
-  // Gross Bill Total = Items + Medicines (if not in items table) + Implants + GST + Room Tax + Taxable
-  const grossTotal = itemsTotal + effectiveMeds + implantAmount + gstAmount + roomTax + taxable;
+  // Check if package_amount is already represented in items table (by name, package_name, or matching amount)
+  const hasPkgItem = packageAmount > 0 && items.some(it =>
+    Math.abs((parseFloat(it.amount) || 0) - packageAmount) < 0.01 ||
+    Boolean(String(it.package_name || "").trim()) ||
+    String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
+  );
+  const effectivePkg = hasPkgItem ? 0 : packageAmount;
+
+  // Gross Bill Total = Items + Medicines (if not in items table) + Implants + Package (if not in items table) + GST + Room Tax + Taxable
+  const grossTotal = itemsTotal + effectiveMeds + implantAmount + effectivePkg + gstAmount + roomTax + taxable;
 
   const discPct = parseFloat(f.discount_percent) || 0;
   const discAmt = parseFloat(f.discount_amount) || (itemsTotal * discPct / 100);
@@ -1691,6 +1700,18 @@ const ItemsSection = ({
             <tr><td colSpan={12}><EmptyRow>{disabled ? "Search a patient to load items." : "No items yet — add above."}</EmptyRow></td></tr>
           ) : items.map((item, idx) => {
             const isSelected = selectedKeys.includes(item._key);
+            const upperName = String(item.itemName || item.name || "").trim().toUpperCase();
+            const isLockedChargeRow =
+              upperName === "LAB CHARGES" ||
+              upperName === "LABORATORY CHARGES" ||
+              upperName === "LAB INVESTIGATIONS" ||
+              upperName === "MEDICINE CHARGES" ||
+              upperName === "PHARMACY CHARGES" ||
+              item.billTypeNo === "PHARM01" ||
+              item.source === "hospital_pharmacybilling";
+            const lockedStyle = isLockedChargeRow
+              ? { background: "#f8fafc", color: "#475569", cursor: "not-allowed" }
+              : {};
             return (
               <ITR key={item._key} style={{ background: isSelected ? "#f0fdfa" : "inherit" }}>
                 <ITD $align="center">
@@ -1706,12 +1727,15 @@ const ItemsSection = ({
                   <TInput
                     value={item.itemName}
                     onChange={e => onEdit(item._key, "itemName", e.target.value)}
-                    style={{ fontWeight: 600 }}
+                    readOnly={isLockedChargeRow}
+                    disabled={isLockedChargeRow}
+                    style={{ fontWeight: 600, ...lockedStyle }}
+                    title={isLockedChargeRow ? "Lab/Medicine charges are not editable" : ""}
                   />
                 </ITD>
-                <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} /></ITD>
-                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", e.target.value)} /></ITD>
-                <ITD><TInput $align="right" value={item.discount} onChange={e => onEdit(item._key, "discount", e.target.value)} /></ITD>
+                <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
+                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
+                <ITD><TInput $align="right" value={item.discount} onChange={e => onEdit(item._key, "discount", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD $align="right" style={{ fontWeight: 700, fontSize: "0.8rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>₹{fmt(item.amount)}</ITD>
                 <ITD>
                   <SearchSelect
@@ -1723,14 +1747,18 @@ const ItemsSection = ({
                     onChange={e => onEdit(item._key, "doctor", e.target.value)}
                     placeholder="— Doctor —"
                     height="29px"
+                    disabled={isLockedChargeRow}
                     style={{ width: "100%", minWidth: 0 }}
                   />
                 </ITD>
-                <ITD><TInput $align="right" value={item.doctor_fee || ""} onChange={e => onEdit(item._key, "doctor_fee", e.target.value)} /></ITD>
+                <ITD><TInput $align="right" value={item.doctor_fee || ""} onChange={e => onEdit(item._key, "doctor_fee", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD>
                   <TInput
                     value={(item.item_description && item.item_description !== item.billTypeNo && item.item_description !== "DIS01" && !String(item.item_description).startsWith("DIS0")) ? item.item_description : ""}
                     onChange={e => onEdit(item._key, "item_description", e.target.value)}
+                    readOnly={isLockedChargeRow}
+                    disabled={isLockedChargeRow}
+                    style={lockedStyle}
                     placeholder="Description…"
                   />
                 </ITD>
