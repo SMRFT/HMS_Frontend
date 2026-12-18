@@ -1768,7 +1768,7 @@ const DrugPurchaseReportsDashboard = () => {
                                         <thead>
                                             <tr>
                                                 <th style={{ width: '40px' }}></th>
-                                                <th>Invoice Date & Day</th>
+                                                <th>GRN Date & Day</th>
                                                 <th style={{ textAlign: 'center' }}>Total GRNs</th>
                                                 <th style={{ textAlign: 'center' }}>Suppliers</th>
                                                 <th style={{ textAlign: 'right' }}>Total Purchases</th>
@@ -1837,7 +1837,7 @@ const DrugPurchaseReportsDashboard = () => {
                                                                 <tr>
                                                                     <td colSpan={9} style={{ background: '#f8fafc', padding: '16px 20px' }}>
                                                                         <div style={{ marginBottom: '10px', fontWeight: '700', color: '#059669', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                            <FileText size={16} /> Invoices Dated {dayjs(d.date).isValid() ? dayjs(d.date).format('DD-MMM-YYYY') : d.date} ({d.grns?.length || 0} Invoices)
+                                                                            <FileText size={16} /> GRN Dated {dayjs(d.date).isValid() ? dayjs(d.date).format('DD-MMM-YYYY') : d.date} ({d.grns?.length || 0} GRNs)
                                                                         </div>
 
                                                                         <table style={{ width: '100%', background: '#ffffff', borderRadius: '8px', border: '1px solid #cbd5e1', borderCollapse: 'collapse', overflow: 'hidden', marginBottom: (returnCount > 0) ? '16px' : '0' }}>
