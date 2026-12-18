@@ -29,6 +29,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Undo2,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
@@ -826,6 +827,7 @@ const ActionPopover = ({
   onCssdReq,
   onCssdReturn,
   onConfirm,
+  onRevertConfirm,
   onLab,
   onMedicine,
   onImplant,
@@ -848,6 +850,7 @@ const ActionPopover = ({
   const lockPostpone = isConfirmed || isCancelled || isCompleted || isRescheduled;
   const lockReschedule = (!isConfirmed && !isPostponed && !isRescheduled) || isCancelled || isCompleted;
   const lockConfirm = isCancelled || isCompleted;
+  const lockRevertConfirm = !isConfirmed || isCancelled || isCompleted;
   const lockCssd = s.is_pack_request_CSSD && s.is_pack_return_CSSD;
   // Requisitions (Lab, Medicine, Implant) - enabled only when surgery status is Confirmed
   const requestsDisabled = !isConfirmed;
@@ -910,6 +913,14 @@ const ActionPopover = ({
           color: "#ea580c",
           disabled: lockConfirm,
           onClick: onConfirm,
+        },
+        canApprove && {
+          icon: <Undo2 size={18} />,
+          label: "Revert Confirm",
+          subtext: "Change to Scheduled",
+          color: "#d97706",
+          disabled: lockRevertConfirm,
+          onClick: onRevertConfirm,
         },
       ].filter(Boolean),
     },
@@ -2708,6 +2719,37 @@ const SurgerySchedule = () => {
     }
   };
 
+  // ── Revert Confirmed status back to Scheduled ─────────────────────────────
+  const handleRevertConfirm = async (item) => {
+    if (!item?.reference_no) return;
+    if (
+      !window.confirm(
+        `Revert confirmation for "${item.reference_no}" — ${item.surgery_name}? Status will be changed to Scheduled.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const result = await apiRequest(
+        `${HMSURL}update_schedule_status/`,
+        "PATCH",
+        {
+          reference_no: item.reference_no,
+          status: "Scheduled",
+          is_active: true,
+        }
+      );
+      if (result.success) {
+        toast.success("Status reverted to Scheduled!");
+        fetchSchedules();
+      } else {
+        toast.error(result.message || "Failed to revert confirmation");
+      }
+    } catch {
+      toast.error("Error reverting confirmation");
+    }
+  };
+
 
   // ── Print filtered table ─────────────────────────────────────────────────
   const handlePrint = () => {
@@ -4479,6 +4521,12 @@ const SurgerySchedule = () => {
                                   onConfirm={() => {
                                     const target = popoverData || s;
                                     openConfirmModal(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onRevertConfirm={() => {
+                                    const target = popoverData || s;
+                                    handleRevertConfirm(target);
                                     setOpenPopover(null);
                                     setPopoverData(null);
                                   }}
