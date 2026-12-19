@@ -185,6 +185,8 @@ const StoresPurchaseOrderFormat = () => {
         advance_percent: 0,
         advance_amount: 0,
         advance_mode: 'percent',
+        round_type: 'add',
+        round_amount: 0,
         shipping_address: DEFAULT_SHIPPING_ADDRESS,
         billing_address: DEFAULT_BILLING_ADDRESS,
         terms_and_conditions: DEFAULT_TERMS,
@@ -422,11 +424,16 @@ const StoresPurchaseOrderFormat = () => {
             total += parseFloat(it.total_amount) || Math.max(0, grossTotal - dVal);
         });
 
+        const rawRoundAmount = Math.abs(parseFloat(formData.round_amount) || 0);
+        const signedRoundAmount = formData.round_type === 'subtract' ? -rawRoundAmount : rawRoundAmount;
+        const grandTotal = round(Math.max(0, total + signedRoundAmount));
+
         return {
             subtotal: round(subtotal),
             discount_amount: round(disc),
             tax_amount: round(tax),
-            total_amount: round(total)
+            round_amount: round(signedRoundAmount),
+            total_amount: grandTotal
         };
     };
 
@@ -443,6 +450,8 @@ const StoresPurchaseOrderFormat = () => {
             advance_percent: 0,
             advance_amount: 0,
             advance_mode: 'percent',
+            round_type: 'add',
+            round_amount: 0,
             shipping_address: DEFAULT_SHIPPING_ADDRESS,
             billing_address: DEFAULT_BILLING_ADDRESS,
             terms_and_conditions: DEFAULT_TERMS,
@@ -477,6 +486,8 @@ const StoresPurchaseOrderFormat = () => {
                 total_amount: total
             };
         });
+        const rawRoundAmount = po.round_amount?.$numberDecimal || po.round_amount || 0;
+        const parsedRoundAmount = parseFloat(rawRoundAmount) || 0;
         const poTotal = parseFloat(po.total_amount || 0) || parsedItems.reduce((s, it) => s + (parseFloat(it.total_amount) || 0), 0);
         const advInfo = resolveAdvanceDetails(po, poTotal);
         setEditingPo(po);
@@ -491,6 +502,8 @@ const StoresPurchaseOrderFormat = () => {
             advance_percent: advInfo.advPct,
             advance_amount: advInfo.advAmt,
             advance_mode: parseFloat(po.advance_amount || 0) > 0 && !(parseFloat(po.advance_percent || 0) > 0) ? 'amount' : 'percent',
+            round_type: parsedRoundAmount < 0 ? 'subtract' : 'add',
+            round_amount: Math.abs(parsedRoundAmount),
             shipping_address: po.shipping_address || DEFAULT_SHIPPING_ADDRESS,
             billing_address: po.billing_address || DEFAULT_BILLING_ADDRESS,
             terms_and_conditions: po.terms_and_conditions || DEFAULT_TERMS,
@@ -819,9 +832,10 @@ const StoresPurchaseOrderFormat = () => {
         const subtotal = parseFloat(po.subtotal || 0);
         const discount = parseFloat(po.discount_amount || 0);
         const taxAmount = parseFloat(po.tax_amount || 0);
+        const roundOff = parseFloat(po.round_amount?.$numberDecimal || po.round_amount || 0);
         const cgst = taxAmount / 2;
         const sgst = taxAmount / 2;
-        const totalAmount = parseFloat(po.total_amount || (subtotal - discount + taxAmount));
+        const totalAmount = parseFloat(po.total_amount || (subtotal + taxAmount - discount + roundOff));
         const words = numberToWords(totalAmount);
 
         const vendorObj = vendors.find(v => v.vendor_id === po.vendor_id) || {};
@@ -1220,6 +1234,12 @@ const StoresPurchaseOrderFormat = () => {
                                 <div class="calc-row" style="color: #dc2626;">
                                     <span>Discount (on MRP):</span>
                                     <span>- ₹${discount.toFixed(2)}</span>
+                                </div>
+                            ` : ''}
+                            ${roundOff !== 0 ? `
+                                <div class="calc-row" style="color: #475569;">
+                                    <span>Round Off:</span>
+                                    <span>${roundOff > 0 ? '+' : '-'} ₹${Math.abs(roundOff).toFixed(2)}</span>
                                 </div>
                             ` : ''}
                             <div class="calc-row grand-total">
@@ -1892,10 +1912,29 @@ const StoresPurchaseOrderFormat = () => {
                                                 const curTotals = calcTotals();
                                                 const advInfo = resolveAdvanceDetails(formData, curTotals.total_amount);
                                                 return (
-                                                    <div style={{ padding: '12px 16px', background: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '20px', flexWrap: 'wrap', fontWeight: '700', fontSize: '0.9rem', borderTop: `1px solid ${colors.border}` }}>
+                                                    <div style={{ padding: '12px 16px', background: '#f8fafc', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '20px', flexWrap: 'wrap', fontWeight: '700', fontSize: '0.9rem', borderTop: `1px solid ${colors.border}` }}>
                                                         <div>Subtotal: <span style={{ color: colors.textMain }}>₹{curTotals.subtotal}</span></div>
                                                         <div>Discount: <span style={{ color: '#ef4444' }}>-₹{curTotals.discount_amount}</span></div>
                                                         <div>Tax (GST): <span style={{ color: colors.textMain }}>₹{curTotals.tax_amount}</span></div>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                            <span style={{ fontSize: '0.78rem', color: '#475569' }}>ROUND OFF:</span>
+                                                            <select
+                                                                value={formData.round_type || 'add'}
+                                                                onChange={e => setFormData(prev => ({ ...prev, round_type: e.target.value }))}
+                                                                style={{ padding: '3px 6px', fontSize: '0.8rem', borderRadius: '4px', border: `1px solid ${colors.border}`, background: '#fff', color: '#0f172a', cursor: 'pointer' }}
+                                                            >
+                                                                <option value="add">(+) Add</option>
+                                                                <option value="subtract">(-) Subtract</option>
+                                                            </select>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="0.01"
+                                                                value={formData.round_amount}
+                                                                onChange={e => setFormData(prev => ({ ...prev, round_amount: e.target.value }))}
+                                                                style={{ width: '70px', padding: '3px 6px', fontSize: '0.82rem', borderRadius: '4px', border: `1px solid ${colors.border}`, textAlign: 'right' }}
+                                                            />
+                                                        </div>
                                                         <div style={{ color: colors.primary, fontSize: '1rem' }}>Net Total: ₹{curTotals.total_amount}</div>
                                                         {advInfo.advAmt > 0 && (
                                                             <>
@@ -1984,9 +2023,10 @@ const StoresPurchaseOrderFormat = () => {
                     const subtotal = parseFloat(previewPo.subtotal || 0);
                     const discount = parseFloat(previewPo.discount_amount || 0);
                     const taxAmount = parseFloat(previewPo.tax_amount || 0);
+                    const roundOff = parseFloat(previewPo.round_amount?.$numberDecimal || previewPo.round_amount || 0);
                     const cgst = taxAmount / 2;
                     const sgst = taxAmount / 2;
-                    const totalAmount = parseFloat(previewPo.total_amount || (subtotal - discount + taxAmount));
+                    const totalAmount = parseFloat(previewPo.total_amount || (subtotal + taxAmount - discount + roundOff));
                     const words = numberToWords(totalAmount);
 
                     const vendorObj = vendors.find(v => v.vendor_id === previewPo.vendor_id) || {};
@@ -2201,6 +2241,12 @@ const StoresPurchaseOrderFormat = () => {
                                                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#dc2626' }}>
                                                         <span>Discount (on MRP):</span>
                                                         <span>- ₹{discount.toFixed(2)}</span>
+                                                    </div>
+                                                )}
+                                                {roundOff !== 0 && (
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#475569' }}>
+                                                        <span>Round Off:</span>
+                                                        <span>{roundOff > 0 ? '+' : '-'} ₹{Math.abs(roundOff).toFixed(2)}</span>
                                                     </div>
                                                 )}
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1.5px solid #0f766e', marginTop: '5px', paddingTop: '5px', fontSize: '12.5px', fontWeight: '900', color: '#0f766e' }}>
