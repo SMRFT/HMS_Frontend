@@ -716,15 +716,9 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                 <span style="color: #64748b;">Subtotal:</span>
                                 <span style="font-weight: 600;">₹${subtotal.toFixed(2)}</span>
                             </div>
-                            ${discount > 0 ? `
-                                <div class="calc-row" style="color: #dc2626;">
-                                    <span>Discount:</span>
-                                    <span>- ₹${discount.toFixed(2)}</span>
-                                </div>
-                            ` : ''}
                             <div class="calc-row">
                                 <span style="color: #64748b;">Taxable Value:</span>
-                                <span style="font-weight: 600;">₹${(subtotal - discount).toFixed(2)}</span>
+                                <span style="font-weight: 600;">₹${subtotal.toFixed(2)}</span>
                             </div>
                             <div class="calc-row" style="color: #475569;">
                                 <span>CGST:</span>
@@ -734,6 +728,12 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                 <span>SGST:</span>
                                 <span>₹${sgst.toFixed(2)}</span>
                             </div>
+                            ${discount > 0 ? `
+                                <div class="calc-row" style="color: #dc2626;">
+                                    <span>Discount (on MRP):</span>
+                                    <span>- ₹${discount.toFixed(2)}</span>
+                                </div>
+                            ` : ''}
                             <div class="calc-row grand-total">
                                 <span>NET TOTAL:</span>
                                 <span>₹${totalAmount.toFixed(2)}</span>
@@ -1166,15 +1166,9 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                                     <span style={{ color: '#64748b' }}>Subtotal:</span>
                                                     <span style={{ fontWeight: '600' }}>₹{subtotal.toFixed(2)}</span>
                                                 </div>
-                                                {discount > 0 && (
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#dc2626' }}>
-                                                        <span>Discount:</span>
-                                                        <span>- ₹{discount.toFixed(2)}</span>
-                                                    </div>
-                                                )}
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
                                                     <span style={{ color: '#64748b' }}>Taxable Value:</span>
-                                                    <span style={{ fontWeight: '600' }}>₹{(subtotal - discount).toFixed(2)}</span>
+                                                    <span style={{ fontWeight: '600' }}>₹{subtotal.toFixed(2)}</span>
                                                 </div>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#475569' }}>
                                                     <span>CGST:</span>
@@ -1184,6 +1178,12 @@ const StoresPurchaseOrderReport = ({ department: propDepartment = '', department
                                                     <span>SGST:</span>
                                                     <span>₹{sgst.toFixed(2)}</span>
                                                 </div>
+                                                {discount > 0 && (
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#dc2626' }}>
+                                                        <span>Discount (on MRP):</span>
+                                                        <span>- ₹{discount.toFixed(2)}</span>
+                                                    </div>
+                                                )}
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1.5px solid #0f766e', marginTop: '5px', paddingTop: '5px', fontSize: '12.5px', fontWeight: '900', color: '#0f766e' }}>
                                                     <span>NET TOTAL:</span>
                                                     <span>₹{totalAmount.toFixed(2)}</span>

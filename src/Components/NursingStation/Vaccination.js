@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import styled, { keyframes } from "styled-components";
 import apiRequest from "../../Auth/apiRequest";
 import PatientSearchModal from "../Common/PatientSearchModal";
@@ -19,6 +19,36 @@ import {
   colors,
 } from "../GlobalStyles";
 import { toast } from "react-toastify";
+
+const getLocalDateStr = (d = new Date()) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const shiftLocalDate = (baseDate, { days = 0, months = 0 } = {}) => {
+  const d = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth() + months,
+    baseDate.getDate() + days
+  );
+  return getLocalDateStr(d);
+};
+
+const formatDisplayDateTime = (dtStr) => {
+  if (!dtStr) return "N/A";
+  const normalized = String(dtStr).replace(" ", "T");
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return dtStr;
+  return parsed.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
 
 // ─── Animations ─────────────────────────────────────────────────────────────
 const fadeIn = keyframes`
@@ -287,10 +317,232 @@ const FilterControlBar = styled.div`
 const ResponsiveTableWrapper = styled(TableWrapper)`
   width: 100%;
   overflow-x: auto;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 
   table {
-    min-width: 650px;
+    min-width: 780px;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: #f1f5f9;
+    color: #1e293b;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    padding: 11px 12px;
+    border-bottom: 1.5px solid #cbd5e1;
+    white-space: nowrap;
+  }
+
+  tbody td {
+    padding: 10px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  tbody tr {
+    transition: background-color 0.15s ease;
+    &:hover {
+      background: #f0fdfa;
+    }
+    &:last-child td {
+      border-bottom: none;
+    }
+  }
+`;
+
+const TabbedCard = styled(ContentCard)`
+  padding: 0;
+  overflow: hidden;
+`;
+
+const NavTabBar = styled.div`
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-bottom: 1px solid #e2e8f0;
+  padding: 10px 18px 0;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  @media (max-width: 768px) {
+    padding: 8px 12px 0;
+  }
+`;
+
+const NavTabsGroup = styled.div`
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+`;
+
+const NavTabButton = styled.button`
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 18px;
+  border: 1px solid ${(props) => (props.$active ? "#cbd5e1" : "transparent")};
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: ${(props) => (props.$active ? "#ffffff" : "transparent")};
+  color: ${(props) => (props.$active ? "#0f766e" : "#475569")};
+  font-size: 0.9rem;
+  font-weight: ${(props) => (props.$active ? "700" : "600")};
+  cursor: pointer;
+  transition: all 0.18s ease;
+  margin-bottom: -1px;
+  box-shadow: ${(props) =>
+    props.$active ? "0 -2px 10px rgba(15, 23, 42, 0.05)" : "none"};
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    border-radius: 10px 10px 0 0;
+    background: ${(props) => (props.$active ? colors.primary : "transparent")};
+    transition: background 0.18s ease;
+  }
+
+  &:hover {
+    background: ${(props) => (props.$active ? "#ffffff" : "rgba(255, 255, 255, 0.65)")};
+    color: #0f766e;
+  }
+
+  @media (max-width: 600px) {
+    padding: 9px 12px;
+    font-size: 0.82rem;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+`;
+
+const TabCountBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: ${(props) =>
+    props.$variant === "pending"
+      ? props.$active
+        ? "#fef3c7"
+        : "#fef9c3"
+      : props.$active
+        ? "#ccfbf1"
+        : "#e2e8f0"};
+  color: ${(props) =>
+    props.$variant === "pending"
+      ? "#92400e"
+      : props.$active
+        ? "#0f766e"
+        : "#475569"};
+  border: 1px solid
+    ${(props) =>
+      props.$variant === "pending"
+        ? "#fde68a"
+        : props.$active
+          ? "#99f6e4"
+          : "#cbd5e1"};
+`;
+
+const TabBody = styled.div`
+  padding: 18px 22px 20px;
+  animation: ${fadeIn} 0.22s ease-out;
+
+  @media (max-width: 768px) {
+    padding: 12px 14px 16px;
+  }
+`;
+
+const TabHeaderRow = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+`;
+
+const StatsRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+`;
+
+const StatPill = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: ${(props) => props.$bg || "#f1f5f9"};
+  color: ${(props) => props.$color || "#334155"};
+  border: 1px solid ${(props) => props.$border || "#cbd5e1"};
+`;
+
+const QuickFilterGroup = styled.div`
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  gap: 3px;
+  flex-wrap: wrap;
+`;
+
+const QuickFilterPill = styled.button`
+  border: none;
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+  background: ${(props) => (props.$active ? "#ffffff" : "transparent")};
+  color: ${(props) => (props.$active ? "#0f766e" : "#475569")};
+  box-shadow: ${(props) =>
+    props.$active ? "0 1px 3px rgba(15, 23, 42, 0.1)" : "none"};
+
+  &:hover {
+    color: #0f766e;
+    background: ${(props) => (props.$active ? "#ffffff" : "rgba(255, 255, 255, 0.6)")};
+  }
+`;
+
+const InlineSearchInput = styled(Input)`
+  width: 220px;
+  height: 32px;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+
+  @media (max-width: 768px) {
+    width: 100%;
   }
 `;
 
@@ -435,6 +687,11 @@ const CloseBtn = styled.button`
 // ─── Main Component ───────────────────────────────────────────────────────────
 const Vaccination = () => {
   const HMSURL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
+  const patientSectionRef = useRef(null);
+  const todayStr = getLocalDateStr();
+
+  // Active Navigation Tab ("today" | "pending")
+  const [activeTab, setActiveTab] = useState("today");
 
   // Search state
   const [searchUhid, setSearchUhid] = useState("");
@@ -450,29 +707,31 @@ const Vaccination = () => {
   const [vaccineMasters, setVaccineMasters] = useState([]);
 
   // Patient Vaccination Document state
-  const [recordDate, setRecordDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [recordDate, setRecordDate] = useState(todayStr);
   const [motherUhid, setMotherUhid] = useState("");
   const [vaccinationList, setVaccinationList] = useState([]);
   const [hasPreviousRecord, setHasPreviousRecord] = useState(false);
 
   // Form Selection state for adding/updating a vaccine
   const [selectedVaccineId, setSelectedVaccineId] = useState("");
-  const [selectedVaccineDate, setSelectedVaccineDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [selectedVaccineDate, setSelectedVaccineDate] = useState(todayStr);
   const [selectedIsVaccination, setSelectedIsVaccination] = useState(true);
 
-  // Pending Vaccinations Patient List state
+  // Vaccination Entered Today state
+  const [todayList, setTodayList] = useState([]);
+  const [todayLoading, setTodayLoading] = useState(false);
+  const [todayFromDate, setTodayFromDate] = useState(todayStr);
+  const [todayToDate, setTodayToDate] = useState(todayStr);
+  const [todayStats, setTodayStats] = useState({ given: 0, scheduled: 0 });
+  const [todaySearchTerm, setTodaySearchTerm] = useState("");
+
+  // Pending Vaccinations Patient List state ("all" = as of now)
   const [pendingList, setPendingList] = useState([]);
   const [pendingLoading, setPendingLoading] = useState(false);
-  const [pendingFromDate, setPendingFromDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
-  const [pendingToDate, setPendingToDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [pendingFilterMode, setPendingFilterMode] = useState("all");
+  const [pendingFromDate, setPendingFromDate] = useState(todayStr);
+  const [pendingToDate, setPendingToDate] = useState(todayStr);
+  const [pendingSearchTerm, setPendingSearchTerm] = useState("");
 
   // Vaccination Master Management Modal State
   const [showMasterModal, setShowMasterModal] = useState(false);
@@ -592,9 +851,9 @@ const Vaccination = () => {
     }
   };
 
-  // 1. Fetch Vaccine Masters and Pending Patient List on load
+  // 1. Fetch Vaccine Masters, Today's Entered List, and Pending Patient List (as of now) on load
   useEffect(() => {
-    const fetchMasters = async () => {
+    const loadMasters = async () => {
       try {
         const result = await apiRequest(`${HMSURL}vaccination-masters/`, "GET");
         if (result.success && result.data) {
@@ -609,27 +868,64 @@ const Vaccination = () => {
         console.error("Failed to load vaccination masters", err);
       }
     };
-    fetchMasters();
-    const todayStr = new Date().toISOString().split("T")[0];
-    fetchPendingPatients(todayStr, todayStr);
+    loadMasters();
+    const localToday = getLocalDateStr();
+    fetchTodayVaccinations(localToday, localToday);
+    fetchPendingPatients("all", localToday, localToday);
   }, [HMSURL]);
 
   const [whatsappSentCount, setWhatsappSentCount] = useState(0);
   const [showReminderModal, setShowReminderModal] = useState(false);
+  const [reminderTargetDate, setReminderTargetDate] = useState(todayStr);
   const [previewReminders, setPreviewReminders] = useState([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [sendingReminders, setSendingReminders] = useState(false);
 
-  // Fetch pending patients for a specific date range (from_date to to_date)
-  const fetchPendingPatients = async (fromStr, toStr) => {
-    setPendingLoading(true);
+  // Fetch vaccinations entered within a date range (default: today..today)
+  const fetchTodayVaccinations = async (fromStr, toStr) => {
+    setTodayLoading(true);
     try {
-      const fDate = fromStr || pendingFromDate;
-      const tDate = toStr || pendingToDate;
+      const fDate = fromStr || todayFromDate || getLocalDateStr();
+      const tDate = toStr || todayToDate || fDate;
       const res = await apiRequest(
-        `${HMSURL}pending-vaccinations/?from_date=${fDate}&to_date=${tDate}`,
+        `${HMSURL}today-vaccinations/?from_date=${encodeURIComponent(fDate)}&to_date=${encodeURIComponent(tDate)}`,
         "GET"
       );
+      if (res.success && res.data) {
+        const payload = res.data;
+        const list = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload.data)
+            ? payload.data
+            : [];
+        setTodayList(list);
+        setTodayStats({
+          given: payload.total_vaccines_given ?? list.reduce((acc, r) => acc + (r.given_count || 0), 0),
+          scheduled: payload.total_vaccines_scheduled ?? list.reduce((acc, r) => acc + (r.pending_count || 0), 0),
+        });
+      }
+    } catch (err) {
+      console.error("Error loading today's vaccinations:", err);
+    } finally {
+      setTodayLoading(false);
+    }
+  };
+
+  // Fetch pending patients by mode ("all" | "overdue" | "yesterday" | "today" | "tomorrow" | "week" | "month" | "custom")
+  const fetchPendingPatients = async (modeOverride, fromStr, toStr) => {
+    setPendingLoading(true);
+    try {
+      const mode = modeOverride || pendingFilterMode || "all";
+      let queryUrl = `${HMSURL}pending-vaccinations/?mode=all`;
+      if (mode === "overdue") {
+        queryUrl = `${HMSURL}pending-vaccinations/?mode=overdue`;
+      } else if (mode !== "all") {
+        const fDate = fromStr || pendingFromDate || getLocalDateStr();
+        const tDate = toStr || pendingToDate || fDate;
+        queryUrl = `${HMSURL}pending-vaccinations/?mode=range&from_date=${encodeURIComponent(fDate)}&to_date=${encodeURIComponent(tDate)}`;
+      }
+
+      const res = await apiRequest(queryUrl, "GET");
       if (res.success && res.data) {
         const list = Array.isArray(res.data)
           ? res.data
@@ -650,9 +946,95 @@ const Vaccination = () => {
     }
   };
 
+  const handlePendingPreset = (preset) => {
+    const now = new Date();
+    const localToday = getLocalDateStr(now);
+    let fDate = localToday;
+    let tDate = localToday;
+
+    if (preset === "yesterday") {
+      fDate = shiftLocalDate(now, { days: -1 });
+      tDate = fDate;
+    } else if (preset === "overdue") {
+      fDate = localToday;
+      tDate = shiftLocalDate(now, { days: -1 });
+    } else if (preset === "today") {
+      fDate = localToday;
+      tDate = localToday;
+    } else if (preset === "tomorrow") {
+      fDate = shiftLocalDate(now, { days: 1 });
+      tDate = fDate;
+    } else if (preset === "week") {
+      fDate = localToday;
+      tDate = shiftLocalDate(now, { days: 7 });
+    } else if (preset === "month") {
+      fDate = localToday;
+      tDate = shiftLocalDate(now, { months: 1 });
+    }
+
+    setPendingFilterMode(preset);
+    if (preset !== "all" && preset !== "overdue") {
+      setPendingFromDate(fDate);
+      setPendingToDate(tDate);
+    }
+    fetchPendingPatients(preset, fDate, tDate);
+  };
+
+  // Client-side quick search filtering
+  const filterBySearchTerm = (list, term, vaccineField) => {
+    const q = (term || "").trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((item) => {
+      const vaccineMatch = (item[vaccineField] || []).some((v) =>
+        (v.vaccination_name || "").toLowerCase().includes(q)
+      );
+      return (
+        (item.uhid || "").toLowerCase().includes(q) ||
+        (item.patient_name || "").toLowerCase().includes(q) ||
+        (item.mobilePhone || "").toLowerCase().includes(q) ||
+        (item.mother_uhid || "").toLowerCase().includes(q) ||
+        vaccineMatch
+      );
+    });
+  };
+
+  const filteredTodayList = useMemo(
+    () => filterBySearchTerm(todayList, todaySearchTerm, "vaccines"),
+    [todayList, todaySearchTerm]
+  );
+
+  const filteredPendingList = useMemo(
+    () => filterBySearchTerm(pendingList, pendingSearchTerm, "pending_vaccines"),
+    [pendingList, pendingSearchTerm]
+  );
+
+  const overduePatientsCount = useMemo(() => {
+    const nowStr = getLocalDateStr();
+    return pendingList.filter((item) =>
+      (item.pending_vaccines || []).some(
+        (v) => v.vaccination_date && v.vaccination_date < nowStr
+      )
+    ).length;
+  }, [pendingList]);
+
+  // Shared CSV export helper
+  const exportCsvFile = (headers, rows, filename, successMsg) => {
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success(successMsg);
+  };
+
   // Handle CSV / Excel export of filtered pending list
   const handleExportExcel = () => {
-    if (!pendingList || pendingList.length === 0) {
+    if (!filteredPendingList || filteredPendingList.length === 0) {
       toast.warn("No pending vaccination records to export.");
       return;
     }
@@ -667,7 +1049,7 @@ const Vaccination = () => {
       "Pending Vaccine(s)",
     ];
 
-    const rows = pendingList.map((item, index) => {
+    const rows = filteredPendingList.map((item, index) => {
       const vaccinesStr = item.pending_vaccines
         ? item.pending_vaccines
           .map((v) => `${v.vaccination_name} (${v.vaccination_date})`)
@@ -684,29 +1066,163 @@ const Vaccination = () => {
       ];
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `Pending_Vaccinations_${pendingFromDate}_to_${pendingToDate}.csv`
+    const suffix =
+      pendingFilterMode === "all"
+        ? `All_Pending_${getLocalDateStr()}`
+        : pendingFilterMode === "overdue"
+          ? `Overdue_${getLocalDateStr()}`
+          : `${pendingFromDate}_to_${pendingToDate}`;
+    exportCsvFile(
+      headers,
+      rows,
+      `Pending_Vaccinations_${suffix}.csv`,
+      "Exported pending vaccinations to Excel/CSV."
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("Exported pending vaccinations to Excel/CSV.");
+  };
+
+  // Handle CSV / Excel export of Today's entered vaccinations
+  const handleExportTodayExcel = () => {
+    if (!filteredTodayList || filteredTodayList.length === 0) {
+      toast.warn("No entered vaccination records to export.");
+      return;
+    }
+
+    const headers = [
+      "S.No",
+      "UHID",
+      "Patient Name",
+      "Gender / Age",
+      "Mobile Phone",
+      "Mother's UHID",
+      "Vaccinations Entered",
+      "Entry Time",
+    ];
+
+    const rows = filteredTodayList.map((item, index) => {
+      const vaccinesStr = item.vaccines
+        ? item.vaccines
+          .map(
+            (v) =>
+              `${v.vaccination_name} [${v.is_vaccination ? `Given: ${v.vaccinated_date || v.vaccination_date}` : `Pending: ${v.vaccination_date}`}]`
+          )
+          .join("; ")
+        : "";
+      return [
+        index + 1,
+        `"${item.uhid || ""}"`,
+        `"${item.patient_name || ""}"`,
+        `"${item.gender || "N/A"} / ${item.age ? item.age + " Yrs" : ""}"`,
+        `"${item.mobilePhone || ""}"`,
+        `"${item.mother_uhid || ""}"`,
+        `"${vaccinesStr}"`,
+        `"${item.entered_at || ""}"`,
+      ];
+    });
+
+    exportCsvFile(
+      headers,
+      rows,
+      `Vaccinations_Entered_${todayFromDate}_to_${todayToDate}.csv`,
+      "Exported entered vaccinations to Excel/CSV."
+    );
+  };
+
+  // Handle Print preview of Today's entered vaccinations
+  const handlePrintToday = () => {
+    if (!filteredTodayList || filteredTodayList.length === 0) {
+      toast.warn("No entered vaccination records to print.");
+      return;
+    }
+
+    const printWindow = window.open("", "_blank");
+    const content = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Vaccinations Entered Report (${todayFromDate} to ${todayToDate})</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; color: #1e293b; }
+            h2 { color: #0d9488; margin-bottom: 4px; }
+            p.meta { font-size: 13px; color: #64748b; margin-top: 0; margin-bottom: 16px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 12px; text-align: left; }
+            th { background-color: #f1f5f9; color: #0f172a; font-weight: bold; }
+            tr:nth-child(even) { background-color: #f8fafc; }
+            .badge-given { background: #d1fae5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 6px; border-radius: 4px; display: inline-block; font-size: 11px; margin: 2px; }
+            .badge-pending { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 2px 6px; border-radius: 4px; display: inline-block; font-size: 11px; margin: 2px; }
+          </style>
+        </head>
+        <body>
+          <h2>Vaccinations Entered Report</h2>
+          <p class="meta">
+            <strong>Date Range:</strong> ${todayFromDate} to ${todayToDate} | 
+            <strong>Total Patients:</strong> ${filteredTodayList.length} | 
+            <strong>Generated On:</strong> ${new Date().toLocaleString()}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>UHID</th>
+                <th>Patient Name</th>
+                <th>Gender / Age</th>
+                <th>Mobile Phone</th>
+                <th>Mother's UHID</th>
+                <th>Vaccination(s)</th>
+                <th>Entered At</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredTodayList
+        .map(
+          (item, index) => `
+                <tr>
+                  <td style="text-align: center;">${index + 1}</td>
+                  <td><strong>${item.uhid}</strong></td>
+                  <td>${item.patient_name || item.uhid}</td>
+                  <td>${item.gender || "N/A"} ${item.age ? `/ ${item.age} Yrs` : ""}</td>
+                  <td>${item.mobilePhone || "N/A"}</td>
+                  <td>${item.mother_uhid || "N/A"}</td>
+                  <td>
+                    ${(item.vaccines || [])
+              .map(
+                (v) =>
+                  `<span class="${v.is_vaccination ? "badge-given" : "badge-pending"}">${v.is_vaccination ? "✓" : "⏳"} ${v.vaccination_name} (${v.vaccinated_date || v.vaccination_date})</span>`
+              )
+              .join(" ")}
+                  </td>
+                  <td>${item.entered_at || "N/A"}</td>
+                </tr>
+              `
+        )
+        .join("")}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.write(content);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+    }, 250);
   };
 
   // Handle Print preview of filtered pending list
   const handlePrint = () => {
-    if (!pendingList || pendingList.length === 0) {
+    if (!filteredPendingList || filteredPendingList.length === 0) {
       toast.warn("No pending vaccination records to print.");
       return;
     }
+
+    const rangeLabel =
+      pendingFilterMode === "all"
+        ? "All Pending (As of Now)"
+        : pendingFilterMode === "overdue"
+          ? `Overdue (Before ${getLocalDateStr()})`
+          : `${pendingFromDate} to ${pendingToDate}`;
 
     const printWindow = window.open("", "_blank");
     const content = `
@@ -728,8 +1244,8 @@ const Vaccination = () => {
         <body>
           <h2>Pending Vaccinations Report</h2>
           <p class="meta">
-            <strong>Date Range:</strong> ${pendingFromDate} to ${pendingToDate} | 
-            <strong>Total Records:</strong> ${pendingList.length} | 
+            <strong>Filter:</strong> ${rangeLabel} | 
+            <strong>Total Records:</strong> ${filteredPendingList.length} | 
             <strong>Generated On:</strong> ${new Date().toLocaleString()}
           </p>
           <table>
@@ -745,7 +1261,7 @@ const Vaccination = () => {
               </tr>
             </thead>
             <tbody>
-              ${pendingList
+              ${filteredPendingList
         .map(
           (item, index) => `
                 <tr>
@@ -784,12 +1300,12 @@ const Vaccination = () => {
     }, 250);
   };
 
-  const handleOpenReminderModal = async () => {
+  const loadReminderPreviewForDate = async (dateStr) => {
     setPreviewLoading(true);
-    setShowReminderModal(true);
     try {
+      const target = dateStr || getLocalDateStr();
       const res = await apiRequest(
-        `${HMSURL}preview-vaccination-reminders/?date=${pendingFromDate}`,
+        `${HMSURL}preview-vaccination-reminders/?date=${encodeURIComponent(target)}`,
         "GET"
       );
       if (res.success && res.data) {
@@ -810,11 +1326,21 @@ const Vaccination = () => {
     }
   };
 
+  const handleOpenReminderModal = async () => {
+    const defaultDate =
+      pendingFilterMode !== "all" && pendingFilterMode !== "overdue" && pendingFromDate
+        ? pendingFromDate
+        : getLocalDateStr();
+    setReminderTargetDate(defaultDate);
+    setShowReminderModal(true);
+    await loadReminderPreviewForDate(defaultDate);
+  };
+
   const handleConfirmSendReminders = async () => {
     setSendingReminders(true);
     try {
       const res = await apiRequest(`${HMSURL}send-vaccination-reminders/`, "POST", {
-        date: pendingFromDate,
+        date: reminderTargetDate || getLocalDateStr(),
       });
       if (res.success && res.data) {
         const d = res.data.data || res.data;
@@ -826,7 +1352,7 @@ const Vaccination = () => {
           { position: "top-right", autoClose: 5000 }
         );
         setShowReminderModal(false);
-        fetchPendingPatients(pendingFromDate, pendingToDate);
+        fetchPendingPatients();
       } else {
         toast.error(`Reminder send error: ${res.error || "Failed to send reminders"}`);
       }
@@ -838,11 +1364,20 @@ const Vaccination = () => {
     }
   };
 
-  const handleSendSingleWhatsApp = async (targetUhid, patientName) => {
+  const handleSendSingleWhatsApp = async (item) => {
+    const targetUhid = item.uhid;
+    const patientName = item.patient_name;
+    const matchingPendingDate =
+      pendingFilterMode !== "all" &&
+      pendingFilterMode !== "overdue" &&
+      (item.pending_vaccines || []).some((v) => v.vaccination_date === pendingFromDate)
+        ? pendingFromDate
+        : item.pending_vaccines?.[0]?.vaccination_date || pendingFromDate || getLocalDateStr();
+
     setSendingReminders(true);
     try {
       const res = await apiRequest(`${HMSURL}send-vaccination-reminders/`, "POST", {
-        date: pendingFromDate,
+        date: matchingPendingDate,
         uhid: targetUhid,
       });
       if (res.success && res.data) {
@@ -861,7 +1396,7 @@ const Vaccination = () => {
           const errMsg = detail?.result?.error || detail?.result?.response?.error || "Please check phone number.";
           toast.warn(`Failed to send reminder to ${patientName || targetUhid}. ${errMsg}`, { autoClose: 5000 });
         }
-        fetchPendingPatients(pendingFromDate, pendingToDate);
+        fetchPendingPatients();
       } else {
         toast.error(`Error sending WhatsApp reminder: ${res.error || "Failed to send"}`);
       }
@@ -874,7 +1409,7 @@ const Vaccination = () => {
   };
 
   // 2. Perform UHID Search helper
-  const handleSearchByUhid = async (targetUhid) => {
+  const handleSearchByUhid = async (targetUhid, shouldScroll = false) => {
     const cleanUhid = targetUhid.trim();
     if (!cleanUhid) {
       toast.error("Please enter a valid UHID");
@@ -917,7 +1452,7 @@ const Vaccination = () => {
       if (vRes.success && vData && (vData.exists || (vData.vaccination_details && vData.vaccination_details.length > 0))) {
         setHasPreviousRecord(true);
         setRecordDate(
-          vData.date || new Date().toISOString().split("T")[0]
+          vData.date || getLocalDateStr()
         );
         if (vData.mother_uhid) {
           setMotherUhid(vData.mother_uhid);
@@ -928,9 +1463,15 @@ const Vaccination = () => {
         toast.info("Loaded stored vaccination history for patient");
       } else {
         setHasPreviousRecord(false);
-        setRecordDate(new Date().toISOString().split("T")[0]);
+        setRecordDate(getLocalDateStr());
         setVaccinationList([]);
         toast.success("Patient details loaded. Select vaccines from the dropdown to add.");
+      }
+
+      if (shouldScroll) {
+        setTimeout(() => {
+          patientSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 80);
       }
     } catch (err) {
       toast.error("Error fetching patient details");
@@ -1122,7 +1663,8 @@ const Vaccination = () => {
         if (respData && respData.vaccination_details) {
           setVaccinationList(respData.vaccination_details);
         }
-        fetchPendingPatients(pendingFromDate, pendingToDate);
+        fetchTodayVaccinations(todayFromDate, todayToDate);
+        fetchPendingPatients();
       } else {
         toast.error(result.error || "Failed to store vaccination details.");
       }
@@ -1136,14 +1678,15 @@ const Vaccination = () => {
 
   // 6. Reset Form
   const handleReset = () => {
+    const localToday = getLocalDateStr();
     setSearchUhid("");
     setPatientData(null);
     setMotherUhid("");
-    setRecordDate(new Date().toISOString().split("T")[0]);
+    setRecordDate(localToday);
     setVaccinationList([]);
     setHasPreviousRecord(false);
     setSelectedVaccineId("");
-    setSelectedVaccineDate(new Date().toISOString().split("T")[0]);
+    setSelectedVaccineDate(localToday);
     setSelectedIsVaccination(true);
     setShowPatientDetailModal(false);
   };
@@ -1209,279 +1752,636 @@ const Vaccination = () => {
         </form>
       </ContentCard>
 
-      {/* ── Pending Vaccinations Patient List (Initial & Date Filtered) ── */}
-      <ContentCard>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: "14px",
-            flexWrap: "wrap",
-            gap: "10px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <h2
-              style={{
-                fontSize: "1rem",
-                fontWeight: 700,
-                color: colors.primary,
-                margin: 0,
-              }}
+      {/* ── Navigation Tabs: Vaccination Entered Today vs Pending Vaccination List ── */}
+      <TabbedCard>
+        <NavTabBar>
+          <NavTabsGroup>
+            <NavTabButton
+              type="button"
+              $active={activeTab === "today"}
+              onClick={() => setActiveTab("today")}
             >
-              Pending Vaccinations Patient List
-            </h2>
-            <span
-              style={{
-                background: "#fef3c7",
-                color: "#92400e",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                padding: "3px 10px",
-                borderRadius: "12px",
-                border: "1px solid #fde68a",
-              }}
-            >
-              {pendingList.length} Pending Record{pendingList.length !== 1 ? "s" : ""}
-            </span>
+              <span>💉 Vaccination Entered Today</span>
+              <TabCountBadge $active={activeTab === "today"} $variant="today">
+                {todayList.length}
+              </TabCountBadge>
+            </NavTabButton>
 
-            <span
-              style={{
-                background: "#ecfdf5",
-                color: "#047857",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                padding: "3px 10px",
-                borderRadius: "12px",
-                border: "1px solid #a7f3d0",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-              }}
+            <NavTabButton
+              type="button"
+              $active={activeTab === "pending"}
+              onClick={() => setActiveTab("pending")}
+            >
+              <span>⏳ Pending Vaccination List</span>
+              <TabCountBadge $active={activeTab === "pending"} $variant="pending">
+                {pendingList.length}
+              </TabCountBadge>
+            </NavTabButton>
+          </NavTabsGroup>
+
+          <StatsRow style={{ paddingBottom: "8px" }}>
+            <StatPill
+              $bg="#ecfdf5"
+              $color="#047857"
+              $border="#a7f3d0"
               title="Total WhatsApp Vaccination Reminders Sent Successfully Today"
             >
               📲 {whatsappSentCount} WhatsApp Sent Today
-            </span>
-          </div>
+            </StatPill>
+          </StatsRow>
+        </NavTabBar>
 
-          <FilterControlBar>
-            <div className="date-box">
-              <span>From Date:</span>
-              <Input
-                type="date"
-                value={pendingFromDate}
-                onChange={(e) => setPendingFromDate(e.target.value)}
-              />
-            </div>
+        {activeTab === "today" ? (
+          <TabBody key="tab-today">
+            <TabHeaderRow>
+              <StatsRow>
+                <h2
+                  style={{
+                    fontSize: "1rem",
+                    fontWeight: 700,
+                    color: colors.primary,
+                    margin: 0,
+                  }}
+                >
+                  Vaccinations Entered Today
+                </h2>
+                <StatPill $bg="#f0fdfa" $color="#0f766e" $border="#99f6e4">
+                  {filteredTodayList.length} Patient{filteredTodayList.length !== 1 ? "s" : ""}
+                </StatPill>
+                <StatPill $bg="#dcfce7" $color="#15803d" $border="#86efac">
+                  ✓ {todayStats.given} Given
+                </StatPill>
+                {todayStats.scheduled > 0 && (
+                  <StatPill $bg="#fffbeb" $color="#b45309" $border="#fde68a">
+                    ⏳ {todayStats.scheduled} Scheduled
+                  </StatPill>
+                )}
+              </StatsRow>
 
-            <div className="date-box">
-              <span>To Date:</span>
-              <Input
-                type="date"
-                value={pendingToDate}
-                onChange={(e) => setPendingToDate(e.target.value)}
-              />
-            </div>
+              <FilterControlBar>
+                <InlineSearchInput
+                  type="text"
+                  placeholder="Filter UHID / Name / Vaccine..."
+                  value={todaySearchTerm}
+                  onChange={(e) => setTodaySearchTerm(e.target.value)}
+                />
 
-            <Button
-              type="button"
-              className="filter-btn"
-              onClick={() => fetchPendingPatients(pendingFromDate, pendingToDate)}
-              style={{
-                background: colors.primary,
-                height: "32px",
-                padding: "0 16px",
-                fontSize: "0.78rem",
-                fontWeight: "600",
-              }}
-            >
-              Filter
-            </Button>
+                <div className="date-box">
+                  <span>From Date:</span>
+                  <Input
+                    type="date"
+                    value={todayFromDate}
+                    onChange={(e) => setTodayFromDate(e.target.value)}
+                  />
+                </div>
 
-            <Button
-              type="button"
-              className="filter-btn"
-              onClick={handlePrint}
-              style={{
-                background: "#0284c7",
-                height: "32px",
-                padding: "0 14px",
-                fontSize: "0.78rem",
-                fontWeight: "600",
-              }}
-            >
-              🖨️ Print
-            </Button>
+                <div className="date-box">
+                  <span>To Date:</span>
+                  <Input
+                    type="date"
+                    value={todayToDate}
+                    onChange={(e) => setTodayToDate(e.target.value)}
+                  />
+                </div>
 
-            <Button
-              type="button"
-              className="filter-btn"
-              onClick={handleExportExcel}
-              style={{
-                background: "#16a34a",
-                height: "32px",
-                padding: "0 14px",
-                fontSize: "0.78rem",
-                fontWeight: "600",
-              }}
-            >
-              📊 Export (Excel)
-            </Button>
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={() => fetchTodayVaccinations(todayFromDate, todayToDate)}
+                  style={{
+                    background: colors.primary,
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  Filter
+                </Button>
 
-            <Button
-              type="button"
-              className="filter-btn"
-              onClick={handleOpenReminderModal}
-              disabled={sendingReminders || previewLoading}
-              style={{
-                background: "#128c7e",
-                color: "#ffffff",
-                height: "32px",
-                padding: "0 14px",
-                fontSize: "0.78rem",
-                fontWeight: "600",
-              }}
-            >
-              {previewLoading ? "Loading..." : "📲 Send Reminders"}
-            </Button>
-          </FilterControlBar>
-        </div>
+                {(todayFromDate !== getLocalDateStr() || todayToDate !== getLocalDateStr()) && (
+                  <Button
+                    type="button"
+                    className="filter-btn"
+                    onClick={() => {
+                      const d = getLocalDateStr();
+                      setTodayFromDate(d);
+                      setTodayToDate(d);
+                      fetchTodayVaccinations(d, d);
+                    }}
+                    style={{
+                      background: "#64748b",
+                      height: "32px",
+                      padding: "0 12px",
+                      fontSize: "0.76rem",
+                      fontWeight: "600",
+                    }}
+                  >
+                    Today
+                  </Button>
+                )}
 
-        <ResponsiveTableWrapper style={{ maxHeight: "240px", overflowY: "auto" }}>
-          <Table>
-            <thead>
-              <Tr>
-                <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
-                <Th style={{ width: "130px" }}>UHID</Th>
-                <Th style={{ minWidth: "170px" }}>Patient Name</Th>
-                <Th style={{ width: "110px" }}>Gender / Age</Th>
-                <Th style={{ width: "120px" }}>Mobile Phone</Th>
-                <Th style={{ width: "120px" }}>Mother's UHID</Th>
-                <Th style={{ minWidth: "180px" }}>Pending Vaccine(s)</Th>
-                <Th style={{ width: "115px", textAlign: "center" }}>WhatsApp Count</Th>
-                <Th style={{ width: "180px", textAlign: "center" }}>Action</Th>
-              </Tr>
-            </thead>
-            <tbody>
-              {pendingLoading ? (
-                <Tr>
-                  <Td colSpan={9} style={{ textAlign: "center", color: "#64748b", padding: "20px" }}>
-                    Loading pending vaccinations...
-                  </Td>
-                </Tr>
-              ) : pendingList.length > 0 ? (
-                pendingList.map((item, index) => (
-                  <Tr key={item.uhid || index}>
-                    <Td style={{ textAlign: "center", fontWeight: "700", color: "#64748b" }}>
-                      {index + 1}
-                    </Td>
-                    <Td style={{ fontWeight: "700", color: colors.primary }}>
-                      {item.uhid}
-                    </Td>
-                    <Td style={{ fontWeight: "600", color: "#1e293b" }}>
-                      {item.patient_name || item.uhid}
-                    </Td>
-                    <Td style={{ fontSize: "0.82rem" }}>
-                      {item.gender || "N/A"} {item.age ? `/ ${item.age} Yrs` : ""}
-                    </Td>
-                    <Td style={{ fontSize: "0.82rem" }}>
-                      {item.mobilePhone || "N/A"}
-                    </Td>
-                    <Td style={{ fontSize: "0.82rem", color: "#475569" }}>
-                      {item.mother_uhid || "N/A"}
-                    </Td>
-                    <Td>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                        {item.pending_vaccines?.map((pv) => (
-                          <span
-                            key={pv.vaccination_id}
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={handlePrintToday}
+                  style={{
+                    background: "#0284c7",
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  🖨️ Print
+                </Button>
+
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={handleExportTodayExcel}
+                  style={{
+                    background: "#16a34a",
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  📊 Export (Excel)
+                </Button>
+              </FilterControlBar>
+            </TabHeaderRow>
+
+            <ResponsiveTableWrapper style={{ maxHeight: "540px" }}>
+              <Table>
+                <thead>
+                  <Tr>
+                    <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
+                    <Th style={{ width: "125px" }}>UHID</Th>
+                    <Th style={{ minWidth: "175px" }}>Patient Name</Th>
+                    <Th style={{ width: "110px" }}>Gender / Age</Th>
+                    <Th style={{ width: "115px" }}>Mobile Phone</Th>
+                    <Th style={{ width: "115px" }}>Mother's UHID</Th>
+                    <Th style={{ minWidth: "230px" }}>Vaccination(s) Entered</Th>
+                    <Th style={{ width: "145px" }}>Entered At</Th>
+                    <Th style={{ width: "120px", textAlign: "center" }}>Action</Th>
+                  </Tr>
+                </thead>
+                <tbody>
+                  {todayLoading ? (
+                    <Tr>
+                      <Td colSpan={9} style={{ textAlign: "center", color: "#64748b", padding: "28px" }}>
+                        Loading vaccinations entered between {todayFromDate} and {todayToDate}...
+                      </Td>
+                    </Tr>
+                  ) : filteredTodayList.length > 0 ? (
+                    filteredTodayList.map((item, index) => (
+                      <Tr key={item.uhid || index}>
+                        <Td style={{ textAlign: "center", fontWeight: "700", color: "#64748b" }}>
+                          {index + 1}
+                        </Td>
+                        <Td style={{ fontWeight: "700", color: colors.primary, whiteSpace: "nowrap" }}>
+                          {item.uhid}
+                        </Td>
+                        <Td style={{ fontWeight: "600", color: "#1e293b" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            <span>{item.patient_name || item.uhid}</span>
+                            {item.is_new_record && (
+                              <span
+                                style={{
+                                  background: "#e0f2fe",
+                                  color: "#0369a1",
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                  padding: "1px 6px",
+                                  borderRadius: "999px",
+                                  border: "1px solid #bae6fd",
+                                }}
+                              >
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                        </Td>
+                        <Td style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                          {item.gender || "N/A"} {item.age ? `/ ${item.age} Yrs` : ""}
+                        </Td>
+                        <Td style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                          {item.mobilePhone || "N/A"}
+                        </Td>
+                        <Td style={{ fontSize: "0.82rem", color: "#475569", whiteSpace: "nowrap" }}>
+                          {item.mother_uhid || "N/A"}
+                        </Td>
+                        <Td>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                            {(item.vaccines || []).map((v) => (
+                              <span
+                                key={`${item.uhid}-${v.vaccination_id}-${v.vaccination_date}`}
+                                style={{
+                                  background: v.is_vaccination ? "#d1fae5" : "#fffbeb",
+                                  color: v.is_vaccination ? "#047857" : "#b45309",
+                                  fontSize: "0.74rem",
+                                  fontWeight: "600",
+                                  padding: "2px 8px",
+                                  borderRadius: "5px",
+                                  border: v.is_vaccination
+                                    ? "1px solid #6ee7b7"
+                                    : "1px solid #fde68a",
+                                }}
+                              >
+                                {v.is_vaccination ? "✓" : "⏳"} {v.vaccination_name} (
+                                {v.vaccinated_date || v.vaccination_date})
+                              </span>
+                            ))}
+                          </div>
+                        </Td>
+                        <Td style={{ fontSize: "0.78rem", color: "#475569", whiteSpace: "nowrap" }}>
+                          <div>{formatDisplayDateTime(item.entered_at)}</div>
+                          {item.entered_by && (
+                            <div style={{ fontSize: "0.7rem", color: "#94a3b8" }}>
+                              by {item.entered_by}
+                            </div>
+                          )}
+                        </Td>
+                        <Td style={{ textAlign: "center" }}>
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              setSearchUhid(item.uhid);
+                              handleSearchByUhid(item.uhid, true);
+                            }}
                             style={{
-                              background: "#fffbebf5",
-                              color: "#b45309",
-                              fontSize: "0.74rem",
+                              background: colors.primary,
+                              height: "30px",
+                              padding: "0 12px",
+                              fontSize: "0.75rem",
                               fontWeight: "600",
-                              padding: "2px 8px",
-                              borderRadius: "4px",
-                              border: "1px solid #fde68a",
+                              borderRadius: "6px",
+                              whiteSpace: "nowrap",
+                              margin: "0 auto",
                             }}
                           >
-                            {pv.vaccination_name} ({pv.vaccination_date})
-                          </span>
-                        ))}
-                      </div>
-                    </Td>
-                    <Td style={{ textAlign: "center" }}>
-                      <span
-                        style={{
-                          background: "#ecfdf5",
-                          color: "#047857",
-                          fontSize: "0.74rem",
-                          fontWeight: "700",
-                          padding: "3px 8px",
-                          borderRadius: "10px",
-                          border: "1px solid #a7f3d0",
-                          display: "inline-block",
-                        }}
-                        title="Total WhatsApp Reminders Sent Successfully to this Patient"
-                      >
-                        📲 {item.whatsapp_sent_count || 0} Sent
-                      </span>
-                    </Td>
-                    <Td style={{ textAlign: "center" }}>
-                      <div style={{ display: "flex", gap: "6px", justifyContent: "center", flexWrap: "wrap" }}>
-                        <Button
-                          type="button"
-                          onClick={() => {
-                            setSearchUhid(item.uhid);
-                            handleSearchByUhid(item.uhid);
-                          }}
-                          style={{
-                            background: colors.primary,
-                            padding: "4px 10px",
-                            fontSize: "0.74rem",
-                            fontWeight: "600",
-                            borderRadius: "4px",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          Load Record
-                        </Button>
-                        <Button
-                          type="button"
-                          onClick={() => handleSendSingleWhatsApp(item.uhid, item.patient_name)}
-                          disabled={sendingReminders}
-                          style={{
-                            background: "#128c7e",
-                            color: "#ffffff",
-                            padding: "4px 10px",
-                            fontSize: "0.74rem",
-                            fontWeight: "600",
-                            borderRadius: "4px",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          📲 Send WhatsApp
-                        </Button>
-                      </div>
-                    </Td>
+                            Load Record
+                          </Button>
+                        </Td>
+                      </Tr>
+                    ))
+                  ) : (
+                    <Tr>
+                      <Td colSpan={9} style={{ textAlign: "center", color: "#94a3b8", padding: "32px" }}>
+                        No vaccination entries recorded between {todayFromDate} and {todayToDate}.
+                      </Td>
+                    </Tr>
+                  )}
+                </tbody>
+              </Table>
+            </ResponsiveTableWrapper>
+          </TabBody>
+        ) : (
+          <TabBody key="tab-pending">
+            <TabHeaderRow>
+              <StatsRow>
+                <h2
+                  style={{
+                    fontSize: "1rem",
+                    fontWeight: 700,
+                    color: colors.primary,
+                    margin: 0,
+                  }}
+                >
+                  Pending Vaccinations List
+                </h2>
+                <StatPill $bg="#fef3c7" $color="#92400e" $border="#fde68a">
+                  {filteredPendingList.length} Pending Record{filteredPendingList.length !== 1 ? "s" : ""}
+                </StatPill>
+                {overduePatientsCount > 0 && (
+                  <StatPill $bg="#fef2f2" $color="#b91c1c" $border="#fecaca">
+                    ⚠ {overduePatientsCount} Overdue
+                  </StatPill>
+                )}
+              </StatsRow>
+
+              <FilterControlBar>
+                <div className="date-box">
+                  <span>From Date:</span>
+                  <Input
+                    type="date"
+                    value={pendingFromDate}
+                    onChange={(e) => setPendingFromDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="date-box">
+                  <span>To Date:</span>
+                  <Input
+                    type="date"
+                    value={pendingToDate}
+                    onChange={(e) => setPendingToDate(e.target.value)}
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={() => {
+                    setPendingFilterMode("custom");
+                    fetchPendingPatients("custom", pendingFromDate, pendingToDate);
+                  }}
+                  style={{
+                    background: colors.primary,
+                    height: "32px",
+                    padding: "0 16px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  Filter
+                </Button>
+
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={handlePrint}
+                  style={{
+                    background: "#0284c7",
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  🖨️ Print
+                </Button>
+
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={handleExportExcel}
+                  style={{
+                    background: "#16a34a",
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  📊 Export (Excel)
+                </Button>
+
+                <Button
+                  type="button"
+                  className="filter-btn"
+                  onClick={handleOpenReminderModal}
+                  disabled={sendingReminders || previewLoading}
+                  style={{
+                    background: "#128c7e",
+                    color: "#ffffff",
+                    height: "32px",
+                    padding: "0 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: "600",
+                  }}
+                >
+                  {previewLoading ? "Loading..." : "📲 Send Reminders"}
+                </Button>
+              </FilterControlBar>
+            </TabHeaderRow>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+                marginBottom: "12px",
+              }}
+            >
+              <QuickFilterGroup>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "all"}
+                  onClick={() => handlePendingPreset("all")}
+                >
+                  All Pending (As of Now)
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "overdue"}
+                  onClick={() => handlePendingPreset("overdue")}
+                  style={
+                    pendingFilterMode === "overdue"
+                      ? { color: "#b91c1c", background: "#fef2f2", boxShadow: "0 1px 3px rgba(185, 28, 28, 0.14)" }
+                      : { color: "#b91c1c" }
+                  }
+                >
+                  Overdue
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "yesterday"}
+                  onClick={() => handlePendingPreset("yesterday")}
+                >
+                  Yesterday
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "today"}
+                  onClick={() => handlePendingPreset("today")}
+                >
+                  Today
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "tomorrow"}
+                  onClick={() => handlePendingPreset("tomorrow")}
+                >
+                  Tomorrow
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "week"}
+                  onClick={() => handlePendingPreset("week")}
+                >
+                  1 Week
+                </QuickFilterPill>
+                <QuickFilterPill
+                  type="button"
+                  $active={pendingFilterMode === "month"}
+                  onClick={() => handlePendingPreset("month")}
+                >
+                  1 Month
+                </QuickFilterPill>
+              </QuickFilterGroup>
+
+              <InlineSearchInput
+                type="text"
+                placeholder="Filter UHID / Name / Vaccine..."
+                value={pendingSearchTerm}
+                onChange={(e) => setPendingSearchTerm(e.target.value)}
+              />
+            </div>
+
+            <ResponsiveTableWrapper style={{ maxHeight: "540px" }}>
+              <Table>
+                <thead>
+                  <Tr>
+                    <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
+                    <Th style={{ width: "125px" }}>UHID</Th>
+                    <Th style={{ minWidth: "165px" }}>Patient Name</Th>
+                    <Th style={{ width: "105px" }}>Gender / Age</Th>
+                    <Th style={{ width: "110px" }}>Mobile Phone</Th>
+                    <Th style={{ width: "110px" }}>Mother's UHID</Th>
+                    <Th style={{ minWidth: "220px" }}>Pending Vaccine(s)</Th>
+                    <Th style={{ width: "115px", textAlign: "center" }}>WhatsApp Count</Th>
+                    <Th style={{ width: "215px", textAlign: "center" }}>Action</Th>
                   </Tr>
-                ))
-              ) : (
-                <Tr>
-                  <Td colSpan={9} style={{ textAlign: "center", color: "#94a3b8", padding: "20px" }}>
-                    No pending vaccinations found between {pendingFromDate} and {pendingToDate}.
-                  </Td>
-                </Tr>
-              )}
-            </tbody>
-          </Table>
-        </ResponsiveTableWrapper>
-      </ContentCard>
+                </thead>
+                <tbody>
+                  {pendingLoading ? (
+                    <Tr>
+                      <Td colSpan={9} style={{ textAlign: "center", color: "#64748b", padding: "28px" }}>
+                        Loading pending vaccinations...
+                      </Td>
+                    </Tr>
+                  ) : filteredPendingList.length > 0 ? (
+                    filteredPendingList.map((item, index) => {
+                      const localToday = getLocalDateStr();
+                      return (
+                        <Tr key={item.uhid || index}>
+                          <Td style={{ textAlign: "center", fontWeight: "700", color: "#64748b" }}>
+                            {index + 1}
+                          </Td>
+                          <Td style={{ fontWeight: "700", color: colors.primary, whiteSpace: "nowrap" }}>
+                            {item.uhid}
+                          </Td>
+                          <Td style={{ fontWeight: "600", color: "#1e293b" }}>
+                            {item.patient_name || item.uhid}
+                          </Td>
+                          <Td style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                            {item.gender || "N/A"} {item.age ? `/ ${item.age} Yrs` : ""}
+                          </Td>
+                          <Td style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                            {item.mobilePhone || "N/A"}
+                          </Td>
+                          <Td style={{ fontSize: "0.82rem", color: "#475569", whiteSpace: "nowrap" }}>
+                            {item.mother_uhid || "N/A"}
+                          </Td>
+                          <Td>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                              {item.pending_vaccines?.map((pv) => {
+                                const isOverdue = pv.vaccination_date && pv.vaccination_date < localToday;
+                                const isDueToday = pv.vaccination_date === localToday;
+                                return (
+                                  <span
+                                    key={`${pv.vaccination_id}-${pv.vaccination_date}`}
+                                    style={{
+                                      background: isOverdue
+                                        ? "#fef2f2"
+                                        : isDueToday
+                                          ? "#ecfeff"
+                                          : "#fffbeb",
+                                      color: isOverdue
+                                        ? "#b91c1c"
+                                        : isDueToday
+                                          ? "#0e7490"
+                                          : "#b45309",
+                                      fontSize: "0.74rem",
+                                      fontWeight: "600",
+                                      padding: "2px 8px",
+                                      borderRadius: "5px",
+                                      border: isOverdue
+                                        ? "1px solid #fecaca"
+                                        : isDueToday
+                                          ? "1px solid #a5f3fc"
+                                          : "1px solid #fde68a",
+                                    }}
+                                  >
+                                    {pv.vaccination_name} ({pv.vaccination_date})
+                                    {isOverdue ? " • Overdue" : isDueToday ? " • Today" : ""}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </Td>
+                          <Td style={{ textAlign: "center" }}>
+                            <span
+                              style={{
+                                background: "#ecfdf5",
+                                color: "#047857",
+                                fontSize: "0.74rem",
+                                fontWeight: "700",
+                                padding: "3px 8px",
+                                borderRadius: "10px",
+                                border: "1px solid #a7f3d0",
+                                display: "inline-block",
+                                whiteSpace: "nowrap",
+                              }}
+                              title="Total WhatsApp Reminders Sent Successfully to this Patient"
+                            >
+                              📲 {item.whatsapp_sent_count || 0} Sent
+                            </span>
+                          </Td>
+                          <Td style={{ textAlign: "center" }}>
+                            <div style={{ display: "flex", gap: "6px", justifyContent: "center", flexWrap: "nowrap" }}>
+                              <Button
+                                type="button"
+                                onClick={() => {
+                                  setSearchUhid(item.uhid);
+                                  handleSearchByUhid(item.uhid, true);
+                                }}
+                                style={{
+                                  background: colors.primary,
+                                  height: "30px",
+                                  padding: "0 10px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: "600",
+                                  borderRadius: "6px",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                Load Record
+                              </Button>
+                              <Button
+                                type="button"
+                                onClick={() => handleSendSingleWhatsApp(item)}
+                                disabled={sendingReminders}
+                                style={{
+                                  background: "#128c7e",
+                                  color: "#ffffff",
+                                  height: "30px",
+                                  padding: "0 10px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: "600",
+                                  borderRadius: "6px",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                📲 WhatsApp
+                              </Button>
+                            </div>
+                          </Td>
+                        </Tr>
+                      );
+                    })
+                  ) : (
+                    <Tr>
+                      <Td colSpan={9} style={{ textAlign: "center", color: "#94a3b8", padding: "32px" }}>
+                        No pending vaccinations found for the selected filter.
+                      </Td>
+                    </Tr>
+                  )}
+                </tbody>
+              </Table>
+            </ResponsiveTableWrapper>
+          </TabBody>
+        )}
+      </TabbedCard>
 
       {/* ── Patient & Newborn Information Display ── */}
       {patientData && (
-        <ContentCard>
+        <ContentCard ref={patientSectionRef}>
           <div
             style={{
               display: "flex",
@@ -1858,14 +2758,30 @@ const Vaccination = () => {
             </Table>
           </ResponsiveTableWrapper>
 
-          <ButtonContainer style={{ marginTop: "22px", justifyContent: "flex-end" }}>
+          <ButtonContainer style={{ marginTop: "22px", justifyContent: "flex-end", gap: "12px" }}>
+            <Button
+              type="button"
+              onClick={handleReset}
+              disabled={saving}
+              style={{
+                background: "#64748b",
+                height: "40px",
+                padding: "0 24px",
+                fontSize: "0.92rem",
+                fontWeight: "600",
+                borderRadius: "8px",
+              }}
+            >
+              Cancel
+            </Button>
             <Button
               type="button"
               onClick={handleSave}
               disabled={saving}
               style={{
                 background: colors.primary,
-                padding: "11px 32px",
+                height: "40px",
+                padding: "0 32px",
                 fontSize: "0.95rem",
                 fontWeight: "700",
                 borderRadius: "8px",
@@ -2022,18 +2938,19 @@ const Vaccination = () => {
         <ModalOverlay onClick={() => !sendingReminders && setShowReminderModal(false)}>
           <ModalCard style={{ maxWidth: "780px", width: "92%" }} onClick={(e) => e.stopPropagation()}>
             <ModalHeader>
-              <h2>📲 Confirm WhatsApp Vaccination Reminders</h2>
-              <button
+              <h3 style={{ margin: 0, color: colors.primary, fontSize: "1.1rem", fontWeight: 700 }}>
+                📲 Confirm WhatsApp Vaccination Reminders
+              </h3>
+              <CloseBtn
                 type="button"
-                className="close-btn"
-                onClick={() => setShowReminderModal(false)}
+                onClick={() => !sendingReminders && setShowReminderModal(false)}
                 disabled={sendingReminders}
               >
-                &times;
-              </button>
+                ✕
+              </CloseBtn>
             </ModalHeader>
 
-            <div style={{ padding: "16px 20px" }}>
+            <div style={{ padding: "8px 4px" }}>
               <div
                 style={{
                   background: "#f0fdf4",
@@ -2045,8 +2962,25 @@ const Vaccination = () => {
                   color: "#166534",
                 }}
               >
-                <strong>Template:</strong> <code>sh_vaccination</code> | <strong>Scheduled Date:</strong> {pendingFromDate}
-                <div style={{ marginTop: "4px", fontSize: "0.78rem", color: "#15803d" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                  <div>
+                    <strong>Template:</strong> <code>sh_vaccination</code>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <strong>Scheduled Date:</strong>
+                    <Input
+                      type="date"
+                      value={reminderTargetDate}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        setReminderTargetDate(newDate);
+                        if (newDate) loadReminderPreviewForDate(newDate);
+                      }}
+                      style={{ width: "145px", height: "30px", fontSize: "0.8rem", padding: "2px 8px" }}
+                    />
+                  </div>
+                </div>
+                <div style={{ marginTop: "6px", fontSize: "0.78rem", color: "#15803d" }}>
                   <em>"Dear {"{1}"}, this is a reminder that your vaccination for {"{2}"} is scheduled for tomorrow {"{3}"}. Kindly visit SHANMUGA HOSPITAL LIMITED..."</em>
                 </div>
               </div>
@@ -2120,7 +3054,7 @@ const Vaccination = () => {
                 </>
               ) : (
                 <div style={{ textAlign: "center", padding: "24px", color: "#94a3b8" }}>
-                  No pending vaccination reminders found for {pendingFromDate}.
+                  No pending vaccination reminders found for {reminderTargetDate}.
                 </div>
               )}
 

@@ -283,6 +283,33 @@ const Dialog = styled.div`
   animation: ${slideIn} 0.18s ease;
   text-align: center;
 `;
+const OrientGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+`;
+const OrientBtn = styled.button`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.9rem 0.75rem;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 10px;
+  background: #fafafa;
+  color: #333;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+  &:hover {
+    border-color: #00897b;
+    background: #f0faf8;
+    color: #00695c;
+    transform: translateY(-1px);
+  }
+`;
 const Loading = styled.div`
   text-align: center;
   padding: 3rem;
@@ -390,6 +417,7 @@ export default function JRDReport() {
   const [saving, setSaving] = useState(new Set());
   const [deleting, setDeleting] = useState(new Set());
   const [confirm, setConfirm] = useState(null);
+  const [printModal, setPrintModal] = useState(false);
 
   const fieldsRef = useRef(fields);
   const metaRef = useRef(meta);
@@ -640,7 +668,8 @@ export default function JRDReport() {
       : `${fmt(fromDate)} – ${fmt(toDate)}`;
 
   // ── Print: open a new window and write HTML directly ─────────────────────
-  const handlePrint = () => {
+  const handlePrint = (orientation = "portrait") => {
+    const orient = orientation === "landscape" ? "landscape" : "portrait";
     // ── MTP count: rows that have a non-NIL, non-empty MTP advice ──────────
     const mtpCount = rows.filter((r) => {
       const ma = (fields[r.key]?.mtpAdvice || meta[r.key]?.savedMtpAdvice || "")
@@ -773,7 +802,7 @@ export default function JRDReport() {
     body { font-family: "Times New Roman", serif; font-size: 10pt; margin: 0; padding: 0; }
 
     /* ══════════════════ PAGE 1 : FORM-A ══════════════════ */
-    .form-a { padding: 1.2cm 1.5cm; page-break-after: always; }
+    .form-a { padding: ${orient === "landscape" ? "0.8cm 1.4cm" : "1.2cm 1.5cm"}; page-break-after: always; }
 
     .form-a .main-title {
       text-align: center; font-size: 14pt; font-weight: bold;
@@ -878,7 +907,7 @@ export default function JRDReport() {
     }
 
     @media print {
-      @page { size: A4; margin: 0; }
+      @page { size: A4 ${orient}; margin: 0; }
     }
   </style>
 </head>
@@ -1070,22 +1099,103 @@ export default function JRDReport() {
       );
       return;
     }
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed || pw.closed) return;
+      printed = true;
+      try {
+        pw.focus();
+        pw.print();
+      } catch (e) {}
+    };
+    pw.onload = triggerPrint;
+    pw.document.open();
     pw.document.write(html);
     pw.document.close();
-    pw.focus();
-    pw.onload = () => {
-      pw.print();
-    };
-    setTimeout(() => {
-      try {
-        pw.print();
-      } catch (e) { }
-    }, 600);
+    setTimeout(triggerPrint, 300);
   };
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
     <Page>
+      {/* ─── Print Orientation Modal ───────────────────────────────────────── */}
+      {printModal && (
+        <Overlay onClick={() => setPrintModal(false)}>
+          <Dialog onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: "1.6rem", marginBottom: ".35rem" }}>🖨️</div>
+            <h3 style={{ margin: "0 0 .3rem", color: "#00695c" }}>
+              Select Print Orientation
+            </h3>
+            <p
+              style={{
+                fontSize: ".78rem",
+                color: "#666",
+                margin: "0 0 1.1rem",
+              }}
+            >
+              Choose page layout for Form-A &amp; Ante-Natal Proforma
+            </p>
+            <OrientGrid>
+              <OrientBtn
+                type="button"
+                onClick={() => {
+                  setPrintModal(false);
+                  handlePrint("portrait");
+                }}
+              >
+                <svg width="28" height="36" viewBox="0 0 28 36" fill="none">
+                  <rect
+                    x="2"
+                    y="2"
+                    width="24"
+                    height="32"
+                    rx="3"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    fill="#fff"
+                  />
+                  <line x1="7" y1="10" x2="21" y2="10" stroke="currentColor" strokeWidth="1.6" />
+                  <line x1="7" y1="16" x2="21" y2="16" stroke="currentColor" strokeWidth="1.6" />
+                  <line x1="7" y1="22" x2="16" y2="22" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+                Portrait
+              </OrientBtn>
+              <OrientBtn
+                type="button"
+                onClick={() => {
+                  setPrintModal(false);
+                  handlePrint("landscape");
+                }}
+              >
+                <svg width="36" height="28" viewBox="0 0 36 28" fill="none" style={{ margin: "4px 0" }}>
+                  <rect
+                    x="2"
+                    y="2"
+                    width="32"
+                    height="24"
+                    rx="3"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    fill="#fff"
+                  />
+                  <line x1="7" y1="9" x2="29" y2="9" stroke="currentColor" strokeWidth="1.6" />
+                  <line x1="7" y1="14" x2="29" y2="14" stroke="currentColor" strokeWidth="1.6" />
+                  <line x1="7" y1="19" x2="22" y2="19" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+                Landscape
+              </OrientBtn>
+            </OrientGrid>
+            <Btn
+              bg="#e0e0e0"
+              color="#333"
+              onClick={() => setPrintModal(false)}
+            >
+              Cancel
+            </Btn>
+          </Dialog>
+        </Overlay>
+      )}
+
       {/* ─── Confirm Delete ─────────────────────────────────────────────────── */}
       {confirm && (
         <Overlay onClick={() => setConfirm(null)}>
@@ -1175,7 +1285,7 @@ export default function JRDReport() {
           </Btn>
           <Btn
             bg="linear-gradient(135deg,#ff7043,#e64a19)"
-            onClick={handlePrint}
+            onClick={() => setPrintModal(true)}
             disabled={!rows.length}
           >
             🖨️ Print
