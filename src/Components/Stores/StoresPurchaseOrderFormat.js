@@ -266,18 +266,19 @@ const StoresPurchaseOrderFormat = () => {
         const gst = parseFloat(itemGst) || 0;
 
         const lineSubtotal = qty * rate;
+        const gstVal = (lineSubtotal * gst) / 100;
+        const grossTotal = lineSubtotal + gstVal;
         let lineDiscVal = 0;
         let discPct = 0;
         if (itemDiscountType === 'amount') {
-            lineDiscVal = Math.min(lineSubtotal, discInput);
-            discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+            lineDiscVal = Math.min(grossTotal, discInput);
+            discPct = grossTotal > 0 ? round((lineDiscVal / grossTotal) * 100) : 0;
         } else {
             discPct = Math.min(100, discInput);
-            lineDiscVal = (lineSubtotal * discPct) / 100;
+            lineDiscVal = (grossTotal * discPct) / 100;
         }
-        const taxableVal = Math.max(0, lineSubtotal - lineDiscVal);
-        const gstVal = (taxableVal * gst) / 100;
-        const lineTotal = taxableVal + gstVal;
+        const taxableVal = lineSubtotal;
+        const lineTotal = Math.max(0, grossTotal - lineDiscVal);
 
         const newItem = {
             item_id: itmObj.item_id,
@@ -360,6 +361,8 @@ const StoresPurchaseOrderFormat = () => {
                 const rate = parseFloat(next.rate) || 0;
                 const gst = parseFloat(next.gst_percent) || 0;
                 const lineSubtotal = qty * rate;
+                const gstVal = (lineSubtotal * gst) / 100;
+                const grossTotal = lineSubtotal + gstVal;
 
                 let discType = next.discount_type || 'percent';
                 let discPct = parseFloat(next.discount_percent) || 0;
@@ -367,22 +370,21 @@ const StoresPurchaseOrderFormat = () => {
 
                 if (field === 'discount_amount') {
                     discType = 'amount';
-                    lineDiscVal = Math.min(lineSubtotal, Math.max(0, parseFloat(value) || 0));
-                    discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+                    lineDiscVal = Math.min(grossTotal, Math.max(0, parseFloat(value) || 0));
+                    discPct = grossTotal > 0 ? round((lineDiscVal / grossTotal) * 100) : 0;
                 } else if (field === 'discount_percent') {
                     discType = 'percent';
                     discPct = Math.min(100, Math.max(0, parseFloat(value) || 0));
-                    lineDiscVal = round((lineSubtotal * discPct) / 100);
+                    lineDiscVal = round((grossTotal * discPct) / 100);
                 } else if (discType === 'amount') {
-                    lineDiscVal = Math.min(lineSubtotal, Math.max(0, lineDiscVal));
-                    discPct = lineSubtotal > 0 ? round((lineDiscVal / lineSubtotal) * 100) : 0;
+                    lineDiscVal = Math.min(grossTotal, Math.max(0, lineDiscVal));
+                    discPct = grossTotal > 0 ? round((lineDiscVal / grossTotal) * 100) : 0;
                 } else {
-                    lineDiscVal = round((lineSubtotal * discPct) / 100);
+                    lineDiscVal = round((grossTotal * discPct) / 100);
                 }
 
-                const taxableVal = Math.max(0, lineSubtotal - lineDiscVal);
-                const gstVal = (taxableVal * gst) / 100;
-                const lineTotal = taxableVal + gstVal;
+                const taxableVal = lineSubtotal;
+                const lineTotal = Math.max(0, grossTotal - lineDiscVal);
                 return {
                     ...next,
                     discount_type: discType,
@@ -406,15 +408,18 @@ const StoresPurchaseOrderFormat = () => {
         formData.items.forEach(it => {
             const qty = parseFloat(it.quantity) || 0;
             const rate = parseFloat(it.rate) || 0;
+            const gst = parseFloat(it.gst_percent) || 0;
             const lineSubtotal = qty * rate;
+            const lineTax = it.tax_amount !== undefined ? (parseFloat(it.tax_amount) || 0) : (lineSubtotal * gst) / 100;
+            const grossTotal = lineSubtotal + lineTax;
             const discPct = parseFloat(it.discount_percent) || 0;
             const dVal = it.discount_amount !== undefined && it.discount_amount !== ''
-                ? Math.min(lineSubtotal, Math.max(0, parseFloat(it.discount_amount) || 0))
-                : (lineSubtotal * discPct) / 100;
+                ? Math.min(grossTotal, Math.max(0, parseFloat(it.discount_amount) || 0))
+                : (grossTotal * discPct) / 100;
             subtotal += lineSubtotal;
             disc += dVal;
-            tax += parseFloat(it.tax_amount) || 0;
-            total += parseFloat(it.total_amount) || 0;
+            tax += lineTax;
+            total += parseFloat(it.total_amount) || Math.max(0, grossTotal - dVal);
         });
 
         return {
@@ -452,12 +457,13 @@ const StoresPurchaseOrderFormat = () => {
             const qty = parseFloat(it.quantity || 0);
             const rate = parseFloat(it.rate || it.unit_price || 0);
             const lineSubtotal = qty * rate;
-            const disc = parseFloat(it.discount_percent || 0);
-            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * disc) / 100);
             const gst = parseFloat(it.gst_percent || 0);
-            const taxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : round(Math.max(0, lineSubtotal - discAmt));
-            const tax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : round((taxable * gst) / 100);
-            const total = it.total_amount !== undefined ? parseFloat(it.total_amount) : round(taxable + tax);
+            const tax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : round((lineSubtotal * gst) / 100);
+            const grossTotal = lineSubtotal + tax;
+            const disc = parseFloat(it.discount_percent || 0);
+            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((grossTotal * disc) / 100);
+            const taxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : round(lineSubtotal);
+            const total = it.total_amount !== undefined ? parseFloat(it.total_amount) : round(Math.max(0, grossTotal - discAmt));
             return {
                 ...it,
                 quantity: qty,
@@ -830,12 +836,13 @@ const StoresPurchaseOrderFormat = () => {
             const qty = parseFloat(it.quantity || 0);
             const rate = parseFloat(it.rate || it.unit_price || 0);
             const lineSubtotal = qty * rate;
-            const discPct = parseFloat(it.discount_percent || 0);
-            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * discPct) / 100);
             const gstPct = parseFloat(it.gst_percent || 0);
-            const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : Math.max(0, lineSubtotal - discAmt);
-            const lineTax = it.tax_amount ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
-            const lineTotal = it.total_amount ? parseFloat(it.total_amount) : (lineTaxable + lineTax);
+            const lineTaxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : lineSubtotal;
+            const lineTax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
+            const grossTotal = lineTaxable + lineTax;
+            const discPct = parseFloat(it.discount_percent || 0);
+            const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((grossTotal * discPct) / 100);
+            const lineTotal = it.total_amount !== undefined ? parseFloat(it.total_amount) : Math.max(0, grossTotal - discAmt);
             const discDisplay = discAmt > 0
                 ? (discPct > 0 ? `${discPct}% <span style="font-size: 9px; color: #64748b;">(₹${discAmt.toFixed(2)})</span>` : `₹${discAmt.toFixed(2)}`)
                 : (discPct > 0 ? `${discPct}%` : '-');
@@ -1197,15 +1204,9 @@ const StoresPurchaseOrderFormat = () => {
                                 <span style="color: #64748b;">Subtotal:</span>
                                 <span style="font-weight: 600;">₹${subtotal.toFixed(2)}</span>
                             </div>
-                            ${discount > 0 ? `
-                                <div class="calc-row" style="color: #dc2626;">
-                                    <span>Discount:</span>
-                                    <span>- ₹${discount.toFixed(2)}</span>
-                                </div>
-                            ` : ''}
                             <div class="calc-row">
                                 <span style="color: #64748b;">Taxable Value:</span>
-                                <span style="font-weight: 600;">₹${(subtotal - discount).toFixed(2)}</span>
+                                <span style="font-weight: 600;">₹${subtotal.toFixed(2)}</span>
                             </div>
                             <div class="calc-row" style="color: #475569;">
                                 <span>CGST:</span>
@@ -1215,6 +1216,12 @@ const StoresPurchaseOrderFormat = () => {
                                 <span>SGST:</span>
                                 <span>₹${sgst.toFixed(2)}</span>
                             </div>
+                            ${discount > 0 ? `
+                                <div class="calc-row" style="color: #dc2626;">
+                                    <span>Discount (on MRP):</span>
+                                    <span>- ₹${discount.toFixed(2)}</span>
+                                </div>
+                            ` : ''}
                             <div class="calc-row grand-total">
                                 <span>NET TOTAL:</span>
                                 <span>₹${totalAmount.toFixed(2)}</span>
@@ -1850,7 +1857,7 @@ const StoresPurchaseOrderFormat = () => {
                                                                     type="number"
                                                                     min="0"
                                                                     step="any"
-                                                                    value={it.discount_amount !== undefined ? it.discount_amount : round((parseFloat(it.quantity || 0) * parseFloat(it.rate || 0) * parseFloat(it.discount_percent || 0)) / 100)}
+                                                                    value={it.discount_amount !== undefined ? it.discount_amount : round((parseFloat(it.quantity || 0) * parseFloat(it.rate || 0) * (1 + parseFloat(it.gst_percent || 0) / 100) * parseFloat(it.discount_percent || 0)) / 100)}
                                                                     onChange={e => handleUpdateItemLine(idx, 'discount_amount', e.target.value)}
                                                                     style={{ width: '78px', textAlign: 'right', padding: '4px 6px', height: '30px' }}
                                                                 />
@@ -2130,12 +2137,13 @@ const StoresPurchaseOrderFormat = () => {
                                                         const qty = parseFloat(it.quantity || 0);
                                                         const rate = parseFloat(it.rate || it.unit_price || 0);
                                                         const lineSubtotal = qty * rate;
-                                                        const discPct = parseFloat(it.discount_percent || 0);
-                                                        const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((lineSubtotal * discPct) / 100);
                                                         const gstPct = parseFloat(it.gst_percent || 0);
-                                                        const lineTaxable = it.taxable_amount ? parseFloat(it.taxable_amount) : Math.max(0, lineSubtotal - discAmt);
-                                                        const lineTax = it.tax_amount ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
-                                                        const lineTotal = it.total_amount ? parseFloat(it.total_amount) : (lineTaxable + lineTax);
+                                                        const lineTaxable = it.taxable_amount !== undefined ? parseFloat(it.taxable_amount) : lineSubtotal;
+                                                        const lineTax = it.tax_amount !== undefined ? parseFloat(it.tax_amount) : (lineTaxable * gstPct / 100);
+                                                        const grossTotal = lineTaxable + lineTax;
+                                                        const discPct = parseFloat(it.discount_percent || 0);
+                                                        const discAmt = it.discount_amount !== undefined ? parseFloat(it.discount_amount) : round((grossTotal * discPct) / 100);
+                                                        const lineTotal = it.total_amount !== undefined ? parseFloat(it.total_amount) : Math.max(0, grossTotal - discAmt);
 
                                                         return (
                                                             <tr key={idx} style={{ background: idx % 2 === 1 ? '#fafafa' : '#ffffff' }}>
@@ -2177,15 +2185,9 @@ const StoresPurchaseOrderFormat = () => {
                                                     <span style={{ color: '#64748b' }}>Subtotal:</span>
                                                     <span style={{ fontWeight: '600' }}>₹{subtotal.toFixed(2)}</span>
                                                 </div>
-                                                {discount > 0 && (
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#dc2626' }}>
-                                                        <span>Discount:</span>
-                                                        <span>- ₹{discount.toFixed(2)}</span>
-                                                    </div>
-                                                )}
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
                                                     <span style={{ color: '#64748b' }}>Taxable Value:</span>
-                                                    <span style={{ fontWeight: '600' }}>₹{(subtotal - discount).toFixed(2)}</span>
+                                                    <span style={{ fontWeight: '600' }}>₹{subtotal.toFixed(2)}</span>
                                                 </div>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#475569' }}>
                                                     <span>CGST:</span>
@@ -2195,6 +2197,12 @@ const StoresPurchaseOrderFormat = () => {
                                                     <span>SGST:</span>
                                                     <span>₹{sgst.toFixed(2)}</span>
                                                 </div>
+                                                {discount > 0 && (
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', color: '#dc2626' }}>
+                                                        <span>Discount (on MRP):</span>
+                                                        <span>- ₹{discount.toFixed(2)}</span>
+                                                    </div>
+                                                )}
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1.5px solid #0f766e', marginTop: '5px', paddingTop: '5px', fontSize: '12.5px', fontWeight: '900', color: '#0f766e' }}>
                                                     <span>NET TOTAL:</span>
                                                     <span>₹{totalAmount.toFixed(2)}</span>

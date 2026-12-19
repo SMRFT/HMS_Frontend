@@ -195,6 +195,12 @@ const StoresIntentManager = () => {
     // Modal quick-return state
     const [showQuickReturnModal, setShowQuickReturnModal] = useState(false);
 
+    // Verification modal state (for verifying each approved / partially approved batch)
+    const [showVerifyModal, setShowVerifyModal] = useState(false);
+    const [verifyIntent, setVerifyIntent] = useState(null);
+    const [verifyRows, setVerifyRows] = useState([]);
+    const [verifySaving, setVerifySaving] = useState(false);
+
     // Report State
     const [intents, setIntents] = useState([]);
     const [indentReturns, setIndentReturns] = useState([]);
@@ -221,9 +227,121 @@ const StoresIntentManager = () => {
     const getIntentStatus = (item) => {
         if (item.is_approved) return 'Approved';
         const items = item.items || [];
-        if (items.some(it => it.status === 'Approved')) return 'Partially Approved';
-        if (items.every(it => it.status === 'Rejected')) return 'Rejected';
+        if (items.some(it => it.status === 'Approved' || it.status === 'Partially Approved' || Number(it.approved_quantity || 0) > 0)) return 'Partially Approved';
+        if (items.length > 0 && items.every(it => it.status === 'Rejected')) return 'Rejected';
         return 'Pending';
+    };
+
+    const getNormalizedApprovals = (it, intent) => {
+        const raw = Array.isArray(it?.approval?.approvals) ? it.approval.approvals : [];
+        if (raw.length > 0) return raw;
+        const apprvQty = Number(it?.approved_quantity || 0);
+        if (apprvQty > 0) {
+            return [{
+                approved_at: it?.approval?.approved_at || intent?.lastmodified_date || intent?.date || new Date().toISOString(),
+                approved_by: it?.approval?.approved_by || 'Store',
+                quantity: apprvQty
+            }];
+        }
+        return [];
+    };
+
+    const getVerificationSummary = (intent) => {
+        let totalBatches = 0;
+        let unverifiedBatches = 0;
+        (intent?.items || []).forEach(it => {
+            const batches = getNormalizedApprovals(it, intent);
+            batches.forEach(b => {
+                if (Number(b.quantity || 0) > 0) {
+                    totalBatches += 1;
+                    if (!b.verified) unverifiedBatches += 1;
+                }
+            });
+        });
+        return { totalBatches, unverifiedBatches };
+    };
+
+    const openVerifyModal = (intent) => {
+        const rows = [];
+        (intent?.items || []).forEach((it, itemIdx) => {
+            const batches = getNormalizedApprovals(it, intent);
+            batches.forEach((b, batchIdx) => {
+                if (Number(b.quantity || 0) <= 0) return;
+                rows.push({
+                    itemIdx,
+                    batchIdx,
+                    item_id: it.item_id,
+                    item_name: it.name || it.item_name || it.item_id,
+                    approved_qty: Number(b.quantity || 0),
+                    approved_at: b.approved_at || '',
+                    approved_by: b.approved_by || 'Store',
+                    verified: Boolean(b.verified),
+                    verified_qty: b.verified ? Number(b.verified_qty ?? b.quantity ?? 0) : Number(b.quantity || 0),
+                    verified_by: b.verified_by || '',
+                    verified_at: b.verified_at || '',
+                    verify_remarks: b.verify_remarks || '',
+                    mark_verified: !b.verified
+                });
+            });
+        });
+        setVerifyIntent(intent);
+        setVerifyRows(rows);
+        setShowVerifyModal(true);
+    };
+
+    const handleSubmitVerification = async () => {
+        if (!verifyIntent || verifySaving) return;
+        const empId = sessionStorage.getItem('employeeId') || localStorage.getItem('employeeId') || localStorage.getItem('auth-user-id') || 'Staff';
+        const nowIso = new Date().toISOString();
+
+        const updatedItems = (verifyIntent.items || []).map((it, itemIdx) => {
+            const batches = getNormalizedApprovals(it, verifyIntent).map(b => ({ ...b }));
+            verifyRows
+                .filter(r => r.itemIdx === itemIdx && !r.verified && r.mark_verified)
+                .forEach(r => {
+                    if (batches[r.batchIdx]) {
+                        batches[r.batchIdx] = {
+                            ...batches[r.batchIdx],
+                            verified: true,
+                            verified_qty: Number(r.verified_qty || 0),
+                            verified_by: empId,
+                            verified_at: nowIso,
+                            verify_remarks: (r.verify_remarks || '').trim()
+                        };
+                    }
+                });
+            return {
+                ...it,
+                approval: {
+                    ...(it.approval || {}),
+                    approved: Number(it.approved_quantity || 0) > 0 || Boolean(it.approval?.approved),
+                    approvals: batches
+                }
+            };
+        });
+
+        setVerifySaving(true);
+        try {
+            const res = await apiRequest(
+                `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent/update/${verifyIntent.intent_id}/`,
+                'PATCH',
+                { items: updatedItems }
+            );
+            if (res && !res.error) {
+                toast.success(`Verification saved for ${verifyIntent.intent_id}`);
+                setShowVerifyModal(false);
+                setVerifyIntent(null);
+                setVerifyRows([]);
+                loadIntents();
+            } else {
+                toast.error(res?.error || 'Failed to save verification');
+            }
+        } catch (err) {
+            console.error('Verification error:', err);
+            toast.error('Error saving verification');
+        } finally {
+            setVerifySaving(false);
+        }
     };
 
     useEffect(() => {
@@ -265,14 +383,20 @@ const StoresIntentManager = () => {
     const loadIntents = async () => {
         setLoading(true);
         try {
+            const empId = sessionStorage.getItem('employeeId') || localStorage.getItem('employeeId') || localStorage.getItem('auth-user-id') || '';
             const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent/`, "POST", {
                 from_date: filter.from_date,
-                to_date: filter.to_date
+                to_date: filter.to_date,
+                only_my_intents: true,
+                ...(empId ? { created_by: empId } : {})
             });
             const data = Array.isArray(res?.data) 
                 ? res.data 
                 : (Array.isArray(res?.data?.data) ? res.data.data : []);
-            setIntents(data);
+            const myIntents = empId
+                ? data.filter(it => String(it.created_by || '').trim() === String(empId).trim())
+                : data;
+            setIntents(myIntents);
         } catch (err) {
             console.error("Error loading intents:", err);
             setIntents([]);
@@ -305,10 +429,17 @@ const StoresIntentManager = () => {
     const loadApprovedIntentsForReturn = async () => {
         try {
             setLoading(true);
-            const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent/`, "POST", {});
+            const empId = sessionStorage.getItem('employeeId') || localStorage.getItem('employeeId') || localStorage.getItem('auth-user-id') || '';
+            const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent/`, "POST", {
+                only_my_intents: true,
+                ...(empId ? { created_by: empId } : {})
+            });
             if (res.success && Array.isArray(res.data)) {
-                // Filter intents that have at least one approved item with approved_quantity > 0
+                // Filter intents raised by this employee that have at least one approved item with approved_quantity > 0
                 const approvedIntents = res.data.filter(intent => {
+                    if (empId && String(intent.created_by || '').trim() !== String(empId).trim()) {
+                        return false;
+                    }
                     const status = getIntentStatus(intent);
                     const hasApprovedItems = (intent.items || []).some(it => {
                         const apprv = Number(it.approved_quantity || 0);
@@ -1157,8 +1288,11 @@ const StoresIntentManager = () => {
                                                             </span>
                                                         </td>
                                                         <td style={{ textAlign: 'center' }}>
-                                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
-                                                                {status === 'Pending' && (
+                                                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                                {(() => {
+                                                                    const isHodApproved = Boolean(intent.is_hod_approved || intent.hod_status === 'Approved');
+                                                                    return status === 'Pending' && !isHodApproved;
+                                                                })() && (
                                                                     <button 
                                                                         onClick={() => handleEditIntent(intent)}
                                                                         style={{ 
@@ -1175,6 +1309,33 @@ const StoresIntentManager = () => {
                                                                         ✏️ Edit
                                                                     </button>
                                                                 )}
+                                                                {(status === 'Approved' || status === 'Partially Approved' || intent.is_approved) && hasApprovedQty && (() => {
+                                                                    const { totalBatches, unverifiedBatches } = getVerificationSummary(intent);
+                                                                    if (totalBatches === 0) return null;
+                                                                    const allVerified = unverifiedBatches === 0;
+                                                                    return (
+                                                                        <button
+                                                                            onClick={() => openVerifyModal(intent)}
+                                                                            style={{
+                                                                                background: allVerified ? '#ecfdf5' : '#eff6ff',
+                                                                                color: allVerified ? '#059669' : '#1d4ed8',
+                                                                                border: `1px solid ${allVerified ? '#a7f3d0' : '#bfdbfe'}`,
+                                                                                padding: '6px 12px',
+                                                                                borderRadius: '6px',
+                                                                                cursor: 'pointer',
+                                                                                fontSize: '0.8rem',
+                                                                                fontWeight: 700,
+                                                                                display: 'flex',
+                                                                                alignItems: 'center',
+                                                                                gap: '4px'
+                                                                            }}
+                                                                            title={allVerified ? 'All approved quantities verified (click to view)' : `Verify ${unverifiedBatches} pending approval(s)`}
+                                                                        >
+                                                                            <CheckCircle size={13} />
+                                                                            {allVerified ? 'Verified' : `Verify (${unverifiedBatches})`}
+                                                                        </button>
+                                                                    );
+                                                                })()}
                                                                 {(status === 'Approved' || status === 'Partially Approved' || intent.is_approved) && hasApprovedQty && (
                                                                     <button 
                                                                         onClick={() => openQuickReturnModalForIntent(intent)}
@@ -1364,6 +1525,117 @@ const StoresIntentManager = () => {
                                     >
                                         <RotateCcw size={16} /> Confirm & Submit Return
                                     </S.Button>
+                                </div>
+                            </S.ModalBody>
+                        </S.ModalContainer>
+                    </S.ModalOverlay>
+                )}
+
+                {/* Verify Approved Quantities Modal */}
+                {showVerifyModal && verifyIntent && (
+                    <S.ModalOverlay>
+                        <S.ModalContainer style={{ maxWidth: '880px', width: '95%' }}>
+                            <S.ModalHeader style={{ background: '#1d4ed8', color: '#fff' }}>
+                                <S.ModalTitle style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <CheckCircle size={20} /> Verify Received Quantities - {verifyIntent.intent_id}
+                                </S.ModalTitle>
+                                <S.CloseButton onClick={() => setShowVerifyModal(false)} style={{ color: '#fff' }}>
+                                    <X size={20} />
+                                </S.CloseButton>
+                            </S.ModalHeader>
+                            <S.ModalBody style={{ padding: '20px' }}>
+                                <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '14px' }}>
+                                    Confirm the actual quantity received for each Store approval / partial approval below.
+                                </p>
+                                <ItemsTable>
+                                    <thead>
+                                        <tr>
+                                            <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                                            <th>Item Name</th>
+                                            <th>Approval Date & By</th>
+                                            <th style={{ textAlign: 'right' }}>Approved Qty</th>
+                                            <th style={{ textAlign: 'center', width: '120px' }}>Received Qty</th>
+                                            <th>Remarks</th>
+                                            <th style={{ textAlign: 'center', width: '110px' }}>Verify</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {verifyRows.map((row, idx) => (
+                                            <tr key={`${row.itemIdx}-${row.batchIdx}`} style={{ background: row.verified ? '#f0fdf4' : 'transparent' }}>
+                                                <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                                                <td style={{ fontWeight: 600 }}>{row.item_name}</td>
+                                                <td style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                                                    <div>{row.approved_at ? dayjs(row.approved_at).format('DD-MM-YYYY HH:mm') : '-'}</div>
+                                                    <div>By: {row.approved_by}</div>
+                                                </td>
+                                                <td style={{ textAlign: 'right', fontWeight: 700, color: '#0d9488' }}>{row.approved_qty}</td>
+                                                <td style={{ textAlign: 'center' }}>
+                                                    {row.verified ? (
+                                                        <span style={{ fontWeight: 700 }}>{row.verified_qty}</span>
+                                                    ) : (
+                                                        <S.Input
+                                                            type="number"
+                                                            min="0"
+                                                            max={row.approved_qty}
+                                                            value={row.verified_qty}
+                                                            onChange={(e) => {
+                                                                const val = Math.max(0, Math.min(row.approved_qty, Number(e.target.value) || 0));
+                                                                setVerifyRows(prev => prev.map((r, i) => i === idx ? { ...r, verified_qty: val } : r));
+                                                            }}
+                                                            style={{ width: '90px', textAlign: 'center', margin: '0 auto' }}
+                                                        />
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {row.verified ? (
+                                                        <span style={{ fontSize: '0.78rem', color: '#475569' }}>{row.verify_remarks || '-'}</span>
+                                                    ) : (
+                                                        <S.Input
+                                                            type="text"
+                                                            placeholder="Optional remarks..."
+                                                            value={row.verify_remarks}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setVerifyRows(prev => prev.map((r, i) => i === idx ? { ...r, verify_remarks: val } : r));
+                                                            }}
+                                                            style={{ fontSize: '0.8rem' }}
+                                                        />
+                                                    )}
+                                                </td>
+                                                <td style={{ textAlign: 'center' }}>
+                                                    {row.verified ? (
+                                                        <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: '6px', background: '#dcfce7', color: '#166534', fontSize: '0.75rem', fontWeight: 700 }}>
+                                                            Verified
+                                                        </span>
+                                                    ) : (
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={row.mark_verified}
+                                                            onChange={(e) => {
+                                                                const checked = e.target.checked;
+                                                                setVerifyRows(prev => prev.map((r, i) => i === idx ? { ...r, mark_verified: checked } : r));
+                                                            }}
+                                                            style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                                                        />
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </ItemsTable>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '20px' }}>
+                                    <S.Button secondary onClick={() => setShowVerifyModal(false)}>
+                                        Close
+                                    </S.Button>
+                                    {verifyRows.some(r => !r.verified) && (
+                                        <S.Button
+                                            onClick={handleSubmitVerification}
+                                            disabled={verifySaving || !verifyRows.some(r => !r.verified && r.mark_verified)}
+                                            style={{ background: '#1d4ed8', color: '#fff', padding: '10px 22px', fontWeight: 700 }}
+                                        >
+                                            <CheckCircle size={16} /> {verifySaving ? 'Saving...' : 'Confirm Verification'}
+                                        </S.Button>
+                                    )}
                                 </div>
                             </S.ModalBody>
                         </S.ModalContainer>
