@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
 import { PageWrapper, Container, colors } from "../GlobalStyles";
+import smrftLogo from "../Images/smrft_logo.png";
 
 // ─── Styled Components ────────────────────────────────────────────────────────
 const PageHeader = styled.div`
@@ -378,12 +379,16 @@ const GatePass = () => {
   const [pageSize, setPageSize] = useState(25);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [tabCounts, setTabCounts] = useState({ pending: 0, issued: 0, all: 0 });
 
   // Issue Modal State
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [attenderName, setAttenderName] = useState("");
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Print Receipt Modal State
+  const [printModalData, setPrintModalData] = useState(null);
 
   // Fetch customer types (same as Admission & Discharge Billing)
   useEffect(() => {
@@ -438,6 +443,7 @@ const GatePass = () => {
       if (res?.success) {
         setRows(res.data?.data || []);
         setTotalCount(res.data?.count || 0);
+        setTabCounts(res.data?.counts || { pending: 0, issued: 0, all: 0 });
         setTotalPages(res.data?.total_pages || 1);
       } else {
         toast.error(res?.error || "Failed to fetch gate pass list");
@@ -465,68 +471,278 @@ const GatePass = () => {
     setRemarks("");
   };
 
-  const handlePrintGatePass = (row, gp) => {
-    const gatePass = gp || row.gate_pass;
-    if (!gatePass) return;
+  const getReceiptMeta = (row, gatePass) => {
+    const issuedDt = gatePass?.issued_date ? new Date(gatePass.issued_date) : new Date();
+    const validDt = !Number.isNaN(issuedDt.getTime()) ? issuedDt : new Date();
+    const dateStr = validDt.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    const outTimeStr = validDt.toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+    const roomStr = `${row?.room_no || "—"}${row?.bed_no ? ` / ${row.bed_no}` : ""}`;
+    const rawIssuedBy = String(gatePass?.issued_by || "").trim();
+    const storedName = String(gatePass?.issued_by_name || "").trim();
+    const localName =
+      localStorage.getItem("name") ||
+      localStorage.getItem("employeeName") ||
+      localStorage.getItem("userName") ||
+      "";
+    const issuedByDisplay =
+      (storedName && storedName !== rawIssuedBy ? storedName : "") ||
+      localName ||
+      storedName ||
+      rawIssuedBy ||
+      "—";
+    const reasonText = String(gatePass?.remarks || "").trim() || "Discharged";
+    const patientMaterials = gatePass?.attender_name
+      ? `Patient (Attender: ${gatePass.attender_name})`
+      : "Patient";
+    return { dateStr, outTimeStr, roomStr, issuedByDisplay, reasonText, patientMaterials };
+  };
 
-    const printWin = window.open("", "_blank", "width=750,height=650");
-    if (!printWin) {
-      toast.error("Popup blocked! Please allow popups to print Gate Pass.");
-      return;
-    }
+  const handlePrintGatePass = (row, gp) => {
+    const gatePass = gp || row?.gate_pass;
+    if (!gatePass) return;
+    setPrintModalData({ row, gatePass });
+  };
+
+  const handlePrintViaIframe = () => {
+    if (!printModalData) return;
+    const { row, gatePass } = printModalData;
+    const { dateStr, outTimeStr, roomStr, issuedByDisplay, reasonText, patientMaterials } =
+      getReceiptMeta(row, gatePass);
 
     const html = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Patient Gate Pass - ${gatePass.gate_pass_no}</title>
+          <title>Gate Pass - ${gatePass.gate_pass_no}</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 28px; color: #111; }
-            .slip { border: 2px solid #0f766e; border-radius: 10px; padding: 22px; max-width: 680px; margin: 0 auto; }
-            .header { text-align: center; border-bottom: 2px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 16px; }
-            .header h2 { margin: 0; color: #0f766e; font-size: 20px; letter-spacing: 0.5px; }
-            .header p { margin: 4px 0 0; font-size: 13px; color: #475569; }
-            .gp-no { display: inline-block; margin-top: 8px; padding: 4px 12px; background: #f0fdfa; border: 1px solid #0f766e; border-radius: 6px; font-weight: bold; color: #0f766e; font-size: 14px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
-            td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
-            td.label { font-weight: bold; color: #475569; width: 34%; }
-            .footer { margin-top: 42px; display: flex; justify-content: space-between; font-size: 13px; }
-            .sig { text-align: center; width: 180px; border-top: 1px solid #334155; padding-top: 6px; }
-            @media print { body { padding: 10px; } }
+            @page { size: auto; margin: 6mm; }
+            * { box-sizing: border-box; }
+            body {
+              font-family: Arial, Helvetica, sans-serif;
+              margin: 0;
+              padding: 12px;
+              color: #1e293b;
+              background: #fff;
+            }
+            .receipt {
+              width: 100%;
+              max-width: 410px;
+              margin: 0 auto;
+              border: 4px double #1e3a5f;
+              padding: 12px 14px 10px;
+            }
+            .top-row {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+              gap: 8px;
+              margin-bottom: 10px;
+            }
+            .brand {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+            }
+            .brand img {
+              width: 34px;
+              height: 34px;
+              object-fit: contain;
+            }
+            .brand-name {
+              font-size: 14px;
+              font-weight: 800;
+              color: #1e3a5f;
+              line-height: 1.15;
+            }
+            .brand-sub {
+              font-size: 9.5px;
+              font-style: italic;
+              color: #334155;
+              margin-top: 2px;
+            }
+            .gp-badge {
+              background: #1e3a5f;
+              color: #fff;
+              font-size: 11px;
+              font-weight: 800;
+              letter-spacing: 0.6px;
+              padding: 3px 8px;
+              border-radius: 3px;
+              white-space: nowrap;
+              margin-top: 6px;
+            }
+            .meta-row {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+              margin-bottom: 10px;
+              font-size: 11.5px;
+            }
+            .sno-box {
+              font-weight: 700;
+              color: #1e3a5f;
+            }
+            .sno-val {
+              font-size: 13px;
+              font-weight: 800;
+              letter-spacing: 0.5px;
+              color: #0f172a;
+              margin-left: 4px;
+            }
+            .right-meta {
+              text-align: left;
+              min-width: 145px;
+            }
+            .right-meta .line {
+              display: flex;
+              gap: 4px;
+              margin-bottom: 4px;
+            }
+            .right-meta .lbl {
+              font-weight: 700;
+              color: #1e3a5f;
+              white-space: nowrap;
+            }
+            .right-meta .val {
+              flex: 1;
+              border-bottom: 1px solid #334155;
+              padding-bottom: 1px;
+              font-weight: 600;
+              text-align: center;
+            }
+            .field-line {
+              display: flex;
+              align-items: baseline;
+              gap: 6px;
+              margin-bottom: 11px;
+              font-size: 11.5px;
+            }
+            .field-line .lbl {
+              font-weight: 700;
+              color: #1e3a5f;
+              white-space: nowrap;
+            }
+            .field-line .val {
+              flex: 1;
+              border-bottom: 1px solid #334155;
+              padding: 0 4px 2px;
+              font-weight: 600;
+              color: #0f172a;
+              min-height: 16px;
+            }
+            .sub-ids {
+              font-size: 10px;
+              color: #475569;
+              font-weight: 600;
+              margin: -7px 0 9px 48px;
+            }
+            .footer {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-end;
+              margin-top: 22px;
+              padding-top: 4px;
+              font-size: 11.5px;
+            }
+            .issued-by {
+              color: #1e3a5f;
+              font-weight: 700;
+            }
+            .issued-by span {
+              color: #0f172a;
+              font-weight: 700;
+              margin-left: 3px;
+            }
+            .auth-sig {
+              font-weight: 700;
+              color: #1e3a5f;
+              border-top: 1px solid #334155;
+              padding-top: 3px;
+              min-width: 130px;
+              text-align: center;
+            }
           </style>
         </head>
         <body>
-          <div class="slip">
-            <div class="header">
-              <h2>SHANMUGA HOSPITAL — PATIENT GATE PASS</h2>
-              <p>Inpatient Discharge / Exit Clearance Slip</p>
-              <div class="gp-no">Gate Pass No: ${gatePass.gate_pass_no}</div>
+          <div class="receipt">
+            <div class="top-row">
+              <div class="brand">
+                <img src="${smrftLogo}" alt="Logo" onerror="this.style.display='none'" />
+                <div>
+                  <div class="brand-name">Shanmuga Hospital Ltd.,</div>
+                  <div class="brand-sub">A legacy of caring</div>
+                </div>
+              </div>
+              <div class="gp-badge">GATE PASS</div>
             </div>
-            <table>
-              <tr><td class="label">Patient Name</td><td>${row.patient_name || "—"}</td></tr>
-              <tr><td class="label">UHID / IP Number</td><td>${row.uhid || "—"} &nbsp;/&nbsp; <strong>${row.ip_number || "—"}</strong></td></tr>
-              <tr><td class="label">Room / Bed / Floor</td><td>${row.room_no || "—"} / Bed ${row.bed_no || "—"} ${row.floor ? `(${row.floor})` : ""}</td></tr>
-              <tr><td class="label">Ward Status</td><td>${row.ward_status || "—"}</td></tr>
-              <tr><td class="label">Discharge Bill No / Status</td><td>${row.bill_no || "Not Billed"} ${row.bill_status ? `(${row.bill_status})` : ""}</td></tr>
-              <tr><td class="label">Attender / Receiver</td><td>${gatePass.attender_name || "—"}</td></tr>
-              <tr><td class="label">Issued By</td><td>${gatePass.issued_by || "—"}</td></tr>
-              <tr><td class="label">Issued Date & Time</td><td>${formatDateTime(gatePass.issued_date)}</td></tr>
-              ${gatePass.remarks ? `<tr><td class="label">Remarks</td><td>${gatePass.remarks}</td></tr>` : ""}
-            </table>
+
+            <div class="meta-row">
+              <div class="sno-box">S. No. <span class="sno-val">${gatePass.gate_pass_no}</span></div>
+              <div class="right-meta">
+                <div class="line"><span class="lbl">Room No :</span><span class="val">${roomStr}</span></div>
+                <div class="line"><span class="lbl">Date :</span><span class="val">${dateStr}</span></div>
+              </div>
+            </div>
+
+            <div class="field-line">
+              <span class="lbl">Name :</span>
+              <span class="val">${row.patient_name || "—"}</span>
+            </div>
+            <div class="sub-ids">UHID: ${row.uhid || "—"} &nbsp;|&nbsp; IP No: ${row.ip_number || "—"}</div>
+
+            <div class="field-line">
+              <span class="lbl">Patient / Materials :</span>
+              <span class="val">${patientMaterials}</span>
+            </div>
+
+            <div class="field-line">
+              <span class="lbl">Out Time :</span>
+              <span class="val">${outTimeStr}</span>
+            </div>
+
+            <div class="field-line">
+              <span class="lbl">Reason :</span>
+              <span class="val">${reasonText}</span>
+            </div>
+
             <div class="footer">
-              <div class="sig">Billing / Ward Authority</div>
-              <div class="sig">Security Gate Verification</div>
+              <div class="issued-by">Name :<span>${issuedByDisplay}</span></div>
+              <div class="auth-sig">Authorised Signature</div>
             </div>
           </div>
-          <script>
-            window.onload = function() { window.print(); };
-          </script>
         </body>
       </html>
     `;
-    printWin.document.open();
-    printWin.document.write(html);
-    printWin.document.close();
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      iframe.onload = () => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => {
+          document.body.removeChild(iframe);
+        }, 1000);
+      };
+    }
   };
 
   const handleConfirmIssue = async () => {
@@ -544,6 +760,11 @@ const GatePass = () => {
         bill_status: selectedPatient.bill_status,
         attender_name: attenderName.trim(),
         remarks: remarks.trim(),
+        issued_by_name:
+          localStorage.getItem("name") ||
+          localStorage.getItem("employeeName") ||
+          localStorage.getItem("userName") ||
+          "",
       };
 
       const res = await apiRequest(`${HmsBaseUrl}gate-pass/`, "POST", payload);
@@ -596,7 +817,7 @@ const GatePass = () => {
                 setPage(1);
               }}
             >
-              Pending Gate Pass
+              Pending Gate Pass ({tabCounts.pending})
             </FilterTab>
             <FilterTab
               $active={statusFilter === "issued"}
@@ -605,7 +826,7 @@ const GatePass = () => {
                 setPage(1);
               }}
             >
-              Issued Gate Pass
+              Issued Gate Pass ({tabCounts.issued})
             </FilterTab>
             <FilterTab
               $active={statusFilter === "all"}
@@ -614,7 +835,7 @@ const GatePass = () => {
                 setPage(1);
               }}
             >
-              All
+              All ({tabCounts.all})
             </FilterTab>
           </FilterGroup>
 
@@ -837,10 +1058,10 @@ const GatePass = () => {
                 </FormField>
 
                 <FormField>
-                  <label>Remarks</label>
+                  <label>Reason / Remarks</label>
                   <textarea
                     rows={3}
-                    placeholder="Optional notes / clearance remarks"
+                    placeholder="e.g. Discharged (optional remarks)"
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                   />
@@ -857,6 +1078,107 @@ const GatePass = () => {
             </ModalBox>
           </ModalOverlay>
         )}
+        {printModalData && (() => {
+          const { row, gatePass } = printModalData;
+          const { dateStr, outTimeStr, roomStr, issuedByDisplay, reasonText, patientMaterials } =
+            getReceiptMeta(row, gatePass);
+          return (
+            <ModalOverlay onClick={() => setPrintModalData(null)}>
+              <ModalBox onClick={(e) => e.stopPropagation()} style={{ maxWidth: "480px" }}>
+                <ModalHeader>
+                  <h3>🚪 Gate Pass Receipt</h3>
+                  <button onClick={() => setPrintModalData(null)} aria-label="Close modal">
+                    ×
+                  </button>
+                </ModalHeader>
+                <ModalBody style={{ background: "#f8fafc", alignItems: "center" }}>
+                  <div
+                    style={{
+                      width: "100%",
+                      maxWidth: "410px",
+                      background: "#fff",
+                      border: "4px double #1e3a5f",
+                      padding: "14px 16px 12px",
+                      fontFamily: "Arial, Helvetica, sans-serif",
+                      color: "#1e293b",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <img src={smrftLogo} alt="Logo" style={{ width: 34, height: 34, objectFit: "contain" }} />
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 800, color: "#1e3a5f", lineHeight: 1.15 }}>
+                            Shanmuga Hospital Ltd.,
+                          </div>
+                          <div style={{ fontSize: 9.5, fontStyle: "italic", color: "#334155", marginTop: 2 }}>
+                            A legacy of caring
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ background: "#1e3a5f", color: "#fff", fontSize: 11, fontWeight: 800, letterSpacing: "0.6px", padding: "3px 8px", borderRadius: 3, marginTop: 4 }}>
+                        GATE PASS
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10, fontSize: 11.5 }}>
+                      <div style={{ fontWeight: 700, color: "#1e3a5f" }}>
+                        S. No. <span style={{ fontSize: 13, fontWeight: 800, color: "#0f172a", marginLeft: 4 }}>{gatePass.gate_pass_no}</span>
+                      </div>
+                      <div style={{ minWidth: 150 }}>
+                        <div style={{ display: "flex", gap: 4, marginBottom: 4 }}>
+                          <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Room No :</span>
+                          <span style={{ flex: 1, borderBottom: "1px solid #334155", fontWeight: 600, textAlign: "center" }}>{roomStr}</span>
+                        </div>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Date :</span>
+                          <span style={{ flex: 1, borderBottom: "1px solid #334155", fontWeight: 600, textAlign: "center" }}>{dateStr}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 10, fontSize: 11.5 }}>
+                      <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Name :</span>
+                      <span style={{ flex: 1, borderBottom: "1px solid #334155", padding: "0 4px 2px", fontWeight: 600 }}>{row.patient_name || "—"}</span>
+                    </div>
+                    <div style={{ fontSize: 10, color: "#475569", fontWeight: 600, margin: "-6px 0 9px 48px" }}>
+                      UHID: {row.uhid || "—"} &nbsp;|&nbsp; IP No: {row.ip_number || "—"}
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 10, fontSize: 11.5 }}>
+                      <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Patient / Materials :</span>
+                      <span style={{ flex: 1, borderBottom: "1px solid #334155", padding: "0 4px 2px", fontWeight: 600 }}>{patientMaterials}</span>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 10, fontSize: 11.5 }}>
+                      <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Out Time :</span>
+                      <span style={{ flex: 1, borderBottom: "1px solid #334155", padding: "0 4px 2px", fontWeight: 600 }}>{outTimeStr}</span>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 10, fontSize: 11.5 }}>
+                      <span style={{ fontWeight: 700, color: "#1e3a5f", whiteSpace: "nowrap" }}>Reason :</span>
+                      <span style={{ flex: 1, borderBottom: "1px solid #334155", padding: "0 4px 2px", fontWeight: 600 }}>{reasonText}</span>
+                    </div>
+
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 22, fontSize: 11.5 }}>
+                      <div style={{ fontWeight: 700, color: "#1e3a5f" }}>
+                        Name : <span style={{ color: "#0f172a" }}>{issuedByDisplay}</span>
+                      </div>
+                      <div style={{ fontWeight: 700, color: "#1e3a5f", borderTop: "1px solid #334155", paddingTop: 3, minWidth: 130, textAlign: "center" }}>
+                        Authorised Signature
+                      </div>
+                    </div>
+                  </div>
+                </ModalBody>
+                <ModalFooter>
+                  <CancelBtn onClick={() => setPrintModalData(null)}>Close</CancelBtn>
+                  <ActionBtn $secondary onClick={handlePrintViaIframe}>
+                    🖨️ Print Gate Pass
+                  </ActionBtn>
+                </ModalFooter>
+              </ModalBox>
+            </ModalOverlay>
+          );
+        })()}
       </Container>
     </PageWrapper>
   );

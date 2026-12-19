@@ -261,7 +261,7 @@ const RoomDischargeCleaningChecklist = () => {
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("admitted");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [searchQ, setSearchQ] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -440,7 +440,7 @@ const RoomDischargeCleaningChecklist = () => {
           <div>
             <PageTitle>🧹 Patient Room Discharge Cleaning Checklist</PageTitle>
             <PageSubtitle>
-              Room inspection, equipment availability &amp; housekeeping verification for admitted / discharged patients
+              Room inspection, equipment availability &amp; housekeeping verification for Gate Pass issued patients
             </PageSubtitle>
           </div>
           <ActionBtn type="button" $bg="rgba(255,255,255,0.18)" onClick={fetchList}>
@@ -451,9 +451,9 @@ const RoomDischargeCleaningChecklist = () => {
         <Toolbar>
           <FilterTabGroup>
             {[
-              { key: "admitted", label: "Admitted Patients" },
-              { key: "discharged", label: "Discharged Patients" },
-              { key: "all", label: "All Patients" },
+              { key: "pending", label: "Pending Checklist" },
+              { key: "completed", label: "Completed Checklist" },
+              { key: "all", label: "All Gate Pass Issued" },
             ].map((t) => (
               <FilterTab
                 key={t.key}
