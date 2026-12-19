@@ -742,14 +742,15 @@ const NormalBillSheet = ({
   const itemsSum = displayItems.reduce((acc, it) => acc + (it.amount || 0), 0);
   const totalAmt = Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
   const advAmt = parseFloat(bill.advance_amount) || 0;
-  const salesReturnAmt = parseFloat(bill.sales_return || bill.salesReturn || bill.ip_return || bill.ipReturn || 0) || 0;
+  // When package_amount > 0, do not display IP Return or subtract it from Net Amount
+  const salesReturnAmt = pkgAmt > 0 ? 0 : (parseFloat(bill.sales_return || bill.salesReturn || bill.ip_return || bill.ipReturn || 0) || 0);
   const discAmt = parseFloat(bill.discount_amount) ||
     parseFloat(bill.total_disc) ||
     parseFloat(bill.discount) ||
     parseFloat(bill.disc_amount) ||
     (parseFloat(bill.discount_percent) > 0 ? (totalAmt * parseFloat(bill.discount_percent) / 100) : 0) ||
     0;
-  // Net Amount is ALWAYS Total minus Advance minus Sales Return minus Discount
+  // Net Amount is Total minus Advance minus Discount (and minus Sales Return when no package)
   const netAmt = totalAmt - advAmt - discAmt - salesReturnAmt;
 
   const opNumber = String(bill.uhid || pd.uhid || "—").toUpperCase();
@@ -774,16 +775,16 @@ const NormalBillSheet = ({
   return (
     <div className="bill-page" style={{
       background: "#fff",
-      padding: isA5 ? "12px 14px" : "24px 28px",
+      padding: isA5 ? "10px 12px" : "14px 22px",
       border: "1px solid #e2e8f0",
       boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
       fontFamily: "Arial, Helvetica, sans-serif",
       color: "#000",
-      fontSize: isA5 ? "10.5px" : "12px",
-      lineHeight: isA5 ? "1.3" : "1.4"
+      fontSize: isA5 ? "10.5px" : "11.5px",
+      lineHeight: isA5 ? "1.2" : "1.28"
     }}>
       {/* ── UNIFIED PRINT TABLE: REPEATING HEADER + PATIENT DETAILS + ITEMS ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "11px" : "12.5px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "10.5px" : "12px" }}>
         <colgroup>
           <col style={{ width: isA5 ? "35px" : "45px" }} />
           <col />
@@ -795,7 +796,7 @@ const NormalBillSheet = ({
             <th colSpan={4} style={{ padding: 0, fontWeight: "normal", textAlign: "left" }}>
               {/* ── TOP HEADER (LOGO + HOSPITAL DETAILS + BILL TYPE) ── */}
               {withHeader ? (
-                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: isA5 ? 6 : 10 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: isA5 ? 4 : 6 }}>
                   <tbody>
                     <tr>
                       <td style={{ width: isA5 ? "52px" : "64px", verticalAlign: "middle", padding: "0 8px 0 0" }}>
@@ -835,7 +836,7 @@ const NormalBillSheet = ({
               )}
 
               {/* Divider Line */}
-              <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "6px 0 4px" : "8px 0 6px" }} />
+              <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "4px 0 3px" : "5px 0 4px" }} />
 
               {/* ── SUBHEADER: DISCHARGE BILL - GST EXEMPT & COMPANY NAME ── */}
               <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "2px 0" }}>
@@ -945,29 +946,29 @@ const NormalBillSheet = ({
               </table>
 
               {/* Divider Line */}
-              <div style={{ borderTop: "1px solid #000", margin: "6px 0 4px" }} />
+              <div style={{ borderTop: "1px solid #000", margin: "4px 0 3px" }} />
             </th>
           </tr>
           <tr style={{ borderBottom: "1.5px solid #000" }}>
-            <th style={{ width: isA5 ? "35px" : "45px", textAlign: "left", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Slno</th>
-            <th style={{ textAlign: "left", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Description</th>
-            <th style={{ width: isA5 ? "65px" : "80px", textAlign: "center", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Quantity</th>
-            <th style={{ width: isA5 ? "90px" : "110px", textAlign: "right", padding: isA5 ? "2px 3px" : "4px 4px", fontWeight: "bold" }}>Amount</th>
+            <th style={{ width: isA5 ? "35px" : "45px", textAlign: "left", padding: isA5 ? "2px 3px" : "3px 4px", fontWeight: "bold" }}>Slno</th>
+            <th style={{ textAlign: "left", padding: isA5 ? "2px 3px" : "3px 4px", fontWeight: "bold" }}>Description</th>
+            <th style={{ width: isA5 ? "65px" : "80px", textAlign: "center", padding: isA5 ? "2px 3px" : "3px 4px", fontWeight: "bold" }}>Quantity</th>
+            <th style={{ width: isA5 ? "90px" : "110px", textAlign: "right", padding: isA5 ? "2px 3px" : "3px 4px", fontWeight: "bold" }}>Amount</th>
           </tr>
         </thead>
         <tbody>
           {displayItems.length > 0 ? (
             displayItems.map((it, idx) => (
               <tr key={idx} style={{ verticalAlign: "top" }}>
-                <td style={{ padding: isA5 ? "2.5px 3px" : "4px 4px" }}>{idx + 1}</td>
-                <td style={{ padding: isA5 ? "2.5px 3px" : "4px 4px" }}>
+                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px" }}>{idx + 1}</td>
+                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px" }}>
                   <div style={{ fontWeight: "bold" }}>{it.name}</div>
                   {it.subDesc ? (
-                    <div style={{ fontSize: isA5 ? "9.5px" : "10.5px", color: "#222", marginTop: 1 }}>{it.subDesc}</div>
+                    <div style={{ fontSize: isA5 ? "9px" : "10px", color: "#222", marginTop: 0.5 }}>{it.subDesc}</div>
                   ) : null}
                 </td>
-                <td style={{ padding: isA5 ? "2.5px 3px" : "4px 4px", textAlign: "center" }}>{it.qty}</td>
-                <td style={{ padding: isA5 ? "2.5px 3px" : "4px 4px", textAlign: "right" }}>{it.amount.toFixed(2)}</td>
+                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px", textAlign: "center" }}>{it.qty}</td>
+                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px", textAlign: "right" }}>{it.amount.toFixed(2)}</td>
               </tr>
             ))
           ) : (
@@ -977,16 +978,15 @@ const NormalBillSheet = ({
               </td>
             </tr>
           )}
-        </tbody>
-      </table>
-
+          <tr style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
+            <td colSpan={4} style={{ padding: 0 }}>
       <div style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
 
       {/* Divider Line */}
-      <div style={{ borderTop: "1.5px solid #000", margin: "6px 0 4px" }} />
+      <div style={{ borderTop: "1.5px solid #000", margin: "4px 0 3px" }} />
 
       {/* ── TOTALS (LEFT: DISCOUNT & IP RETURN, RIGHT: TOTALS TABLE) ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "6px 0 8px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: "3px 0 5px" }}>
         <tbody>
           <tr>
             <td style={{ width: "45%", verticalAlign: "top", textAlign: "left", padding: 0 }}>
@@ -1057,7 +1057,7 @@ const NormalBillSheet = ({
                       minWidth: 100,
                       color: netAmt < 0 ? "#b91c1c" : "inherit"
                     }}>
-                      {fmt(netAmt)}
+                      {fmt(Math.abs(netAmt))}
                     </td>
                   </tr>
                 </tbody>
@@ -1086,10 +1086,10 @@ const NormalBillSheet = ({
       </table>
 
       {/* Divider Line */}
-      <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "6px 0 10px" : "6px 0 16px" }} />
+      <div style={{ borderTop: "1.5px solid #000", margin: isA5 ? "4px 0 6px" : "5px 0 10px" }} />
 
       {/* ── FOOTER: PREPARED BY IN LEFT, SIGNATURE IN RIGHT ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: isA5 ? "4px 0 6px" : "8px 0 12px", fontSize: isA5 ? "10.5px" : "12px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", margin: isA5 ? "2px 0 4px" : "4px 0 6px", fontSize: isA5 ? "10.5px" : "11.5px" }}>
         <tbody>
           <tr>
             <td style={{ width: "60%", textAlign: "left", verticalAlign: "bottom", padding: "2px 0" }}>
@@ -1117,6 +1117,10 @@ const NormalBillSheet = ({
         Health care services provided by a clinical establishment are exempt under Notification No. 12/2017-Central Tax (Rate). This is a GST-Exempt Invoice
       </div>
       </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 };
