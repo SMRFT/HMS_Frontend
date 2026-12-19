@@ -134,6 +134,16 @@ const stripHtmlText = (html) => {
     .trim();
 };
 
+const getVisitingStyle = (statusVal) => {
+  if (statusVal === "Visited") {
+    return { bg: "#dcfce7", color: "#15803d", border: "#86efac" };
+  }
+  if (statusVal === "Admitted") {
+    return { bg: "#dbeafe", color: "#1d4ed8", border: "#93c5fd" };
+  }
+  return { bg: "#f8fafc", color: "#475569", border: "#cbd5e1" };
+};
+
 // ─── Styled Components ────────────────────────────────────────────────────────
 const ContentCard = styled.div`
   background: #ffffff;
@@ -554,6 +564,63 @@ const StickyCommTd = styled(Td)`
   }
 `;
 
+const VisitingBtn = styled.button`
+  min-width: 155px;
+  height: 34px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1.5px solid ${(p) => p.$border || "#cbd5e1"};
+  background: ${(p) => p.$bg || "#f8fafc"};
+  color: ${(p) => p.$color || "#475569"};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    opacity: 0.9;
+  }
+`;
+
+const VisitingMenu = styled.div`
+  position: fixed;
+  z-index: 2000;
+  min-width: 170px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+`;
+
+const VisitingMenuItem = styled.button`
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: ${(p) => p.$color || "#1e293b"};
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.12s ease;
+
+  &:hover {
+    background: ${(p) => p.$hoverBg || "#f1f5f9"};
+  }
+`;
+
 // ─── Modal ────────────────────────────────────────────────────────────────────
 const ModalOverlay = styled.div`
   position: fixed;
@@ -625,8 +692,14 @@ const MHCReviewList = () => {
   const [contactFilter, setContactFilter] = useState("ALL"); // "ALL" | "HAS_PHONE" | "NO_PHONE"
   const [reportStatusFilter, setReportStatusFilter] = useState("ALL"); // "ALL" | "APPROVED" | "PENDING"
   const [communicationFilter, setCommunicationFilter] = useState("ALL");
+  const [visitingFilter, setVisitingFilter] = useState("ALL");
   const [updatingCommMap, setUpdatingCommMap] = useState({});
   const [selectedImpressionRow, setSelectedImpressionRow] = useState(null);
+  const [visitingMenuState, setVisitingMenuState] = useState(null); // { row, top, left }
+  const [visitingModal, setVisitingModal] = useState(null); // { row, status: "Visited" | "Admitted", date, refNo }
+  const [savingVisiting, setSavingVisiting] = useState(false);
+  const [visitingHistoryRow, setVisitingHistoryRow] = useState(null);
+  const [communicationHistoryRow, setCommunicationHistoryRow] = useState(null);
 
   // ── Calculated Target Date based on Days Offset ─────────────────────────────
   const baseToday = useMemo(() => new Date(), []);
@@ -666,6 +739,125 @@ const MHCReviewList = () => {
   useEffect(() => {
     fetchInvestigations();
   }, [fetchInvestigations]);
+
+  useEffect(() => {
+    if (!visitingMenuState) return;
+    const closeMenu = () => setVisitingMenuState(null);
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") closeMenu();
+    };
+    window.addEventListener("mousedown", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [visitingMenuState]);
+
+  const handleOpenVisitingMenu = (e, row) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const billNo = row.investBillNo;
+    if (visitingMenuState?.row?.investBillNo === billNo) {
+      setVisitingMenuState(null);
+      return;
+    }
+    const menuHeight = 92;
+    const openUpward = rect.bottom + menuHeight > window.innerHeight - 12;
+    setVisitingMenuState({
+      row,
+      top: openUpward ? rect.top - menuHeight - 4 : rect.bottom + 4,
+      left: Math.min(rect.left, window.innerWidth - 185),
+    });
+  };
+
+  const handleSelectVisitingOption = (row, statusChoice) => {
+    setVisitingMenuState(null);
+    setVisitingModal({
+      row,
+      status: statusChoice,
+      date: getTodayString(),
+      refNo: "",
+    });
+  };
+
+  const handleSaveVisitingStatus = async (e) => {
+    e.preventDefault();
+    if (!visitingModal) return;
+
+    const { row, status: chosenStatus, date, refNo } = visitingModal;
+    const billNo = row.investBillNo;
+    const trimmedRef = (refNo || "").trim();
+
+    if (!date) {
+      toast.warning("Please select a date.");
+      return;
+    }
+    if (!trimmedRef) {
+      toast.warning(
+        chosenStatus === "Visited"
+          ? "Please enter the Bill Number."
+          : "Please enter the IP Number.",
+      );
+      return;
+    }
+
+    setSavingVisiting(true);
+    try {
+      const payload = {
+        visiting_status: chosenStatus,
+        date,
+        uhid: row.uhid || "",
+        package_id: row.package_id || "",
+        packageName: row.packageName || "",
+      };
+      if (chosenStatus === "Visited") {
+        payload.bill_no = trimmedRef;
+      } else {
+        payload.ip_number = trimmedRef;
+      }
+
+      const result = await apiRequest(
+        `${HMSURL}mhc-reports/visiting-status/${encodeURIComponent(billNo)}/`,
+        "PATCH",
+        payload,
+      );
+
+      if (result.success) {
+        const updatedReport = result.data || {};
+        setRecords((prev) =>
+          prev.map((item) =>
+            item.investBillNo === billNo
+              ? {
+                  ...item,
+                  visiting_status: updatedReport.visiting_status ?? chosenStatus,
+                  visiting_details: updatedReport.visiting_details || item.visiting_details || [],
+                  admitted_details: updatedReport.admitted_details || item.admitted_details || [],
+                  report: item.report
+                    ? { ...item.report, ...updatedReport }
+                    : updatedReport,
+                }
+              : item,
+          ),
+        );
+        toast.success(
+          chosenStatus === "Visited"
+            ? `Saved Visited details (Bill #${trimmedRef})`
+            : `Saved Admitted details (IP #${trimmedRef})`,
+        );
+        setVisitingModal(null);
+      } else {
+        toast.error(result.error || "Failed to update visiting status");
+      }
+    } catch (err) {
+      console.error("Error updating visiting status:", err);
+      toast.error("Failed to update visiting status");
+    } finally {
+      setSavingVisiting(false);
+    }
+  };
 
   // ── Handle Communication Status Update ──────────────────────────────────────
   const handleCommunicationStatusChange = async (row, newStatus) => {
@@ -710,7 +902,10 @@ const MHCReviewList = () => {
               ? {
                   ...item,
                   communication_status: updatedReport.communication_status ?? newStatus,
+                  communication_details:
+                    updatedReport.communication_details || item.communication_details || [],
                   communication_updated_by: updatedReport.communication_updated_by || "",
+                  communication_updated_by_name: updatedReport.communication_updated_by_name || "",
                   communication_updated_date: updatedReport.communication_updated_date || "",
                   report: item.report
                     ? { ...item.report, ...updatedReport }
@@ -906,7 +1101,18 @@ const MHCReviewList = () => {
         return false;
       }
 
-      // 7. Search Query
+      // 7. Visiting Status Filter
+      const visitStatus = row.visiting_status || row.report?.visiting_status || "";
+      if (visitingFilter === "PENDING" && visitStatus !== "") return false;
+      if (
+        visitingFilter !== "ALL" &&
+        visitingFilter !== "PENDING" &&
+        visitStatus !== visitingFilter
+      ) {
+        return false;
+      }
+
+      // 8. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const name = (row.patientName || "").toLowerCase();
@@ -917,6 +1123,15 @@ const MHCReviewList = () => {
         const doc = (row.doctorName || row.referredByName || "").toLowerCase();
         const imp = stripHtmlText(row.impression || row.report?.impression || "").toLowerCase();
         const comm = commStatus.toLowerCase();
+        const visitText = visitStatus.toLowerCase();
+        const vDetails = (row.visiting_details || row.report?.visiting_details || [])
+          .map((v) => `${v.date || ""} ${v.bill_no || ""}`)
+          .join(" ")
+          .toLowerCase();
+        const aDetails = (row.admitted_details || row.report?.admitted_details || [])
+          .map((a) => `${a.date || ""} ${a.ip_number || ""}`)
+          .join(" ")
+          .toLowerCase();
         if (
           !name.includes(q) &&
           !uhid.includes(q) &&
@@ -925,7 +1140,10 @@ const MHCReviewList = () => {
           !ph.includes(q) &&
           !doc.includes(q) &&
           !imp.includes(q) &&
-          !comm.includes(q)
+          !comm.includes(q) &&
+          !visitText.includes(q) &&
+          !vDetails.includes(q) &&
+          !aDetails.includes(q)
         ) {
           return false;
         }
@@ -943,6 +1161,7 @@ const MHCReviewList = () => {
     contactFilter,
     reportStatusFilter,
     communicationFilter,
+    visitingFilter,
     searchQuery,
   ]);
 
@@ -1016,6 +1235,15 @@ const MHCReviewList = () => {
         <td style="font-weight:700;color:#0f766e;">${r.formattedDueDate}</td>
         <td>${r.doctorName || r.referredByName || "SELF"}</td>
         <td style="max-width:260px;font-size:11px;line-height:1.35;">${sanitizeImpressionHtml(r.impression || r.report?.impression || "") || "—"}</td>
+        <td style="font-size:11px;">
+          <div style="font-weight:600;">${r.visiting_status || r.report?.visiting_status || "Pending"}</div>
+          ${(r.visiting_details || r.report?.visiting_details || [])
+            .map((v) => `<div>Visited: ${formatDateDisplay(v.date)} (Bill #${v.bill_no || ""})</div>`)
+            .join("")}
+          ${(r.admitted_details || r.report?.admitted_details || [])
+            .map((a) => `<div>Admitted: ${formatDateDisplay(a.date)} (IP #${a.ip_number || ""})</div>`)
+            .join("")}
+        </td>
         <td style="font-weight:600;">${r.communication_status || r.report?.communication_status || "Pending"}</td>
       </tr>
     `,
@@ -1077,6 +1305,7 @@ const MHCReviewList = () => {
                 <th>Next Due Date</th>
                 <th>Doctor / Ref By</th>
                 <th>Overall Impression, Clinical Assessment &amp; Advice</th>
+                <th>Visiting Status</th>
                 <th>Communication Status</th>
               </tr>
             </thead>
@@ -1135,6 +1364,9 @@ const MHCReviewList = () => {
       "Doctor",
       "Referred By",
       "Overall Impression, Clinical Assessment & Advice",
+      "Visiting Status",
+      "Visiting Details",
+      "Admitted Details",
       "Communication Status",
     ];
 
@@ -1149,6 +1381,13 @@ const MHCReviewList = () => {
           : r.diffDays < 0
           ? `Overdue by ${Math.abs(r.diffDays)} days`
           : "";
+
+      const visitDetailsStr = (r.visiting_details || r.report?.visiting_details || [])
+        .map((v) => `${formatDateDisplay(v.date)} (Bill: ${v.bill_no || ""})`)
+        .join("; ");
+      const admitDetailsStr = (r.admitted_details || r.report?.admitted_details || [])
+        .map((a) => `${formatDateDisplay(a.date)} (IP: ${a.ip_number || ""})`)
+        .join("; ");
 
       lines.push(
         [
@@ -1167,6 +1406,9 @@ const MHCReviewList = () => {
           r.doctorName || "",
           r.referredByName || "",
           stripHtmlText(r.impression || r.report?.impression || ""),
+          r.visiting_status || r.report?.visiting_status || "Pending",
+          visitDetailsStr,
+          admitDetailsStr,
           r.communication_status || r.report?.communication_status || "Pending",
         ]
           .map(escapeCell)
@@ -1500,6 +1742,19 @@ const MHCReviewList = () => {
                 <option value="Call Rejected">Call Rejected</option>
               </StyledSelect>
             </FilterField>
+
+            <FilterField>
+              <FilterLabel>🏥 Visiting Status</FilterLabel>
+              <StyledSelect
+                value={visitingFilter}
+                onChange={(e) => setVisitingFilter(e.target.value)}
+              >
+                <option value="ALL">All Visiting Statuses</option>
+                <option value="PENDING">Pending / Not Updated</option>
+                <option value="Visited">Visited</option>
+                <option value="Admitted">Admitted</option>
+              </StyledSelect>
+            </FilterField>
           </FilterBar>
 
           {/* Results Summary Header */}
@@ -1515,7 +1770,7 @@ const MHCReviewList = () => {
             <span style={{ fontSize: "0.86rem", fontWeight: 700, color: "#1e293b" }}>
               Showing {filteredRows.length} client{filteredRows.length !== 1 ? "s" : ""} matching due schedule
             </span>
-            {(searchQuery || selectedPackage !== "ALL" || selectedDoctor !== "ALL" || contactFilter !== "ALL" || reportStatusFilter !== "ALL" || communicationFilter !== "ALL") && (
+            {(searchQuery || selectedPackage !== "ALL" || selectedDoctor !== "ALL" || contactFilter !== "ALL" || reportStatusFilter !== "ALL" || communicationFilter !== "ALL" || visitingFilter !== "ALL") && (
               <button
                 onClick={() => {
                   setSearchQuery("");
@@ -1524,6 +1779,7 @@ const MHCReviewList = () => {
                   setContactFilter("ALL");
                   setReportStatusFilter("ALL");
                   setCommunicationFilter("ALL");
+                  setVisitingFilter("ALL");
                 }}
                 style={{
                   background: "transparent",
@@ -1554,19 +1810,20 @@ const MHCReviewList = () => {
                   <Th style={{ minWidth: "140px" }}>Next Due Date</Th>
                   <Th style={{ minWidth: "140px" }}>Doctor / Ref By</Th>
                   <Th style={{ minWidth: "240px" }}>Overall Impression, Clinical Assessment &amp; Advice</Th>
+                  <Th style={{ minWidth: "190px" }}>Visiting Status</Th>
                   <StickyCommTh style={{ minWidth: "195px" }}>Communication Status</StickyCommTh>
                 </Tr>
               </thead>
               <tbody>
                 {loading ? (
                   <Tr>
-                    <Td colSpan={10} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
+                    <Td colSpan={11} style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>
                       🔄 Loading MHC patient investigations & due dates...
                     </Td>
                   </Tr>
                 ) : filteredRows.length === 0 ? (
                   <Tr>
-                    <Td colSpan={10} style={{ textAlign: "center", padding: "45px 20px", color: "#64748b" }}>
+                    <Td colSpan={11} style={{ textAlign: "center", padding: "45px 20px", color: "#64748b" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px" }}>📭</div>
                       <div style={{ fontWeight: 700, fontSize: "1rem", color: "#334155" }}>
                         No MHC clients found for this due date schedule.
@@ -1713,6 +1970,57 @@ const MHCReviewList = () => {
                           })()}
                         </Td>
 
+                        {/* Visiting Status */}
+                        <Td>
+                          {(() => {
+                            const currentVisitStatus =
+                              row.visiting_status ?? row.report?.visiting_status ?? "";
+                            const vStyle = getVisitingStyle(currentVisitStatus);
+                            const vList =
+                              row.visiting_details || row.report?.visiting_details || [];
+                            const aList =
+                              row.admitted_details || row.report?.admitted_details || [];
+                            const totalEntries = vList.length + aList.length;
+                            const latestVisit = vList.length > 0 ? vList[vList.length - 1] : null;
+                            const latestAdmit = aList.length > 0 ? aList[aList.length - 1] : null;
+
+                            return (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                <VisitingBtn
+                                  type="button"
+                                  $bg={vStyle.bg}
+                                  $color={vStyle.color}
+                                  $border={vStyle.border}
+                                  onClick={(e) => handleOpenVisitingMenu(e, row)}
+                                  title="Click to choose Visited or Admitted"
+                                >
+                                  <span>{currentVisitStatus || "Select Status"}</span>
+                                  <span style={{ fontSize: "0.7rem", opacity: 0.8 }}>▾</span>
+                                </VisitingBtn>
+                                {currentVisitStatus === "Visited" && latestVisit && (
+                                  <span style={{ fontSize: "0.71rem", color: "#15803d", fontWeight: 600 }}>
+                                    {formatDateDisplay(latestVisit.date)} • Bill #{latestVisit.bill_no}
+                                  </span>
+                                )}
+                                {currentVisitStatus === "Admitted" && latestAdmit && (
+                                  <span style={{ fontSize: "0.71rem", color: "#1d4ed8", fontWeight: 600 }}>
+                                    {formatDateDisplay(latestAdmit.date)} • IP #{latestAdmit.ip_number}
+                                  </span>
+                                )}
+                                {totalEntries > 0 && (
+                                  <ViewFullBtn
+                                    type="button"
+                                    style={{ textAlign: "left" }}
+                                    onClick={() => setVisitingHistoryRow(row)}
+                                  >
+                                    View History ({totalEntries})
+                                  </ViewFullBtn>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </Td>
+
                         {/* Communication Status */}
                         <StickyCommTd>
                           {(() => {
@@ -1727,9 +2035,15 @@ const MHCReviewList = () => {
                               row.report?.communication_updated_date ||
                               "";
                             const updatedBy =
+                              row.communication_updated_by_name ||
+                              row.report?.communication_updated_by_name ||
                               row.communication_updated_by ||
                               row.report?.communication_updated_by ||
                               "";
+                            const cList =
+                              row.communication_details ||
+                              row.report?.communication_details ||
+                              [];
                             return (
                               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                                 <CommStatusSelect
@@ -1759,6 +2073,15 @@ const MHCReviewList = () => {
                                     {updatedAt}
                                   </span>
                                 ) : null}
+                                {cList.length > 0 && (
+                                  <ViewFullBtn
+                                    type="button"
+                                    style={{ textAlign: "left" }}
+                                    onClick={() => setCommunicationHistoryRow(row)}
+                                  >
+                                    View History ({cList.length})
+                                  </ViewFullBtn>
+                                )}
                               </div>
                             );
                           })()}
@@ -1827,6 +2150,414 @@ const MHCReviewList = () => {
                 type="button"
                 $bg="#0f766e"
                 onClick={() => setSelectedImpressionRow(null)}
+              >
+                Close
+              </ActionBtn>
+            </ModalFoot>
+          </ModalBox>
+        </ModalOverlay>
+      )}
+
+      {visitingMenuState && (
+        <VisitingMenu
+          style={{ top: `${visitingMenuState.top}px`, left: `${visitingMenuState.left}px` }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <VisitingMenuItem
+            type="button"
+            $color="#15803d"
+            $hoverBg="#dcfce7"
+            onClick={() => handleSelectVisitingOption(visitingMenuState.row, "Visited")}
+          >
+            ✅ Visited
+          </VisitingMenuItem>
+          <VisitingMenuItem
+            type="button"
+            $color="#1d4ed8"
+            $hoverBg="#dbeafe"
+            onClick={() => handleSelectVisitingOption(visitingMenuState.row, "Admitted")}
+          >
+            🏥 Admitted
+          </VisitingMenuItem>
+        </VisitingMenu>
+      )}
+
+      {visitingModal && (
+        <ModalOverlay onClick={() => !savingVisiting && setVisitingModal(null)}>
+          <ModalBox onClick={(e) => e.stopPropagation()}>
+            <ModalHead>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "1rem" }}>
+                  {visitingModal.status === "Visited"
+                    ? "Mark Patient as Visited"
+                    : "Mark Patient as Admitted"}
+                </div>
+                <div style={{ fontSize: "0.78rem", opacity: 0.9 }}>
+                  {visitingModal.row.patientName || "—"} ({visitingModal.row.uhid || "—"}) • Bill #{visitingModal.row.investBillNo}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingVisiting}
+                onClick={() => setVisitingModal(null)}
+                style={{
+                  background: "rgba(255,255,255,0.2)",
+                  border: "none",
+                  color: "#ffffff",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </ModalHead>
+            <form onSubmit={handleSaveVisitingStatus}>
+              <ModalBody>
+                <FilterField>
+                  <FilterLabel>
+                    📅 {visitingModal.status === "Visited" ? "Visited Date" : "Admitted Date"}
+                  </FilterLabel>
+                  <StyledInput
+                    type="date"
+                    required
+                    value={visitingModal.date}
+                    onChange={(e) =>
+                      setVisitingModal((prev) => ({ ...prev, date: e.target.value }))
+                    }
+                  />
+                </FilterField>
+
+                <FilterField>
+                  <FilterLabel>
+                    {visitingModal.status === "Visited" ? "🧾 Bill Number" : "🏥 IP Number"}
+                  </FilterLabel>
+                  <StyledInput
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder={
+                      visitingModal.status === "Visited"
+                        ? "Enter Bill Number..."
+                        : "Enter IP Number..."
+                    }
+                    value={visitingModal.refNo}
+                    onChange={(e) =>
+                      setVisitingModal((prev) => ({ ...prev, refNo: e.target.value }))
+                    }
+                  />
+                </FilterField>
+
+                {(() => {
+                  const targetList =
+                    visitingModal.status === "Visited"
+                      ? visitingModal.row.visiting_details ||
+                        visitingModal.row.report?.visiting_details ||
+                        []
+                      : visitingModal.row.admitted_details ||
+                        visitingModal.row.report?.admitted_details ||
+                        [];
+                  if (targetList.length === 0) return null;
+                  return (
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "10px",
+                        padding: "0.75rem",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: "0.74rem",
+                          fontWeight: 700,
+                          color: "#475569",
+                          textTransform: "uppercase",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        Existing {visitingModal.status === "Visited" ? "Visiting" : "Admitted"} Details ({targetList.length})
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "130px", overflowY: "auto" }}>
+                        {targetList.map((item, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              fontSize: "0.78rem",
+                              color: "#1e293b",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              background: "#ffffff",
+                              padding: "4px 8px",
+                              borderRadius: "6px",
+                              border: "1px solid #e2e8f0",
+                            }}
+                          >
+                            <span>📅 {formatDateDisplay(item.date)}</span>
+                            <strong>
+                              {visitingModal.status === "Visited"
+                                ? `Bill #${item.bill_no}`
+                                : `IP #${item.ip_number}`}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </ModalBody>
+              <ModalFoot>
+                <ActionBtn
+                  type="button"
+                  $bg="#ffffff"
+                  $color="#475569"
+                  $border="1.5px solid #cbd5e1"
+                  disabled={savingVisiting}
+                  onClick={() => setVisitingModal(null)}
+                >
+                  Cancel
+                </ActionBtn>
+                <ActionBtn
+                  type="submit"
+                  $bg={visitingModal.status === "Visited" ? "#15803d" : "#1d4ed8"}
+                  disabled={savingVisiting}
+                >
+                  {savingVisiting
+                    ? "Saving..."
+                    : `Save ${visitingModal.status} Details`}
+                </ActionBtn>
+              </ModalFoot>
+            </form>
+          </ModalBox>
+        </ModalOverlay>
+      )}
+
+      {visitingHistoryRow && (
+        <ModalOverlay onClick={() => setVisitingHistoryRow(null)}>
+          <ModalBox onClick={(e) => e.stopPropagation()}>
+            <ModalHead>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "1rem" }}>
+                  Visiting &amp; Admitted Details History
+                </div>
+                <div style={{ fontSize: "0.78rem", opacity: 0.9 }}>
+                  {visitingHistoryRow.patientName || "—"} ({visitingHistoryRow.uhid || "—"}) • Bill #{visitingHistoryRow.investBillNo}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVisitingHistoryRow(null)}
+                style={{
+                  background: "rgba(255,255,255,0.2)",
+                  border: "none",
+                  color: "#ffffff",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </ModalHead>
+            <ModalBody style={{ maxHeight: "65vh", overflowY: "auto" }}>
+              {(() => {
+                const vList =
+                  visitingHistoryRow.visiting_details ||
+                  visitingHistoryRow.report?.visiting_details ||
+                  [];
+                const aList =
+                  visitingHistoryRow.admitted_details ||
+                  visitingHistoryRow.report?.admitted_details ||
+                  [];
+                return (
+                  <>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#15803d", marginBottom: "6px" }}>
+                        ✅ Visiting Details ({vList.length})
+                      </div>
+                      {vList.length === 0 ? (
+                        <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>No visiting entries recorded.</div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                          {vList.map((v, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                background: "#f0fdf4",
+                                border: "1px solid #bbf7d0",
+                                borderRadius: "8px",
+                                padding: "8px 10px",
+                                fontSize: "0.82rem",
+                              }}
+                            >
+                              <div>
+                                <strong>Date:</strong> {formatDateDisplay(v.date)}
+                                {(v.added_by_name || v.added_by || v.added_date) && (
+                                  <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                    {(v.added_by_name || v.added_by) ? `By ${v.added_by_name || v.added_by}` : ""}
+                                    {(v.added_by_name || v.added_by) && v.added_date ? " • " : ""}
+                                    {v.added_date || ""}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ fontWeight: 700, color: "#15803d" }}>
+                                Bill #{v.bill_no}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#1d4ed8", marginBottom: "6px" }}>
+                        🏥 Admitted Details ({aList.length})
+                      </div>
+                      {aList.length === 0 ? (
+                        <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>No admitted entries recorded.</div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                          {aList.map((a, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                background: "#eff6ff",
+                                border: "1px solid #bfdbfe",
+                                borderRadius: "8px",
+                                padding: "8px 10px",
+                                fontSize: "0.82rem",
+                              }}
+                            >
+                              <div>
+                                <strong>Date:</strong> {formatDateDisplay(a.date)}
+                                {(a.added_by_name || a.added_by || a.added_date) && (
+                                  <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                    {(a.added_by_name || a.added_by) ? `By ${a.added_by_name || a.added_by}` : ""}
+                                    {(a.added_by_name || a.added_by) && a.added_date ? " • " : ""}
+                                    {a.added_date || ""}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ fontWeight: 700, color: "#1d4ed8" }}>
+                                IP #{a.ip_number}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </ModalBody>
+            <ModalFoot>
+              <ActionBtn
+                type="button"
+                $bg="#0f766e"
+                onClick={() => setVisitingHistoryRow(null)}
+              >
+                Close
+              </ActionBtn>
+            </ModalFoot>
+          </ModalBox>
+        </ModalOverlay>
+      )}
+
+      {communicationHistoryRow && (
+        <ModalOverlay onClick={() => setCommunicationHistoryRow(null)}>
+          <ModalBox onClick={(e) => e.stopPropagation()}>
+            <ModalHead>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "1rem" }}>
+                  Communication Status History
+                </div>
+                <div style={{ fontSize: "0.78rem", opacity: 0.9 }}>
+                  {communicationHistoryRow.patientName || "—"} ({communicationHistoryRow.uhid || "—"}) • Bill #{communicationHistoryRow.investBillNo}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommunicationHistoryRow(null)}
+                style={{
+                  background: "rgba(255,255,255,0.2)",
+                  border: "none",
+                  color: "#ffffff",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </ModalHead>
+            <ModalBody style={{ maxHeight: "65vh", overflowY: "auto" }}>
+              {(() => {
+                const cList =
+                  communicationHistoryRow.communication_details ||
+                  communicationHistoryRow.report?.communication_details ||
+                  [];
+                if (cList.length === 0) {
+                  return (
+                    <div style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+                      No communication entries recorded.
+                    </div>
+                  );
+                }
+                return (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {cList.map((c, idx) => {
+                      const styleInfo = getCommunicationStyle(c.communication_status);
+                      const byName = c.added_by_name || c.added_by || "";
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            background: styleInfo.bg,
+                            border: `1px solid ${styleInfo.border}`,
+                            borderRadius: "8px",
+                            padding: "8px 10px",
+                            fontSize: "0.82rem",
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, color: styleInfo.color }}>
+                              {c.communication_status || "Pending"}
+                            </div>
+                            {(byName || c.added_date) && (
+                              <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
+                                {byName ? `By ${byName}` : ""}
+                                {byName && c.added_date ? " • " : ""}
+                                {c.added_date || ""}
+                              </div>
+                            )}
+                          </div>
+                          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#64748b" }}>
+                            #{idx + 1}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </ModalBody>
+            <ModalFoot>
+              <ActionBtn
+                type="button"
+                $bg="#0f766e"
+                onClick={() => setCommunicationHistoryRow(null)}
               >
                 Close
               </ActionBtn>
