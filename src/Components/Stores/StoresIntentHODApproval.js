@@ -27,7 +27,10 @@ import {
   Ban,
   Building2,
   User,
-  Layers
+  Layers,
+  Edit2,
+  Plus,
+  Trash2
 } from "lucide-react";
 
 const { RangePicker } = DatePicker;
@@ -452,6 +455,14 @@ export default function StoresIntentHODApproval() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const [printModalVisible, setPrintModalVisible] = useState(false);
+
+  // Edit Intent Modal state
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingIntent, setEditingIntent] = useState(null);
+  const [editItems, setEditItems] = useState([]);
+  const [editSaving, setEditSaving] = useState(false);
+  const [itemMasters, setItemMasters] = useState([]);
+  const [newItemId, setNewItemId] = useState("");
   const printRef = useRef(null);
 
   const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "";
@@ -631,6 +642,71 @@ export default function StoresIntentHODApproval() {
   const handleOpenPrint = (intent) => {
     setSelectedIntent(intent);
     setPrintModalVisible(true);
+  };
+
+  const getStoreApprovalStatus = (record) => {
+    if (!record) return "Pending";
+    if (record.is_approved) return "Approved";
+    const items = record.items || [];
+    if (items.some(it => it.status === "Approved" || it.status === "Partially Approved" || Number(it.approved_quantity || 0) > 0)) {
+      return "Partially Approved";
+    }
+    if (items.length > 0 && items.every(it => it.status === "Rejected")) {
+      return "Rejected";
+    }
+    return "Pending";
+  };
+
+  const isStoreApprovedOrPartial = (record) => {
+    const st = getStoreApprovalStatus(record);
+    return st === "Approved" || st === "Partially Approved";
+  };
+
+  const handleOpenEdit = async (record) => {
+    if (isStoreApprovedOrPartial(record)) {
+      toast.warning("Cannot edit: Store has already Approved or Partially Approved this intent.");
+      return;
+    }
+    setEditingIntent(record);
+    setEditItems((record.items || []).map(it => ({ ...it, quantity: Number(it.quantity || 1) })));
+    setNewItemId("");
+    setEditModalVisible(true);
+    if (itemMasters.length === 0) {
+      try {
+        const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/item-master/`, "GET");
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []);
+        setItemMasters(list);
+      } catch (e) {
+        console.warn("Failed to load item masters:", e);
+      }
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingIntent?.intent_id || editSaving) return;
+    const validItems = editItems.filter(it => Number(it.quantity || 0) > 0);
+    if (validItems.length === 0) {
+      toast.warning("Intent must have at least one item with quantity > 0.");
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent/update/${editingIntent.intent_id}/`;
+      const res = await apiRequest(url, "PATCH", { items: validItems });
+      if (res && res.error) {
+        toast.error(res.error || "Failed to update intent");
+      } else {
+        toast.success(`Intent ${editingIntent.intent_id} updated successfully!`);
+        setEditModalVisible(false);
+        setEditingIntent(null);
+        fetchIntents();
+      }
+    } catch (err) {
+      console.error("Error updating intent:", err);
+      toast.error("Error updating intent");
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   const handlePrint = () => {
@@ -823,31 +899,52 @@ export default function StoresIntentHODApproval() {
       title: "Store Status",
       dataIndex: "is_approved",
       key: "is_approved",
-      width: 120,
-      render: (val) => (
-        <Tag color={val ? "blue" : "default"} style={{ fontWeight: 600, borderRadius: 6 }}>
-          {val ? "Store Issued" : "Store Pending"}
-        </Tag>
-      )
+      width: 140,
+      render: (_, record) => {
+        const st = getStoreApprovalStatus(record);
+        if (st === "Approved") {
+          return <Tag color="blue" style={{ fontWeight: 600, borderRadius: 6 }}>Store Approved</Tag>;
+        }
+        if (st === "Partially Approved") {
+          return <Tag color="cyan" style={{ fontWeight: 600, borderRadius: 6 }}>Partially Approved</Tag>;
+        }
+        if (st === "Rejected") {
+          return <Tag color="red" style={{ fontWeight: 600, borderRadius: 6 }}>Store Rejected</Tag>;
+        }
+        return <Tag color="default" style={{ fontWeight: 600, borderRadius: 6 }}>Store Pending</Tag>;
+      }
     },
     {
       title: "Actions",
       key: "actions",
-      width: 160,
-      render: (_, record) => (
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Tooltip title="Review & Approve Intent">
-            <ActionBtn className="primary" onClick={() => handleOpenReview(record)}>
-              <Eye size={14} /> Review
-            </ActionBtn>
-          </Tooltip>
-          <Tooltip title="Print Intent Slip">
-            <ActionBtn className="outline" onClick={() => handleOpenPrint(record)}>
-              <Printer size={14} />
-            </ActionBtn>
-          </Tooltip>
-        </div>
-      )
+      width: 220,
+      render: (_, record) => {
+        const lockedByStore = isStoreApprovedOrPartial(record);
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Tooltip title="Review & Approve Intent">
+              <ActionBtn className="primary" onClick={() => handleOpenReview(record)}>
+                <Eye size={14} /> Review
+              </ActionBtn>
+            </Tooltip>
+            <Tooltip title={lockedByStore ? "Edit disabled: Store has already Approved or Partially Approved" : "Edit Intent Items"}>
+              <ActionBtn
+                className="outline"
+                disabled={lockedByStore}
+                onClick={() => handleOpenEdit(record)}
+                style={lockedByStore ? { opacity: 0.45, cursor: "not-allowed" } : {}}
+              >
+                <Edit2 size={14} /> Edit
+              </ActionBtn>
+            </Tooltip>
+            <Tooltip title="Print Intent Slip">
+              <ActionBtn className="outline" onClick={() => handleOpenPrint(record)}>
+                <Printer size={14} />
+              </ActionBtn>
+            </Tooltip>
+          </div>
+        );
+      }
     }
   ];
 
@@ -1227,6 +1324,129 @@ export default function StoresIntentHODApproval() {
               <div className="sig-box">Stores Incharge</div>
             </div>
           </PrintSlipContainer>
+        )}
+      </Modal>
+
+      {/* Edit Intent Modal */}
+      <Modal
+        title={
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "1.1rem", fontWeight: 800 }}>
+            <Edit2 size={20} color="#0284c7" />
+            Edit Intent Items: {editingIntent?.intent_id}
+          </div>
+        }
+        open={editModalVisible}
+        onCancel={() => !editSaving && setEditModalVisible(false)}
+        width={800}
+        footer={[
+          <AntButton key="cancel" disabled={editSaving} onClick={() => setEditModalVisible(false)}>
+            Cancel
+          </AntButton>,
+          <AntButton
+            key="save"
+            type="primary"
+            loading={editSaving}
+            onClick={handleSaveEdit}
+            style={{ background: "#0284c7" }}
+          >
+            Save Changes
+          </AntButton>
+        ]}
+      >
+        {editingIntent && (
+          <ModalContent>
+            {itemMasters.length > 0 && (
+              <div style={{ display: "flex", gap: 8, marginBottom: 14, alignItems: "center" }}>
+                <Select
+                  showSearch
+                  placeholder="Add item to intent..."
+                  value={newItemId || undefined}
+                  onChange={(val) => setNewItemId(val)}
+                  style={{ flex: 1 }}
+                  optionFilterProp="children"
+                  filterOption={(input, option) =>
+                    String(option?.children || "").toLowerCase().includes(input.toLowerCase())
+                  }
+                >
+                  {itemMasters.map(im => (
+                    <Option key={im.item_id} value={im.item_id}>
+                      {im.itemName || im.item_name} ({im.item_id})
+                    </Option>
+                  ))}
+                </Select>
+                <AntButton
+                  type="dashed"
+                  icon={<Plus size={14} />}
+                  onClick={() => {
+                    if (!newItemId) return;
+                    if (editItems.some(x => x.item_id === newItemId)) {
+                      toast.info("Item already exists in this intent.");
+                      return;
+                    }
+                    const found = itemMasters.find(im => im.item_id === newItemId);
+                    if (found) {
+                      setEditItems(prev => [
+                        ...prev,
+                        {
+                          item_id: found.item_id,
+                          name: found.itemName || found.item_name || found.item_id,
+                          hsn: found.hsn || "-",
+                          quantity: 1,
+                          approved_quantity: 0,
+                          status: "Pending"
+                        }
+                      ]);
+                      setNewItemId("");
+                    }
+                  }}
+                >
+                  Add Item
+                </AntButton>
+              </div>
+            )}
+
+            <div className="items-table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 50 }}>#</th>
+                    <th>Item Name</th>
+                    <th style={{ width: 140, textAlign: "center" }}>Requested Qty</th>
+                    <th style={{ width: 80, textAlign: "center" }}>Remove</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {editItems.map((it, idx) => (
+                    <tr key={it.item_id || idx}>
+                      <td>{idx + 1}</td>
+                      <td style={{ fontWeight: 700 }}>{it.name || it.itemName || it.item_name || it.item_id}</td>
+                      <td style={{ textAlign: "center" }}>
+                        <input
+                          type="number"
+                          min="1"
+                          value={it.quantity}
+                          onChange={(e) => {
+                            const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                            setEditItems(prev => prev.map((row, i) => i === idx ? { ...row, quantity: val } : row));
+                          }}
+                          style={{ width: 90, padding: "4px 8px", border: "1px solid #cbd5e1", borderRadius: 6, textAlign: "center", fontWeight: 700 }}
+                        />
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        <AntButton
+                          danger
+                          size="small"
+                          icon={<Trash2 size={13} />}
+                          disabled={editItems.length <= 1}
+                          onClick={() => setEditItems(prev => prev.filter((_, i) => i !== idx))}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ModalContent>
         )}
       </Modal>
     </PageContainer>
