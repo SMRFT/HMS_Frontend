@@ -700,13 +700,13 @@ const calcTotals = (items, f) => {
 
   const advanceAmount = parseFloat(f.advance_amount) || 0;
   const salesReturn = parseFloat(f.sales_return) || 0;
+  const effectiveSalesReturn = packageAmount > 0 ? 0 : salesReturn;
 
   // Total Charges after discount = grossTotal - totalDisc
   const totalCharges = grossTotal - totalDisc;
 
-  // Net Amount = Total Charges - Advance Amount - Sales Return
-  // (If advance > totalCharges, netAmount will be negative -> Net Amount(Refund))
-  const netAmount = totalCharges - advanceAmount - salesReturn;
+  // Net Amount = Total Charges - Advance Amount - Sales Return (when no package_amount)
+  const netAmount = totalCharges - advanceAmount - effectiveSalesReturn;
 
   return { itemsTotal, totalAmount: grossTotal, grossTotal, discAmt, totalDisc, netAmount, totalCharges };
 };
