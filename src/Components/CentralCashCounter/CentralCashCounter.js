@@ -1020,12 +1020,11 @@ export default function CentralCashCounter() {
   const isPollingRef = useRef(false);
 
   // ── Previous Vouchers Modal state ────────────────────────────────────────────
-  const [pvFromDate, setPvFromDate] = useState(() => {
-    const d = new Date();
-    d.setDate(1);
-    return d.toISOString().split("T")[0];
+  const [pvFromDate, setPvFromDate]     = useState(() => {
+    const istToday = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    return `${istToday.slice(0, 8)}01`;
   });
-  const [pvToDate, setPvToDate]         = useState(() => new Date().toISOString().split("T")[0]);
+  const [pvToDate, setPvToDate]         = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const [pvVoucherType, setPvVoucherType] = useState("All");
   const [pvData, setPvData]             = useState([]);
   const [pvPage, setPvPage]             = useState(1);
@@ -1215,12 +1214,13 @@ export default function CentralCashCounter() {
       "Description",
     ];
     const rows = pvData.map((r) => {
-      const d = r.voucher_date ? new Date(r.voucher_date) : null;
+      const d = r.voucher_date ? parseUtcDate(r.voucher_date) : null;
       const dateStr = d
         ? d.toLocaleDateString("en-IN", {
             day: "2-digit",
             month: "2-digit",
             year: "numeric",
+            timeZone: "Asia/Kolkata",
           })
         : "—";
       const timeStr = d
@@ -2196,7 +2196,7 @@ export default function CentralCashCounter() {
             : [];
 
       const formatDate = (raw) => {
-        const d = raw ? new Date(raw) : null;
+        const d = parseUtcDate(raw);
         return d ? d.toLocaleDateString("en-IN", {
           day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Kolkata",
         }) : "-";
@@ -3626,8 +3626,8 @@ export default function CentralCashCounter() {
                                           </tr>
                                         ) : (
                                           pvData.slice((pvPage - 1) * pvShowEntries, pvPage * pvShowEntries).map((r, idx) => {
-                                            const d = r.voucher_date ? new Date(r.voucher_date) : null;
-                                            const dateStr = d ? d.toLocaleDateString("en-IN") : "—";
+                                            const d = r.voucher_date ? parseUtcDate(r.voucher_date) : null;
+                                            const dateStr = d ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Kolkata" }) : "—";
                                             const timeStr = d ? d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "—";
                                             const isReceipt = r.receipt_type === "Receipt";
                                             const amt = parseFloat(r.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 });
@@ -4806,7 +4806,7 @@ export default function CentralCashCounter() {
       {rpPrintVoucher && (() => {
         const v = rpPrintVoucher;
         const voucherDate = v.voucher_date
-          ? new Date(v.voucher_date).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" })
+          ? parseUtcDate(v.voucher_date).toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Kolkata" })
           : "—";
         const accountName = v.account_head_details?.name || v.account_head_name || v.account_head || "—";
         const descText = v.description

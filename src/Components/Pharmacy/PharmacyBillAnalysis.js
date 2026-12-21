@@ -1184,7 +1184,7 @@ export default function PharmacyBillAnalysis() {
   const applyItemPreset = (preset) => {
     setItemActivePreset(preset);
     const today = new Date();
-    const formatDate = (d) => d.toISOString().slice(0, 10);
+    const formatDate = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
     if (preset === "today") {
       setItemFromDate(todayStr);
@@ -1494,7 +1494,7 @@ export default function PharmacyBillAnalysis() {
   const applyPreset = (preset) => {
     setActivePreset(preset);
     const today = new Date();
-    const formatDate = (d) => d.toISOString().slice(0, 10);
+    const formatDate = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
     if (preset === "today") {
       setFromDate(todayStr);

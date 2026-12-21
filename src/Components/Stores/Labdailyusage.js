@@ -10,57 +10,59 @@ const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 const fadeIn = keyframes`from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}`;
 
 const PageWrapper = styled.div`
-    min-height:100vh;background:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 50%,#f0fdf4 100%);
+    min-height:100vh;width:100%;max-width:100%;box-sizing:border-box;overflow-x:hidden;
+    background:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 50%,#f0fdf4 100%);
     font-family:'Inter','Segoe UI',sans-serif;
 `;
 const Header = styled.div`
-    background:linear-gradient(135deg,#0d9488 0%,#0f766e 100%);padding:28px 40px;
-    display:flex;justify-content:space-between;align-items:center;
+    background:linear-gradient(135deg,#0d9488 0%,#0f766e 100%);
+    padding:clamp(18px,2.2vw,28px) clamp(16px,3vw,40px);
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;
     box-shadow:0 4px 20px rgba(13,148,136,0.3);
-    h1{margin:0;font-size:1.8rem;font-weight:800;color:#fff;}
-    p{margin:6px 0 0;color:rgba(255,255,255,0.8);font-size:0.9rem;}
+    h1{margin:0;font-size:clamp(1.3rem,2vw,1.8rem);font-weight:800;color:#fff;}
+    p{margin:6px 0 0;color:rgba(255,255,255,0.8);font-size:clamp(0.8rem,1vw,0.9rem);}
 `;
-const HeaderActions = styled.div`display:flex;gap:12px;`;
+const HeaderActions = styled.div`display:flex;gap:10px;flex-wrap:wrap;align-items:center;`;
 const Btn = styled.button`
-    padding:10px 20px;border-radius:10px;font-weight:600;font-size:0.85rem;
+    padding:10px 18px;border-radius:10px;font-weight:600;font-size:0.85rem;white-space:nowrap;
     cursor:pointer;border:none;transition:all 0.2s;display:flex;align-items:center;gap:6px;
     ${p => p.primary ? 'background:#fff;color:#0d9488;' : 'background:rgba(255,255,255,0.15);color:#fff;border:1px solid rgba(255,255,255,0.4);'}
     &:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,0.15);}
     &:disabled{opacity:0.5;cursor:not-allowed;transform:none;}
 `;
 const StatsRow = styled.div`
-    display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
-    gap:18px;padding:24px 32px;animation:${fadeIn} 0.4s ease;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:clamp(12px,1.5vw,18px);padding:clamp(16px,2vw,24px) clamp(16px,2.5vw,32px);animation:${fadeIn} 0.4s ease;
 `;
 const StatCard = styled.div`
-    background:white;border-radius:14px;padding:22px;border:1px solid #e2e8f0;
+    background:white;border-radius:14px;padding:clamp(16px,1.8vw,22px);border:1px solid #e2e8f0;
     box-shadow:0 2px 8px rgba(0,0,0,0.04);transition:all 0.2s;
     &:hover{transform:translateY(-3px);box-shadow:0 6px 20px rgba(0,0,0,0.08);}
     .lbl{font-size:0.75rem;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;}
-    .val{font-size:2rem;font-weight:800;margin-top:6px;}
+    .val{font-size:clamp(1.5rem,2.2vw,2rem);font-weight:800;margin-top:6px;}
     .sub{font-size:0.75rem;color:#94a3b8;margin-top:4px;}
 `;
 const FilterBar = styled.div`
-    background:white;margin:0 32px 20px;padding:20px 24px;border-radius:14px;
+    background:white;margin:0 clamp(16px,2.5vw,32px) 20px;padding:clamp(14px,1.5vw,20px) clamp(14px,2vw,24px);border-radius:14px;
     border:1px solid #e2e8f0;box-shadow:0 2px 8px rgba(0,0,0,0.04);
-    display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+    display:flex;gap:14px;align-items:center;flex-wrap:wrap;
 `;
 const SearchInput = styled.input`
-    flex:1;min-width:220px;padding:10px 16px;border:1.5px solid #e2e8f0;
+    flex:1;min-width:180px;padding:10px 16px;border:1.5px solid #e2e8f0;
     border-radius:10px;font-size:0.9rem;outline:none;transition:border 0.2s;
     &:focus{border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,0.1);}
 `;
 const TableCard = styled.div`
-    margin:0 32px 32px;background:white;border-radius:16px;border:1px solid #e2e8f0;
-    box-shadow:0 4px 16px rgba(0,0,0,0.06);overflow:hidden;animation:${fadeIn} 0.4s ease;
+    margin:0 clamp(16px,2.5vw,32px) 32px;background:white;border-radius:16px;border:1px solid #e2e8f0;
+    box-shadow:0 4px 16px rgba(0,0,0,0.06);overflow-x:auto;overflow-y:hidden;animation:${fadeIn} 0.4s ease;
 `;
 const Th = styled.th`
-    padding:14px 16px;font-size:0.75rem;font-weight:700;color:#475569;
+    padding:12px clamp(10px,1.1vw,16px);font-size:0.75rem;font-weight:700;color:#475569;
     text-transform:uppercase;letter-spacing:0.06em;border-bottom:2px solid #e2e8f0;
     text-align:left;white-space:nowrap;background:linear-gradient(135deg,#f8fafc,#f1f5f9);
 `;
 const Td = styled.td`
-    padding:13px 16px;font-size:0.875rem;color:#334155;
+    padding:12px clamp(10px,1.1vw,16px);font-size:0.875rem;color:#334155;
     border-bottom:1px solid #f1f5f9;vertical-align:middle;
 `;
 const Tr = styled.tr`
@@ -108,15 +110,17 @@ const EmptyState = styled.div`
 const CommonSaveBar = styled.div`
     position: sticky;
     bottom: 20px;
-    margin: 20px 32px;
+    margin: 20px clamp(16px,2.5vw,32px);
     background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
     color: white;
-    padding: 16px 28px;
+    padding: 16px clamp(16px,2vw,28px);
     border-radius: 14px;
     box-shadow: 0 8px 30px rgba(13, 148, 136, 0.4);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
     animation: ${fadeIn} 0.3s ease;
     z-index: 100;
 `;
@@ -131,26 +135,26 @@ const LabDailyUsage = () => {
 
     useEffect(() => { loadItems(); }, []);
 
-    const toggleSelect = (idx) => {
-        setSelected(prev => ({ ...prev, [idx]: !prev[idx] }));
+    const getRowKey = (item) => item.id || `${item.item_id}_${item.branch_code || ''}_${item.outlet_code || ''}`;
+
+    const toggleSelect = (rowKey) => {
+        setSelected(prev => ({ ...prev, [rowKey]: !prev[rowKey] }));
     };
 
     const toggleSelectAll = () => {
-        const availableItems = filteredItems.filter(item => {
-            const remaining = item.remaining_qty ?? (item.quantity - (item.used_qty || 0));
-            return remaining > 0;
-        });
+        const availableItems = filteredItems.filter(item => Number(item.available_stock ?? 0) > 0);
+        const allSelected = availableItems.length > 0 && availableItems.every(item => selected[getRowKey(item)]);
 
-        const selectedIdxs = Object.keys(selected).filter(idx => selected[idx]);
-        if (selectedIdxs.length >= availableItems.length && availableItems.length > 0) {
-            setSelected({});
+        if (allSelected) {
+            setSelected(prev => {
+                const copy = { ...prev };
+                availableItems.forEach(item => { delete copy[getRowKey(item)]; });
+                return copy;
+            });
         } else {
-            const newSel = {};
-            filteredItems.forEach((item, idx) => {
-                const remaining = item.remaining_qty ?? (item.quantity - (item.used_qty || 0));
-                if (remaining > 0) {
-                    newSel[idx] = true;
-                }
+            const newSel = { ...selected };
+            availableItems.forEach(item => {
+                newSel[getRowKey(item)] = true;
             });
             setSelected(newSel);
         }
@@ -159,33 +163,42 @@ const LabDailyUsage = () => {
     const selectedCount = Object.values(selected).filter(Boolean).length;
 
     const handleSaveSelected = async () => {
-        const selectedIdx = Object.keys(selected).filter(idx => selected[idx]);
-        if (!selectedIdx.length) { toast.warning('Please select at least one item'); return; }
+        const selectedKeys = Object.keys(selected).filter(k => selected[k]);
+        if (!selectedKeys.length) { toast.warning('Please select at least one item'); return; }
 
-        const missingQty = selectedIdx.filter(idx => {
-            const qty = parseInt(usageMap[idx] || 0);
+        const itemByKey = {};
+        items.forEach(it => { itemByKey[getRowKey(it)] = it; });
+
+        const validKeys = selectedKeys.filter(k => Boolean(itemByKey[k]));
+        if (!validKeys.length) { toast.warning('Please select at least one item'); return; }
+
+        const missingQty = validKeys.filter(k => {
+            const qty = parseInt(usageMap[k] || 0);
             return !qty || qty <= 0;
         });
         if (missingQty.length) { toast.warning('Please enter a valid used quantity for every selected item'); return; }
 
         const bulkItems = [];
-        for (const idx of selectedIdx) {
-            const item = filteredItems[idx];
-            const qty = parseInt(usageMap[idx] || 0);
-            const remaining = item.remaining_qty ?? (item.quantity - (item.used_qty || 0));
-            if (qty > remaining) {
-                toast.error(`"${item.name}": cannot exceed remaining balance (${remaining})`);
+        for (const k of validKeys) {
+            const item = itemByKey[k];
+            const qty = parseInt(usageMap[k] || 0);
+            const avail = Number(item.available_stock ?? 0);
+            if (qty > avail) {
+                toast.error(`"${item.name}": cannot exceed available stock (${avail})`);
                 return;
             }
             bulkItems.push({
                 item_id: item.item_id,
+                hospital_code: item.hospital_code,
+                branch_code: item.branch_code,
+                outlet_code: item.outlet_code,
                 used_qty: qty
             });
         }
 
         setSavingAll(true);
         const res = await apiRequest(
-            `${Hmsbaseurl.replace(/\/$/, '')}/stores-stores_daily_usage_items/`, 'POST',
+            `${Hmsbaseurl.replace(/\/$/, '')}/stores_used_items/`, 'POST',
             { items: bulkItems, used_date: dayjs().format('YYYY-MM-DD') }
         );
         setSavingAll(false);
@@ -200,23 +213,30 @@ const LabDailyUsage = () => {
         }
     };
 
-    const handleSaveSingle = async (idx) => {
-        const item = filteredItems[idx];
-        const qty = parseInt(usageMap[idx] || 0);
+    const handleSaveSingle = async (item) => {
+        const rowKey = getRowKey(item);
+        const qty = parseInt(usageMap[rowKey] || 0);
         if (!qty || qty <= 0) {
             toast.warning('Please enter a valid used quantity');
             return;
         }
-        const remaining = item.remaining_qty ?? (item.quantity - (item.used_qty || 0));
-        if (qty > remaining) {
-            toast.error(`"${item.name}": cannot exceed remaining balance (${remaining})`);
+        const avail = Number(item.available_stock ?? 0);
+        if (qty > avail) {
+            toast.error(`"${item.name}": cannot exceed available stock (${avail})`);
             return;
         }
 
         setSavingAll(true);
         const res = await apiRequest(
-            `${Hmsbaseurl.replace(/\/$/, '')}/stores-stores_daily_usage_items/`, 'POST',
-            { item_id: item.item_id, used_qty: qty, used_date: dayjs().format('YYYY-MM-DD') }
+            `${Hmsbaseurl.replace(/\/$/, '')}/stores_used_items/`, 'POST',
+            {
+                item_id: item.item_id,
+                hospital_code: item.hospital_code,
+                branch_code: item.branch_code,
+                outlet_code: item.outlet_code,
+                used_qty: qty,
+                used_date: dayjs().format('YYYY-MM-DD')
+            }
         );
         setSavingAll(false);
 
@@ -224,12 +244,12 @@ const LabDailyUsage = () => {
             toast.success(`Recorded usage for ${item.name}`);
             setUsageMap(prev => {
                 const copy = { ...prev };
-                delete copy[idx];
+                delete copy[rowKey];
                 return copy;
             });
             setSelected(prev => {
                 const copy = { ...prev };
-                delete copy[idx];
+                delete copy[rowKey];
                 return copy;
             });
             loadItems();
@@ -241,7 +261,7 @@ const LabDailyUsage = () => {
     const loadItems = async () => {
         setLoading(true);
         const res = await apiRequest(
-            `${Hmsbaseurl.replace(/\/$/, '')}/stores-get_stores_lab_approved_items/`, 'GET'
+            `${Hmsbaseurl.replace(/\/$/, '')}/stores_get_lab_items/`, 'GET'
         );
         if (res.success) setItems(res.data || []);
         else toast.error('Failed to load lab approved items');
@@ -252,14 +272,14 @@ const LabDailyUsage = () => {
         if (!filteredItems.length) return toast.info('No data to export');
         const rows = filteredItems.map(it => ({
             'Item ID': it.item_id, 'Name': it.name, 'HSN': it.hsn || '-',
-            'Approved Qty': it.quantity, 'Used Qty': it.used_qty || 0,
-            'Remaining Qty': it.remaining_qty ?? (it.quantity - (it.used_qty || 0)),
+            'Available Stock': Number(it.available_stock ?? 0),
+            'Used Qty': Number(it.approved_quantity || 0),
             'Created Date': it.created_date ? dayjs(it.created_date).format('DD/MM/YYYY') : '-'
         }));
         const ws = XLSX.utils.json_to_sheet(rows);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Lab Daily Usage');
-        ws['!cols'] = [20, 30, 12, 15, 12, 14, 16].map(wch => ({ wch }));
+        ws['!cols'] = [20, 30, 12, 16, 12, 16].map(wch => ({ wch }));
         XLSX.writeFile(wb, `Lab_Daily_Usage_${dayjs().format('DDMMYYYY')}.xlsx`);
     };
 
@@ -271,12 +291,15 @@ const LabDailyUsage = () => {
             (it.hsn || '').toLowerCase().includes(q);
     });
 
-    const totalApproved = items.reduce((s, i) => s + (i.quantity || 0), 0);
-    const totalUsed = items.reduce((s, i) => s + (i.used_qty || 0), 0);
-    const totalRemaining = items.reduce((s, i) => s + (i.remaining_qty ?? 0), 0);
-    const pct = (item) => Math.round(((item.used_qty || 0) / (item.quantity || 1)) * 100);
+    const totalUsed = items.reduce((s, i) => s + Number(i.approved_quantity || 0), 0);
+    const totalAvailable = items.reduce((s, i) => s + Number(i.available_stock ?? 0), 0);
+    const pct = (item) => {
+        const tot = Number(item.total_quantity || 0);
+        const used = Number(item.approved_quantity || 0);
+        return tot > 0 ? Math.min(100, Math.round((used / tot) * 100)) : 0;
+    };
 
-    const availableCount = filteredItems.filter(i => (i.remaining_qty ?? (i.quantity - (i.used_qty || 0))) > 0).length;
+    const availableCount = filteredItems.filter(i => Number(i.available_stock ?? 0) > 0).length;
 
     return (
         <PageWrapper>
@@ -300,22 +323,17 @@ const LabDailyUsage = () => {
                 <StatCard>
                     <div className="lbl">Total Items</div>
                     <div className="val" style={{ color: '#0d9488' }}>{items.length}</div>
-                    <div className="sub">Lab approved records</div>
+                    <div className="sub">DEPT002 items</div>
                 </StatCard>
                 <StatCard>
-                    <div className="lbl">Total Approved Qty</div>
-                    <div className="val" style={{ color: '#1d4ed8' }}>{totalApproved}</div>
-                    <div className="sub">Across all items</div>
+                    <div className="lbl">Available Stock</div>
+                    <div className="val" style={{ color: '#10b981' }}>{totalAvailable}</div>
+                    <div className="sub">Available to use</div>
                 </StatCard>
                 <StatCard>
                     <div className="lbl">Total Used</div>
                     <div className="val" style={{ color: '#f59e0b' }}>{totalUsed}</div>
                     <div className="sub">Consumed so far</div>
-                </StatCard>
-                <StatCard>
-                    <div className="lbl">Remaining Balance</div>
-                    <div className="val" style={{ color: '#10b981' }}>{totalRemaining}</div>
-                    <div className="sub">Available to use</div>
                 </StatCard>
             </StatsRow>
 
@@ -354,39 +372,38 @@ const LabDailyUsage = () => {
                                 />
                             </Th>
                             <Th>#</Th><Th>Item Details</Th><Th>HSN</Th>
-                            <Th>Approved Qty</Th><Th>Used Qty</Th><Th>Remaining</Th>
-                            <Th>Usage Progress</Th><Th>Enter Used Qty</Th><Th>Action</Th>
+                            <Th>Available Stock</Th><Th>Used Qty</Th>
+                            <Th>Enter Used Qty</Th><Th>Action</Th>
                         </tr>
                     </thead>
                     <tbody>
                         {loading ? (
-                            <tr><td colSpan="10" style={{ textAlign: 'center', padding: '50px', color: '#94a3b8', fontStyle: 'italic' }}>
+                            <tr><td colSpan="8" style={{ textAlign: 'center', padding: '50px', color: '#94a3b8', fontStyle: 'italic' }}>
                                 ⏳ Loading items...
                             </td></tr>
                         ) : filteredItems.length === 0 ? (
-                            <tr><td colSpan="10">
+                            <tr><td colSpan="8">
                                 <EmptyState>
                                     <div className="icon">🧪</div>
-                                    <div className="title">No lab approved items found</div>
-                                    <div className="sub">{search ? 'Try clearing the search filter' : 'Items approved from DEPT002 will appear here'}</div>
+                                    <div className="title">No DEPT002 items found</div>
+                                    <div className="sub">{search ? 'Try clearing the search filter' : 'DEPT002 items from Item Master will appear here'}</div>
                                 </EmptyState>
                             </td></tr>
                         ) : filteredItems.map((item, idx) => {
-                            const used = item.used_qty || 0;
-                            const remaining = item.remaining_qty ?? (item.quantity - used);
-                            const p = pct(item);
-                            const isFull = remaining <= 0;
-                            const inputVal = usageMap[idx] !== undefined ? usageMap[idx] : '';
-                            const isChecked = !!selected[idx];
+                            const rowKey = getRowKey(item);
+                            const used = Number(item.approved_quantity || 0);
+                            const availableStock = Number(item.available_stock ?? 0);
+                            const isFull = availableStock <= 0;
+                            const inputVal = usageMap[rowKey] !== undefined ? usageMap[rowKey] : '';
+                            const isChecked = !!selected[rowKey];
                             return (
-                                <Tr key={idx}>
+                                <Tr key={rowKey}>
                                     <Td style={{ textAlign: 'center' }}>
                                         <input
                                             type="checkbox"
                                             checked={isChecked}
-                                            disabled={isFull}
-                                            onChange={() => toggleSelect(idx)}
-                                            style={{ width: 16, height: 16, cursor: isFull ? 'not-allowed' : 'pointer' }}
+                                            onChange={() => toggleSelect(rowKey)}
+                                            style={{ width: 16, height: 16, cursor: 'pointer' }}
                                         />
                                     </Td>
                                     <Td style={{ color: '#94a3b8', fontSize: '0.8rem', fontWeight: 600 }}>{idx + 1}</Td>
@@ -398,34 +415,31 @@ const LabDailyUsage = () => {
                                         </div>
                                     </Td>
                                     <Td><QtyBadge bg="#f1f5f9" fg="#475569">{item.hsn || '—'}</QtyBadge></Td>
-                                    <Td><QtyBadge bg="#eff6ff" fg="#1d4ed8">{item.quantity}</QtyBadge></Td>
-                                    <Td><QtyBadge bg="#fffbeb" fg="#b45309">{used}</QtyBadge></Td>
                                     <Td>
                                         <QtyBadge bg={isFull ? '#fef2f2' : '#f0fdf4'} fg={isFull ? '#ef4444' : '#16a34a'}>
-                                            {remaining}
+                                            {availableStock}
                                         </QtyBadge>
                                     </Td>
-                                    <Td>
-                                        <ProgressWrap><ProgressFill pct={p} /></ProgressWrap>
-                                        <span style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4, display: 'block' }}>{p}% used</span>
-                                    </Td>
+                                    <Td><QtyBadge bg="#fffbeb" fg="#b45309">{used}</QtyBadge></Td>
                                     <Td>
                                         <UsageInput
+                                            type="number"
+                                            min="1"
                                             placeholder="Qty"
-                                            value={inputVal} disabled={isFull}
+                                            value={inputVal}
                                             onChange={e => {
                                                 const val = e.target.value;
-                                                setUsageMap(prev => ({ ...prev, [idx]: val }));
+                                                setUsageMap(prev => ({ ...prev, [rowKey]: val }));
                                                 if (parseInt(val) > 0) {
-                                                    setSelected(prev => ({ ...prev, [idx]: true }));
+                                                    setSelected(prev => ({ ...prev, [rowKey]: true }));
                                                 }
                                             }}
                                         />
                                     </Td>
                                     <Td>
                                         <RecordBtn
-                                            disabled={isFull || !inputVal || savingAll}
-                                            onClick={() => handleSaveSingle(idx)}
+                                            disabled={!inputVal || savingAll}
+                                            onClick={() => handleSaveSingle(item)}
                                         >
                                             {savingAll ? 'Saving...' : 'Save'}
                                         </RecordBtn>

@@ -457,7 +457,7 @@ const Td = styled.td`
 
 const CashBadge = styled.span`
   background: ${p =>
-    p.$mode === "IP Credit" ? "#f9a825" :
+    (p.$mode === "Credit" || p.$mode === "IP Credit") ? "#f9a825" :
     p.$mode === "Other Mode" ? "#5c6bc0" :
     "#00796b"};
   color: #fff;
@@ -770,8 +770,12 @@ const formatDate = (iso) => {
     const s = String(iso).trim();
     if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
     let isoStr = s;
-    if (s && !s.endsWith("Z") && !/[+-]\d{2}:\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s)) {
-      isoStr = s.replace(" ", "T") + "Z";
+    if (s && !s.endsWith("Z") && !/[+-]\d{2}:\d{2}$/.test(s)) {
+      if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s)) {
+        isoStr = s.replace(" ", "T") + "Z";
+      } else if (s.includes("T")) {
+        isoStr = s + "Z";
+      }
     }
     const date = new Date(isoStr);
     if (!isNaN(date.getTime())) {
@@ -1178,7 +1182,7 @@ const SlipSheetContainer = styled.div`
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const SalesReturn = () => {
-  const today        = new Date().toISOString().split("T")[0];
+  const today        = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const todayDisplay = today.split("-").reverse().join("-");
 
   const [fromDate, setFromDate]         = useState(today);
@@ -1372,10 +1376,12 @@ const SalesReturn = () => {
       if (data?.status === "success" && Array.isArray(data.data)) {
         setUhidBills(data.data);
         if (data.data.length === 0) {
-          showToast("No bills found within the last 90 days for this UHID / IP number.", "warning");
+          setShowUhidModal(false);
+          showToast(data?.message || "No bills found within the last 30 days in this outlet.", "warning");
         }
       } else {
-        showToast(data?.message || "No bills found for this UHID / IP number.", "warning");
+        setShowUhidModal(false);
+        showToast(data?.message || res?.error || "No bills found within the last 30 days in this outlet.", "warning");
         setUhidBills([]);
       }
     } catch (err) {
@@ -1435,9 +1441,33 @@ const SalesReturn = () => {
             data.message || "Some items in this bill have already been returned and are excluded below."
           );
         }
+
+        // Load patient details (name, age, gender) via salesreturn_get_patientdetails/
+        if (d.uhid) {
+          try {
+            const pRes = await apiRequest(
+              `${HmsBaseUrl}salesreturn_get_patientdetails/?uhid=${encodeURIComponent(d.uhid)}`,
+              "GET"
+            );
+            const pData = pRes.data;
+            const pObj = (Array.isArray(pData?.patients) && pData.patients[0]) || pData?.data || null;
+            if (pObj) {
+              setForm(prev => ({
+                ...prev,
+                uhidNo:   pObj.uhid || prev.uhidNo,
+                ipNumber: prev.ipNumber || pObj.ip_number || "",
+                name:     cleanPatientName(pObj.name) || prev.name,
+                gender:   pObj.gender || prev.gender,
+                ageY:     pObj.age?.years ?? (typeof pObj.age === "number" ? pObj.age : prev.ageY),
+                ageM:     pObj.age?.months ?? prev.ageM,
+                ageD:     pObj.age?.days ?? prev.ageD,
+              }));
+            }
+          } catch (_) {}
+        }
       } else {
-        // All errors from backend (30-day, fully returned, not found) shown as toast
-        showToast(data?.message || "Bill not found or not eligible for return.", "error");
+        // All errors from backend (30-day, outlet mismatch, fully returned, not found) shown as toast
+        showToast(data?.message || res?.error || "Bill not found or not available in this outlet.", "error");
       }
     } catch (err) {
       console.error("Fetch bill error:", err);
@@ -2299,9 +2329,6 @@ const SalesReturn = () => {
           {/* ── Table Card ── */}
           <TableCard>
             <TableToolbar>
-              <ModeBtn color="#00796b" $active>■ Cash Return</ModeBtn>
-              <ModeBtn color="#f9a825">■ IP Credit</ModeBtn>
-              <ModeBtn color="#4dd0e1">■ Other Mode</ModeBtn>
               <SearchBox>
                 Search:
                 <input
@@ -2338,7 +2365,7 @@ const SalesReturn = () => {
                 ) : (
                   filtered.map((row, i) => (
                     <tr key={i}>
-                      <Td><CashBadge $mode={row.mode || "Cash Return"}>{row.mode || "Cash Return"}</CashBadge></Td>
+                      <Td><CashBadge $mode={row.payment_mode === "Credit" ? "Credit" : (row.mode || "Cash Return")}>{row.payment_mode === "Credit" ? "Credit" : (row.mode || "Cash Return")}</CashBadge></Td>
                       <Td>{formatDate(row.return_bill_date)}</Td>
                       <Td>{row.return_bill_no}</Td>
                       <Td>{cleanPatientName(row.patient_name)}</Td>

@@ -483,11 +483,7 @@ const ModalFooter = styled.div`
 `;
 
 const getTodayDate = () => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 };
 
 const formatBillNo = (val) => {
@@ -720,14 +716,24 @@ export default function WardReturnApprovals() {
   };
 
   // Helper date formatter
+  const normalizeUtc = (dateStr) => {
+    const s = String(dateStr).trim();
+    if (!s.endsWith("Z") && !/[+-]\d{2}:\d{2}$/.test(s)) {
+      if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s)) return s.replace(" ", "T") + "Z";
+      if (s.includes("T")) return s + "Z";
+    }
+    return s;
+  };
+
   const formatDate = (dateStr) => {
     if (!dateStr) return "—";
     try {
-      const d = new Date(dateStr);
+      const d = new Date(normalizeUtc(dateStr));
       return d.toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",
-        year: "numeric"
+        year: "numeric",
+        timeZone: "Asia/Kolkata"
       });
     } catch {
       return dateStr;
@@ -737,14 +743,15 @@ export default function WardReturnApprovals() {
   const formatDateTime = (dateStr) => {
     if (!dateStr) return "—";
     try {
-      const d = new Date(dateStr);
+      const d = new Date(normalizeUtc(dateStr));
       return d.toLocaleString("en-IN", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-        hour12: true
+        hour12: true,
+        timeZone: "Asia/Kolkata"
       });
     } catch {
       return dateStr;
@@ -781,11 +788,15 @@ export default function WardReturnApprovals() {
       const effFrom = fromDate || getTodayDate();
       const effTo = toDate || getTodayDate();
 
+      const rawDate = type === "approved"
+        ? (item.ward_return_bill_date || item.bill_date || "")
+        : (item.requested_at || item.bill_date || "");
       let itemDateStr = "";
-      if (type === "approved") {
-        itemDateStr = (item.ward_return_bill_date || item.bill_date || "").slice(0, 10);
-      } else {
-        itemDateStr = (item.requested_at || item.bill_date || "").slice(0, 10);
+      if (rawDate) {
+        const parsed = new Date(normalizeUtc(rawDate));
+        itemDateStr = !isNaN(parsed.getTime())
+          ? parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+          : String(rawDate).slice(0, 10);
       }
 
       if (itemDateStr) {
@@ -1129,7 +1140,7 @@ export default function WardReturnApprovals() {
                     <td>
                       <div style={{ fontWeight: 600, fontSize: "0.78rem" }}>{formatDate(ret.ward_return_bill_date)}</div>
                       <div style={{ fontSize: "0.72rem", color: colors.textMuted, marginTop: 2 }}>
-                        {new Date(ret.ward_return_bill_date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                        {new Date(normalizeUtc(ret.ward_return_bill_date)).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}
                       </div>
                     </td>
 
@@ -1352,7 +1363,7 @@ export default function WardReturnApprovals() {
                 <div style={{ marginTop: 22, display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "#334155", paddingTop: 6, borderTop: "1px dashed #cbd5e0" }}>
                   <div>
                     <div>Prepared By: <strong>{selectedPrintBill.pharmacist_name || selectedPrintBill.created_by || "Pharmacist"}</strong></div>
-                    <div style={{ fontSize: 9.5, color: "#64748b" }}>Date: {new Date().toLocaleDateString("en-IN")}</div>
+                    <div style={{ fontSize: 9.5, color: "#64748b" }}>Date: {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</div>
                   </div>
                 </div>
               </div>

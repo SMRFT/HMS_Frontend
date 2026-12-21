@@ -2302,10 +2302,11 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
 
         // ── Admission Date & Time ──────────────────────────────────────
         if (admData?.admissionDateTime) {
-          const dt = new Date(admData.admissionDateTime);
+          const dt = new Date(ensureUtcIso(admData.admissionDateTime));
           const formatted = dt.toLocaleString("en-IN", {
             day: "2-digit", month: "2-digit", year: "numeric",
-            hour: "2-digit", minute: "2-digit", hour12: true
+            hour: "2-digit", minute: "2-digit", hour12: true,
+            timeZone: "Asia/Kolkata"
           });
           setAdmissionDateTime(formatted);
         } else {
@@ -2385,7 +2386,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     let resolvedDoctorId = "";
     if (Array.isArray(p.billing) && p.billing.length > 0) {
       const todayIso = new Date().toISOString().slice(0, 10);
-      const todayLocal = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+      const todayLocal = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); // YYYY-MM-DD
 
       // Check for bill on today's date first
       const todayBill = p.billing.find(b => {
@@ -2599,10 +2600,11 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     setAdmissionStatus(isAdmitted ? "ADMITTED" : "NOT ADMITTED");
     if (roomDisplay) setAdmissionRoomNo(roomDisplay);
     if (adm.admissionDateTime) {
-      const dt = new Date(adm.admissionDateTime);
+      const dt = new Date(ensureUtcIso(adm.admissionDateTime));
       setAdmissionDateTime(dt.toLocaleString("en-IN", {
         day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit", hour12: true
+        hour: "2-digit", minute: "2-digit", hour12: true,
+        timeZone: "Asia/Kolkata"
       }));
     }
     if (adm.uhid) fetchAdmissionStatus(adm.uhid, adm);
@@ -4520,7 +4522,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
   };
 
   const setTodayBillDate = () => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     setFormData(prev => ({ ...prev, billDate: today }));
   };
 
@@ -4800,7 +4802,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     setDeletedMedicines([]);
 
     // ── 1. Fill header fields immediately so the form is not blank ────────
-    const billDateStr = new Date().toISOString().split("T")[0];
+    const billDateStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
     const custType = wardReq.customer_type || wardReq.patient_details?.customer_type || "General";
     const insComp = wardReq.insurance_company || wardReq.patient_details?.insurance_company || wardReq.company_code || "";
@@ -5092,8 +5094,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     if (!presc) return;
 
     const billDateStr = presc.created_date
-      ? presc.created_date.split("T")[0]
-      : new Date().toISOString().split("T")[0];
+      ? new Date(ensureUtcIso(presc.created_date)).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+      : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
     // 1. Fill basic header fields
     setFormData((prev) => ({
@@ -5315,8 +5317,8 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       billTypeName: resolvedBillTypeName,
       billNo: bill.bill_no || bill.bill_number || "",
       billDate: bill.bill_date
-        ? bill.bill_date.split("T")[0]
-        : new Date().toISOString().split("T")[0],
+        ? new Date(ensureUtcIso(bill.bill_date)).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+        : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
       fullBillDate: bill.bill_date || bill.created_date || "",
     }));
 

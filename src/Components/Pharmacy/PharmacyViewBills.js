@@ -1783,7 +1783,9 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
   const isCancelled = (bill) => !isDeleted(bill) && (bill?.billing_status || "").toLowerCase() === "cancelled";
   const isPartiallyBilled = (bill) => !isDeleted(bill) && !isCancelled(bill) && (String(bill?.billing_status || "").toLowerCase().includes("processing") || String(bill?.billing_status || "").toLowerCase().includes("partially"));
 
-  const paidCount         = dateFiltered.filter((b) => isPaid(b)).length;
+  const isCompleted = (bill) => (bill?.billing_status || "").trim().toLowerCase() === "completed";
+  const completedCount    = dateFiltered.filter((b) => isCompleted(b)).length;
+  const paidCount         = dateFiltered.filter((b) => isPaid(b) && !isCompleted(b)).length;
   const partiallyBilledCount = dateFiltered.filter(isPartiallyBilled).length;
   const billedCount       = dateFiltered.filter((b) => !isPaid(b) && !isDeleted(b) && !isCancelled(b) && !isPartiallyBilled(b)).length;
   const cancelledCount    = dateFiltered.filter((b) => isCancelled(b)).length;
@@ -1820,6 +1822,9 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
         {!loading && allBills.length > 0 && (
           <div style={{ display:"flex", gap:10, marginBottom:12, flexWrap:"wrap" }}>
             <StatPill color="#276749" bg="#c6f6d5" border="#9ae6b4">✅ Paid: {paidCount}</StatPill>
+            {completedCount > 0 && (
+              <StatPill color="#065f46" bg="#d1fae5" border="#6ee7b7">✅ Completed: {completedCount}</StatPill>
+            )}
             <StatPill color="#744210" bg="#fefcbf" border="#f6e05e">🧾 Billed: {billedCount}</StatPill>
             {partiallyBilledCount > 0 && (
               <StatPill color="#7e22ce" bg="#f3e8ff" border="#d8b4fe">⏳ Partially Billed: {partiallyBilledCount}</StatPill>
@@ -1967,11 +1972,9 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                     ? "🗑️ Deleted"
                                     : isCancelled(bill)
                                       ? "❌ Cancelled"
-                                      : isPaidBill
-                                        ? "Paid"
-                                        : isPartiallyBilled(bill)
-                                          ? "⏳ Partially Billed"
-                                          : bill.billing_status || "—"}
+                                      : isPartiallyBilled(bill)
+                                        ? "⏳ Partially Billed"
+                                        : bill.billing_status || "—"}
                                 </Badge>
                                 {bill.has_sales_return && (
                                   <Badge variant="sales-returned">🔄 Sales Returned</Badge>
