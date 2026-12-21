@@ -3953,8 +3953,8 @@ const Summary = () => {
       const rawEditExplained = (d.explainedBy || "").trim();
       let resolvedEditExplained = rawEditExplained
         ? (isLikelyEmpId(rawEditExplained) && resolveDoctorName(rawEditExplained)
-            ? formatExplainedByName(resolveDoctorName(rawEditExplained))
-            : rawEditExplained)
+          ? formatExplainedByName(resolveDoctorName(rawEditExplained))
+          : rawEditExplained)
         : "";
       if (hasDuplicateDrPrefix(resolvedEditExplained)) {
         resolvedEditExplained = formatExplainedByName(resolvedEditExplained);
