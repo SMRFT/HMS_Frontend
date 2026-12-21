@@ -2280,6 +2280,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       return;
     }
     const rawItems = [
+      ...(Array.isArray(selectedPatientModal.medicine_items) ? selectedPatientModal.medicine_items : []),
       ...(Array.isArray(selectedPatientModal.medicine_particulars) ? selectedPatientModal.medicine_particulars : []),
       ...(Array.isArray(selectedPatientModal.items) ? selectedPatientModal.items : []),
     ];
@@ -2305,11 +2306,9 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
             map[String(it.item_id)] = Number(it.overall_available_stock ?? it.available_stock ?? 0);
           }
         }
-        setModalItemStockMap(map);
+        setModalItemStockMap((prev) => ({ ...prev, ...map }));
       })
-      .catch(() => {
-        if (!cancelled) setModalItemStockMap({});
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setModalStockLoading(false);
       });
@@ -3064,6 +3063,8 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         route:           originalItem.route     || "",
         remark:          originalItem.remark    || "",
         is_substitute:   true,
+        available_stock: Number(sub.overall_available_stock ?? sub.available_stock ?? 0),
+        overall_available_stock: Number(sub.overall_available_stock ?? sub.available_stock ?? 0),
       };
     });
 
@@ -3120,16 +3121,36 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
         return updated;
       };
 
+      setModalItemStockMap((prev) => {
+        const next = { ...prev };
+        for (const sub of selectedList) {
+          if (sub?.item_id != null) {
+            const st = sub.overall_available_stock ?? sub.available_stock;
+            if (st != null) next[String(sub.item_id)] = Number(st);
+          }
+        }
+        return next;
+      });
       setMedicineData((prev) =>
         prev.map((patient) =>
           (patient.Bill_id ?? patient.bill_id) === billId
-            ? { ...patient, medicine_items: applyLocalSubstitute(patient.medicine_items) }
+            ? {
+                ...patient,
+                medicine_items: applyLocalSubstitute(patient.medicine_items),
+                ...(Array.isArray(patient.medicine_particulars) ? { medicine_particulars: applyLocalSubstitute(patient.medicine_particulars) } : {}),
+                ...(Array.isArray(patient.items) ? { items: applyLocalSubstitute(patient.items) } : {}),
+              }
             : patient
         )
       );
       setSelectedPatientModal((prev) =>
         prev && (prev.Bill_id ?? prev.bill_id) === billId
-          ? { ...prev, medicine_items: applyLocalSubstitute(prev.medicine_items) }
+          ? {
+              ...prev,
+              medicine_items: applyLocalSubstitute(prev.medicine_items),
+              ...(Array.isArray(prev.medicine_particulars) ? { medicine_particulars: applyLocalSubstitute(prev.medicine_particulars) } : {}),
+              ...(Array.isArray(prev.items) ? { items: applyLocalSubstitute(prev.items) } : {}),
+            }
           : prev
       );
       const subSuccessMsg =
@@ -4460,7 +4481,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                   {modalStockLoading ? (
                                     <span style={{ color: "#94a3b8" }}>...</span>
                                   ) : (() => {
-                                    const avail = modalItemStockMap[String(item.item_id)] ?? 0;
+                                    const avail = modalItemStockMap[String(item.item_id)] ?? item.overall_available_stock ?? item.available_stock ?? 0;
                                     const isNil = avail <= 0;
                                     return (
                                       <span
