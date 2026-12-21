@@ -1211,6 +1211,122 @@ const resolveDoctorNameFromSources = (val, doctorsList = [], empMap = {}) => {
   return "";
 };
 
+/* ─── Radiology / Investigation HTML-to-Text Formatter ───────────────────── */
+const formatRadiologyText = (raw) => {
+  if (raw == null) return "";
+  const input = String(raw);
+  if (!input.trim()) return "";
+
+  const hasHtml = /<\/?[a-z][\s\S]*?>/i.test(input);
+  let text = "";
+
+  if (!hasHtml) {
+    const tmp = document.createElement("textarea");
+    tmp.innerHTML = input;
+    text = tmp.value;
+  } else {
+    const container = document.createElement("div");
+    container.innerHTML = input;
+
+    const BLOCK_TAGS = new Set([
+      "DIV", "P", "H1", "H2", "H3", "H4", "H5", "H6",
+      "SECTION", "ARTICLE", "HEADER", "FOOTER", "BLOCKQUOTE",
+      "UL", "OL", "TR", "PRE",
+    ]);
+
+    const parts = [];
+    const ensureNewline = () => {
+      const joined = parts.join("");
+      if (joined && !joined.endsWith("\n")) {
+        parts.push("\n");
+      }
+    };
+
+    const walk = (node, listContext = null) => {
+      if (node.nodeType === 3) {
+        const inPre = listContext?.inPre;
+        const val = inPre
+          ? node.nodeValue.replace(/\u00A0/g, " ")
+          : node.nodeValue.replace(/[\r\n\t\u00A0 ]+/g, " ");
+        if (val) {
+          const joined = parts.join("");
+          if ((!joined || joined.endsWith("\n")) && val.trim() === "") return;
+          parts.push(!joined || joined.endsWith("\n") ? val.replace(/^ +/, "") : val);
+        }
+        return;
+      }
+
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName.toUpperCase();
+
+      if (tag === "BR") {
+        parts.push("\n");
+        return;
+      }
+
+      if (tag === "LI") {
+        ensureNewline();
+        const prefix =
+          listContext?.type === "OL"
+            ? `${listContext.nextIndex()}. `
+            : "• ";
+        const childPartsStart = parts.length;
+        Array.from(node.childNodes).forEach((child) => walk(child, listContext));
+        const liContent = parts.slice(childPartsStart).join("").trim();
+        parts.length = childPartsStart;
+        if (liContent) {
+          const alreadyBulleted = /^[•*-]\s/.test(liContent) && prefix === "• ";
+          parts.push(alreadyBulleted ? liContent : `${prefix}${liContent}`);
+          parts.push("\n");
+        }
+        return;
+      }
+
+      if (tag === "TD" || tag === "TH") {
+        const prevEl = node.previousElementSibling;
+        if (prevEl && (prevEl.tagName === "TD" || prevEl.tagName === "TH")) {
+          parts.push(" | ");
+        }
+        Array.from(node.childNodes).forEach((child) => walk(child, listContext));
+        return;
+      }
+
+      const isBlock = BLOCK_TAGS.has(tag);
+      if (isBlock) ensureNewline();
+
+      let nextCtx = listContext;
+      if (tag === "OL") {
+        let idx = 0;
+        nextCtx = { ...listContext, type: "OL", nextIndex: () => ++idx };
+      } else if (tag === "UL") {
+        nextCtx = { ...listContext, type: "UL" };
+      } else if (tag === "PRE") {
+        nextCtx = { ...listContext, inPre: true };
+      }
+
+      Array.from(node.childNodes).forEach((child) => walk(child, nextCtx));
+
+      if (isBlock) ensureNewline();
+    };
+
+    Array.from(container.childNodes).forEach((child) => walk(child, null));
+    text = parts.join("");
+  }
+
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/[\t\u00A0 ]+/g, " ")
+        .replace(/^ +| +$/g, "")
+        .replace(/^[•\u2022]\s*/, "• ")
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+};
+
 /* ─── Dynamic Heading Options & Review Date Helpers ─────────────────────── */
 const ADVICE_REVIEW_PREFIX = "மறு பரிசோதனைக்கு வரும் தேதி :";
 const ADVICE_REVIEW_REGEX = /^மறு பரிசோதனைக்கு வரும் தேதி\s*:/;
@@ -2662,36 +2778,36 @@ const Summary = () => {
       Swal.fire("Warning", "Please select at least one investigation", "warning");
       return;
     }
-    let text = "INVESTIGATIONS:\n";
-    selectedInvestigations.forEach((inv, idx) => {
-      if (idx > 0) text += "\n---------------------\n";
-      const dateLabel = inv.date ? ` (Date: ${formatDisplayDate(inv.date)})` : "";
-      text += `${inv.reportType}${dateLabel}: \n${inv.investigation || "No details available"}\n\nImpression: \n${inv.impression || "No impression available"}\n`;
-    });
-    if (formData.currentField === "INVESTIGATIONS") {
-      setFormData((prev) => ({
+    const itemsText = selectedInvestigations
+      .map((inv) => {
+        const dateLabel = inv.date ? ` (Date: ${formatDisplayDate(inv.date)})` : "";
+        const cleanInv = (formatRadiologyText(inv.investigation) || "No details available").replace(/\s*\n+\s*/g, " ").trim();
+        let cleanImp = formatRadiologyText(inv.impression) || "No impression available";
+        cleanImp = cleanImp.replace(/^IMPRESSION\s*:?\s*(?:\n+|$)/i, "").trim() || cleanImp;
+        return `**${inv.reportType}${dateLabel}: ${cleanInv}**\n**Impression:**\n${cleanImp}`;
+      })
+      .join("\n\n---------------------\n\n");
+
+    setFormData((prev) => {
+      const fd = setFieldValue(prev.fieldsData, prev.currentField, prev.notes);
+      const existing = (
+        prev.currentField === "INVESTIGATIONS"
+          ? prev.notes || ""
+          : getFieldValue(fd, "INVESTIGATIONS") || ""
+      ).trim();
+
+      const merged = existing
+        ? `${existing}\n\n---------------------\n\n${itemsText}`
+        : `INVESTIGATIONS:\n${itemsText}`;
+      const fdWith = setFieldValue(fd, "INVESTIGATIONS", merged);
+      return {
         ...prev,
-        notes: prev.notes ? `${prev.notes}\n\n${text}` : text,
-      }));
-    } else {
-      setFormData((prev) => {
-        const fd = setFieldValue(
-          prev.fieldsData,
-          prev.currentField,
-          prev.notes
-        );
-        const existing = getFieldValue(fd, "INVESTIGATIONS");
-        const merged = existing ? `${existing}\n\n${text}` : text;
-        const fdWith = setFieldValue(fd, "INVESTIGATIONS", merged);
-        return {
-          ...prev,
-          fieldsData: fdWith,
-          currentField: "INVESTIGATIONS",
-          notes: merged,
-        };
-      });
-      setSelectedField("INVESTIGATIONS");
-    }
+        fieldsData: fdWith,
+        currentField: "INVESTIGATIONS",
+        notes: merged,
+      };
+    });
+    setSelectedField("INVESTIGATIONS");
     setShowInvestigations(false);
     setSelectedInvestigations([]);
   };
@@ -5869,6 +5985,10 @@ const Summary = () => {
                           si.reportType === inv.reportType &&
                           si.investigation === inv.investigation
                       );
+                      const cleanInvPreview = formatRadiologyText(inv.investigation);
+                      const cleanImpPreview = formatRadiologyText(inv.impression)
+                        .replace(/^IMPRESSION\s*:?\s*(?:\n+|$)/i, "")
+                        .trim();
                       return (
                         <div
                           key={i}
@@ -5914,15 +6034,15 @@ const Summary = () => {
                               whiteSpace: "pre-wrap",
                             }}
                           >
-                            {inv.investigation?.length > 120
-                              ? `${inv.investigation.substring(0, 120)}…`
-                              : inv.investigation}
+                            {cleanInvPreview.length > 120
+                              ? `${cleanInvPreview.substring(0, 120)}…`
+                              : cleanInvPreview}
                           </p>
-                          <small style={{ color: T.muted, fontSize: 11 }}>
+                          <small style={{ color: T.muted, fontSize: 11, whiteSpace: "pre-wrap" }}>
                             Impression:{" "}
-                            {inv.impression?.length > 60
-                              ? `${inv.impression.substring(0, 60)}…`
-                              : inv.impression}
+                            {cleanImpPreview.length > 80
+                              ? `${cleanImpPreview.substring(0, 80)}…`
+                              : cleanImpPreview}
                           </small>
                         </div>
                       );

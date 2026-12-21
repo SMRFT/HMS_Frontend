@@ -834,7 +834,7 @@ export default function ConsolidatedBillAnalysis() {
     const addList = (arr, defaultModule) => {
       if (!Array.isArray(arr)) return;
       arr.forEach((b, idx) => {
-        if (!b || typeof b !== "object") return;
+        if (!b || typeof b !== "object" || b.is_cancelled) return;
         const normalized =
           defaultModule && !b.module ? { ...b, module: defaultModule } : b;
         const key =
@@ -883,6 +883,7 @@ export default function ConsolidatedBillAnalysis() {
           String(b.bill_no || "").toLowerCase().includes(q) ||
           String(b.module || "").toLowerCase().includes(q) ||
           String(b.bill_type || "").toLowerCase().includes(q) ||
+          String(b.doctor || "").toLowerCase().includes(q) ||
           String(b.payment_mode || "").toLowerCase().includes(q) ||
           itemText.includes(q)
         );
@@ -997,6 +998,7 @@ export default function ConsolidatedBillAnalysis() {
                             &nbsp;|&nbsp; <strong>${escapeHtml(b.module)}</strong>
                             ${b.bill_time_str ? `&nbsp;|&nbsp; Time: ${escapeHtml(b.bill_time_str)}` : ""}
                             ${b.bill_type ? `&nbsp;|&nbsp; <span style="color:#334155;">${escapeHtml(b.bill_type)}</span>` : ""}
+                            ${b.doctor ? `&nbsp;|&nbsp; <span style="color:#0f172a;">Dr. Name: <strong>${escapeHtml(b.doctor)}</strong></span>` : ""}
                           </div>
                           <div>
                             <span class="badge" style="background:${catBg};color:${catCol};border-color:${catCol};">${catLabel} (${escapeHtml(b.payment_mode)})</span>
@@ -1308,6 +1310,7 @@ export default function ConsolidatedBillAnalysis() {
             "Patient Name": patient?.patient_name || "",
             Module: b.module,
             "Bill No": b.bill_no,
+            "Dr. Name": b.doctor || "",
             "Cash / Credit": b.bill_category,
             "Payment Mode": b.payment_mode,
             "Payment Status": b.bill_status,
@@ -1780,6 +1783,7 @@ export default function ConsolidatedBillAnalysis() {
                                     &nbsp;|&nbsp; <strong>{b.module}</strong>
                                     {b.bill_time_str && <> &nbsp;|&nbsp; Time: {b.bill_time_str}</>}
                                     {b.bill_type && <> &nbsp;|&nbsp; <span style={{ color: "#334155" }}>{b.bill_type}</span></>}
+                                    {b.doctor && <> &nbsp;|&nbsp; <span style={{ color: "#0f172a" }}>Dr. Name: <strong>{b.doctor}</strong></span></>}
                                   </div>
                                   <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                                     <span

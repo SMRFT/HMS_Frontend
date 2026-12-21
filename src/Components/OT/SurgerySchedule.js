@@ -1545,6 +1545,13 @@ const SurgerySchedule = () => {
   const [diagnosisOptions, setDiagnosisOptions] = useState([]);
   const [otStaffOptions, setOtStaffOptions] = useState([]); // department DEPT021 staff
 
+  // ── Diagnosis Master CRUD Modal State ───────────────────────────────────
+  const [showDiagnosisModal, setShowDiagnosisModal] = useState(false);
+  const [diagnosisFormName, setDiagnosisFormName] = useState("");
+  const [editingDiagnosis, setEditingDiagnosis] = useState(null);
+  const [diagnosisSearch, setDiagnosisSearch] = useState("");
+  const [diagnosisSubmitting, setDiagnosisSubmitting] = useState(false);
+
   // ── Confirm Modal & Staff Assignment State ──────────────────────────────
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -1928,7 +1935,114 @@ const SurgerySchedule = () => {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // ── Fetch masters ─────────────────────────────────────────────────────────
+  const fetchDiagnoses = useCallback(async () => {
+    try {
+      const diagnosisRes = await apiRequest(`${HMSURL}list_diagnosis/`, "GET");
+      setDiagnosisOptions(toArray(diagnosisRes));
+    } catch {
+      // Non-blocking
+    }
+  }, [HMSURL]);
+
+  const openDiagnosisModal = () => {
+    setEditingDiagnosis(null);
+    setDiagnosisFormName("");
+    setDiagnosisSearch("");
+    setShowDiagnosisModal(true);
+    fetchDiagnoses();
+  };
+
+  const closeDiagnosisModal = () => {
+    setShowDiagnosisModal(false);
+    setEditingDiagnosis(null);
+    setDiagnosisFormName("");
+    setDiagnosisSearch("");
+  };
+
+  const handleSaveDiagnosis = async (e) => {
+    if (e) e.preventDefault();
+    const trimmed = String(diagnosisFormName || "").trim();
+    if (!trimmed) {
+      toast.error("Please enter a diagnosis name");
+      return;
+    }
+    setDiagnosisSubmitting(true);
+    try {
+      if (editingDiagnosis) {
+        const res = await apiRequest(
+          `${HMSURL}update_diagnosis/${editingDiagnosis.diagnostics_id}/`,
+          "PUT",
+          { diagnostics_name: trimmed }
+        );
+        if (res.success) {
+          const updatedName = res.data?.data?.diagnostics_name || trimmed;
+          toast.success("Diagnosis updated successfully");
+          if (formData.diagnosis === editingDiagnosis.diagnostics_name) {
+            setFormData((prev) => ({ ...prev, diagnosis: updatedName }));
+          }
+          setEditingDiagnosis(null);
+          setDiagnosisFormName("");
+          await fetchDiagnoses();
+        } else {
+          toast.error(res.data?.message || res.message || res.error || "Failed to update diagnosis");
+        }
+      } else {
+        const res = await apiRequest(`${HMSURL}create_diagnosis/`, "POST", {
+          diagnostics_name: trimmed,
+        });
+        if (res.success) {
+          const createdName = res.data?.data?.diagnostics_name || trimmed;
+          toast.success("Diagnosis added successfully");
+          setFormData((prev) => ({ ...prev, diagnosis: createdName }));
+          setDiagnosisFormName("");
+          await fetchDiagnoses();
+        } else {
+          toast.error(res.data?.message || res.message || res.error || "Failed to add diagnosis");
+        }
+      }
+    } catch {
+      toast.error("Error saving diagnosis");
+    } finally {
+      setDiagnosisSubmitting(false);
+    }
+  };
+
+  const handleDeleteDiagnosis = async (diag) => {
+    if (!diag?.diagnostics_id) return;
+    if (!window.confirm(`Delete diagnosis "${diag.diagnostics_name}"?`)) return;
+    try {
+      const res = await apiRequest(
+        `${HMSURL}delete_diagnosis/${diag.diagnostics_id}/`,
+        "DELETE"
+      );
+      if (res.success) {
+        toast.success("Diagnosis deleted successfully");
+        if (formData.diagnosis === diag.diagnostics_name) {
+          setFormData((prev) => ({ ...prev, diagnosis: "" }));
+        }
+        if (editingDiagnosis?.diagnostics_id === diag.diagnostics_id) {
+          setEditingDiagnosis(null);
+          setDiagnosisFormName("");
+        }
+        await fetchDiagnoses();
+      } else {
+        toast.error(res.data?.message || res.message || res.error || "Failed to delete diagnosis");
+      }
+    } catch {
+      toast.error("Error deleting diagnosis");
+    }
+  };
+
+  const filteredModalDiagnoses = useMemo(() => {
+    const q = diagnosisSearch.trim().toLowerCase();
+    if (!q) return diagnosisOptions;
+    return diagnosisOptions.filter(
+      (d) =>
+        String(d.diagnostics_name || "").toLowerCase().includes(q) ||
+        String(d.diagnostics_id || "").includes(q)
+    );
+  }, [diagnosisOptions, diagnosisSearch]);
+
   // ── Fetch masters ─────────────────────────────────────────────────────────
   useEffect(() => {
     const fetchMasters = async () => {
@@ -3755,30 +3869,53 @@ const SurgerySchedule = () => {
                   {/* Diagnosis */}
                   <FormGroup span={2}>
                     <Label>Diagnosis</Label>
-                    <Select
-                      name="diagnosis"
-                      value={formData.diagnosis}
-                      onChange={handleChange}
-                    >
-                      <option value="">-- Select --</option>
-                      {diagnosisOptions.map((d) => (
-                        <option
-                          key={d.diagnostics_id ?? d.id ?? d.diagnostics_name}
-                          value={d.diagnostics_name}
-                        >
-                          {d.diagnostics_name}
-                        </option>
-                      ))}
-                      {/* Fallback: show saved value if not in current list */}
-                      {formData.diagnosis &&
-                        !diagnosisOptions.find(
-                          (d) => d.diagnostics_name === formData.diagnosis,
-                        ) && (
-                          <option value={formData.diagnosis}>
-                            {formData.diagnosis}
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <Select
+                        name="diagnosis"
+                        value={formData.diagnosis}
+                        onChange={handleChange}
+                        style={{ flex: 1, minWidth: 0 }}
+                      >
+                        <option value="">-- Select --</option>
+                        {diagnosisOptions.map((d) => (
+                          <option
+                            key={d.diagnostics_id ?? d.id ?? d.diagnostics_name}
+                            value={d.diagnostics_name}
+                          >
+                            {d.diagnostics_name}
                           </option>
-                        )}
-                    </Select>
+                        ))}
+                        {/* Fallback: show saved value if not in current list */}
+                        {formData.diagnosis &&
+                          !diagnosisOptions.find(
+                            (d) => d.diagnostics_name === formData.diagnosis,
+                          ) && (
+                            <option value={formData.diagnosis}>
+                              {formData.diagnosis}
+                            </option>
+                          )}
+                      </Select>
+                      <button
+                        type="button"
+                        onClick={openDiagnosisModal}
+                        title="Add / Manage Diagnosis"
+                        style={{
+                          background: colors.primary,
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: 6,
+                          width: 34,
+                          height: 34,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
                   </FormGroup>
 
                   {/* Patient Type Info — shown in the empty grid space next to Diagnosis */}
@@ -5454,6 +5591,206 @@ const SurgerySchedule = () => {
               </OrangeBtn>
 
             </PostponeBtns>
+          </PostponeBox>
+        </ModalBackdrop>
+      )}
+
+      {/* ── Diagnosis Master CRUD Modal ── */}
+      {showDiagnosisModal && (
+        <ModalBackdrop onClick={closeDiagnosisModal}>
+          <PostponeBox
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: 580, maxWidth: "95vw", padding: "20px 22px" }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 14,
+              }}
+            >
+              <PostponeTitle style={{ marginBottom: 0 }}>
+                <Plus size={18} color={colors.primary} />
+                Manage Diagnosis
+              </PostponeTitle>
+              <button
+                type="button"
+                onClick={closeDiagnosisModal}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  color: "#64748b",
+                  padding: 4,
+                  display: "flex",
+                  alignItems: "center",
+                }}
+                title="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Add / Update Form */}
+            <form
+              onSubmit={handleSaveDiagnosis}
+              style={{
+                display: "flex",
+                gap: 8,
+                alignItems: "center",
+                marginBottom: 14,
+                flexWrap: "wrap",
+              }}
+            >
+              <Input
+                type="text"
+                value={diagnosisFormName}
+                onChange={(e) => setDiagnosisFormName(e.target.value)}
+                placeholder={
+                  editingDiagnosis
+                    ? "Edit diagnosis name..."
+                    : "Enter new diagnosis name..."
+                }
+                autoFocus
+                style={{ flex: 1, minWidth: 220 }}
+              />
+              <GreenBtn
+                type="submit"
+                disabled={diagnosisSubmitting}
+                style={{
+                  opacity: diagnosisSubmitting ? 0.6 : 1,
+                  cursor: diagnosisSubmitting ? "not-allowed" : "pointer",
+                }}
+              >
+                <Save size={14} />
+                {diagnosisSubmitting
+                  ? "Saving..."
+                  : editingDiagnosis
+                    ? "Update"
+                    : "Add"}
+              </GreenBtn>
+              {editingDiagnosis && (
+                <DarkBtn
+                  type="button"
+                  onClick={() => {
+                    setEditingDiagnosis(null);
+                    setDiagnosisFormName("");
+                  }}
+                >
+                  <X size={14} /> Cancel Edit
+                </DarkBtn>
+              )}
+            </form>
+
+            {/* Search Filter */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                marginBottom: 10,
+              }}
+            >
+              <Input
+                type="text"
+                value={diagnosisSearch}
+                onChange={(e) => setDiagnosisSearch(e.target.value)}
+                placeholder="Search diagnosis..."
+                style={{ flex: 1 }}
+              />
+              <span style={{ fontSize: "0.78rem", color: "#64748b", whiteSpace: "nowrap" }}>
+                Total: {filteredModalDiagnoses.length}
+              </span>
+            </div>
+
+            {/* Existing Diagnosis List */}
+            <div
+              style={{
+                maxHeight: 300,
+                overflowY: "auto",
+                border: `1px solid ${colors.border}`,
+                borderRadius: 6,
+              }}
+            >
+              <Table style={{ margin: 0 }}>
+                <thead>
+                  <tr>
+                    <Th style={{ width: 55, textAlign: "center" }}>ID</Th>
+                    <Th>Diagnosis Name</Th>
+                    <Th style={{ width: 145, textAlign: "center" }}>Action</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredModalDiagnoses.length === 0 ? (
+                    <tr>
+                      <Td
+                        colSpan={3}
+                        style={{ textAlign: "center", padding: 18, color: "#94a3b8" }}
+                      >
+                        No diagnosis records found
+                      </Td>
+                    </tr>
+                  ) : (
+                    filteredModalDiagnoses.map((d) => (
+                      <Tr key={d.diagnostics_id ?? d.diagnostics_name}>
+                        <Td style={{ textAlign: "center", color: "#64748b" }}>
+                          {d.diagnostics_id}
+                        </Td>
+                        <Td
+                          style={{
+                            fontWeight:
+                              formData.diagnosis === d.diagnostics_name ? 700 : 500,
+                            color:
+                              formData.diagnosis === d.diagnostics_name
+                                ? colors.primary
+                                : "#1e293b",
+                            cursor: "pointer",
+                          }}
+                          title="Click to select this diagnosis"
+                          onClick={() => {
+                            setFormData((prev) => ({
+                              ...prev,
+                              diagnosis: d.diagnostics_name,
+                            }));
+                            closeDiagnosisModal();
+                          }}
+                        >
+                          {d.diagnostics_name}
+                        </Td>
+                        <Td style={{ textAlign: "center" }}>
+                          <div
+                            style={{
+                              display: "inline-flex",
+                              gap: 6,
+                              alignItems: "center",
+                            }}
+                          >
+                            <EditBtn
+                              type="button"
+                              onClick={() => {
+                                setEditingDiagnosis(d);
+                                setDiagnosisFormName(d.diagnostics_name || "");
+                              }}
+                              title="Edit diagnosis"
+                            >
+                              <Pencil size={12} /> Edit
+                            </EditBtn>
+                            <DangerBtn
+                              type="button"
+                              onClick={() => handleDeleteDiagnosis(d)}
+                              title="Delete diagnosis"
+                            >
+                              <Trash2 size={12} /> Delete
+                            </DangerBtn>
+                          </div>
+                        </Td>
+                      </Tr>
+                    ))
+                  )}
+                </tbody>
+              </Table>
+            </div>
           </PostponeBox>
         </ModalBackdrop>
       )}
