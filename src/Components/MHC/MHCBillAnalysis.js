@@ -70,12 +70,13 @@ const FieldGroup = styled.div`
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
-  input {
+  input, select {
     padding: 8px 10px;
     border-radius: 8px;
     border: 1.5px solid #cbd5e1;
     font-size: 0.85rem;
     color: #0f172a;
+    background: #fff;
     outline: none;
     width: 100%;
     box-sizing: border-box;
@@ -200,6 +201,7 @@ export default function MHCBillAnalysis() {
   const [fromDate, setFromDate] = useState(getToday);
   const [toDate, setToDate] = useState(getToday);
   const [searchText, setSearchText] = useState("");
+  const [patientTypeFilter, setPatientTypeFilter] = useState("All");
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -300,6 +302,9 @@ export default function MHCBillAnalysis() {
   }, []);
 
   const filteredPatients = patients.filter((p) => {
+    if (patientTypeFilter !== "All" && p.patient_type !== patientTypeFilter) {
+      return false;
+    }
     const q = searchText.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -317,7 +322,7 @@ export default function MHCBillAnalysis() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchText, rowsPerPage]);
+  }, [searchText, rowsPerPage, patientTypeFilter]);
   const newPatientsCount = filteredPatients.filter((p) => p.patient_type === "New").length;
   const oldPatientsCount = filteredPatients.filter((p) => p.patient_type === "Old").length;
   const ipConvertedCount = filteredPatients.filter((p) => p.converted_to_ip).length;
@@ -346,6 +351,14 @@ export default function MHCBillAnalysis() {
         <FieldGroup>
           <label>To Date</label>
           <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        </FieldGroup>
+        <FieldGroup style={{ minWidth: 150 }}>
+          <label>Patient Type</label>
+          <select value={patientTypeFilter} onChange={(e) => setPatientTypeFilter(e.target.value)}>
+            <option value="All">All</option>
+            <option value="New">New Patient</option>
+            <option value="Old">Old Patient</option>
+          </select>
         </FieldGroup>
         <FieldGroup style={{ flex: 1, minWidth: 220 }}>
           <label>UHID / Patient Name / Phone</label>
@@ -623,15 +636,29 @@ export default function MHCBillAnalysis() {
                   {selectedPatient.first_mhc_date ? ` • First MHC Visit: ${selectedPatient.first_mhc_date}` : ""}
                 </div>
               </div>
-              <button
-                onClick={() => setSelectedPatient(null)}
-                style={{
-                  padding: "6px 14px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.35)",
-                  background: "rgba(255,255,255,0.18)", color: "#fff", fontWeight: 700, cursor: "pointer",
-                }}
-              >
-                ✕ Close
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div style={{
+                  padding: "6px 14px", borderRadius: 10,
+                  background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.35)",
+                  textAlign: "right",
+                }}>
+                  <div style={{ fontSize: "0.66rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", opacity: 0.9 }}>
+                    Total Amount
+                  </div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800 }}>
+                    ₹{Number(selectedPatient.totals?.grand_total || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setSelectedPatient(null)}
+                  style={{
+                    padding: "6px 14px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.35)",
+                    background: "rgba(255,255,255,0.18)", color: "#fff", fontWeight: 700, cursor: "pointer",
+                  }}
+                >
+                  ✕ Close
+                </button>
+              </div>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "minmax(250px, 300px) 1fr", flex: 1, minHeight: 0, overflow: "hidden" }}>
