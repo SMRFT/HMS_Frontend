@@ -558,8 +558,6 @@ const NormalBillSheet = ({
   const isA5 = paperSize === "A5";
   const pd = bill.patient_details || {};
   const rawItems = parseItems(bill.items);
-  // For insurance discharge billing, net amount excludes advance paid and IP return deductions
-  const insNetAmount = Math.max(0, (parseFloat(bill.total_amount) || 0) - (parseFloat(bill.discount_amount) || 0));
 
   // Credit vs Cash determination:
   // If payment method is Credit, or company name is present (like RAILWAY CTSE in Ref PDF 2), it's CREDIT BILL
@@ -578,41 +576,36 @@ const NormalBillSheet = ({
     ""
   ).toUpperCase().trim();
 
-  const medAmt = parseFloat(bill.medicines_amount) || 0;
   const isBreakdown = viewMode === "BREAKDOWN";
   const hasMedItemInBill = rawItems.some(i => {
     const n = String(i.itemName || i.name || "").toUpperCase();
     return n.startsWith("MEDICINE") || n.startsWith("PHARMACY") || i.billTypeNo === "PHARM01" || i.bill_type === 13;
   });
+  const hasLabItemInBill = rawItems.some(i => isLabItem(i));
   const billMeds = Array.isArray(bill.pharmacy_medicines) ? bill.pharmacy_medicines : [];
   const billMedsAreGeneric = billMeds.length > 0 && billMeds.every(m => /^medicine\s+\d+$/i.test(m.itemName || m.name || m.item_name || ""));
-  const pharmacyMedicines = (medAmt > 0 || hasMedItemInBill)
+  const pharmacyMedicines = hasMedItemInBill
     ? ((billMeds.length > 0 && !billMedsAreGeneric)
       ? billMeds
       : ((Array.isArray(loadedMeds) && loadedMeds.length > 0) ? loadedMeds : billMeds))
     : [];
 
-  const totalMedsSum = pharmacyMedicines.reduce(
-    (sum, m) => sum + (parseFloat(m.amount || m.calculated_price) || 0),
-    0
-  );
-  const effectiveMedAmt = medAmt > 0 ? medAmt : totalMedsSum;
-  const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
+  const labInvestigations = hasLabItemInBill && Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
 
-  // Build items list
+  // Build items list strictly from bill.items array
   const displayItems = [];
   let consolidatedLabAmt = 0;
   rawItems.forEach(it => {
     let name = String(it.itemName || it.name || "SERVICE / PROCEDURE").toUpperCase();
-    // In BREAKDOWN mode: when itemized medicines exist, do not show generic summary row "MEDICINE CHARGES"
+    // In BREAKDOWN mode: when itemized medicines exist, expand MEDICINE CHARGES into pharmacyMedicines
     if (isBreakdown && pharmacyMedicines.length > 0 && (name.startsWith("MEDICINE CHARGES") || name.startsWith("PHARMACY CHARGES") || name === "MEDICINES")) {
       return;
     }
-    // In BREAKDOWN mode: when itemized lab investigations exist, do not show generic summary row "LAB CHARGES"
+    // In BREAKDOWN mode: when itemized lab investigations exist, expand LAB CHARGES into labInvestigations
     if (isBreakdown && labInvestigations.length > 0 && (name === "LAB CHARGES" || name === "LABORATORY CHARGES" || name === "LAB INVESTIGATIONS")) {
       return;
     }
-    // In STANDARD mode: consolidate all lab items into a single LAB CHARGES row (non-insurance only)
+    // In STANDARD mode: consolidate all lab items from rawItems into a single LAB CHARGES row (non-insurance only)
     const isInsCustomer = Boolean(
       bill.is_insurance_bill ||
       String(bill.customer_type || pd.customer_type || "").toUpperCase().includes("INSURANCE")
@@ -634,12 +627,7 @@ const NormalBillSheet = ({
     if (cleanD) {
       sub = sub ? `${sub}; ${cleanD.toUpperCase()}` : cleanD.toUpperCase();
     }
-    let itAmt = parseFloat(it.amount) || 0;
-    if (!isBreakdown && (name.startsWith("MEDICINE CHARGES") || name.startsWith("PHARMACY CHARGES") || name === "MEDICINES")) {
-      if (effectiveMedAmt > 0) {
-        itAmt = effectiveMedAmt;
-      }
-    }
+    const itAmt = parseFloat(it.amount) || 0;
     displayItems.push({
       name,
       subDesc: sub,
@@ -650,97 +638,53 @@ const NormalBillSheet = ({
 
   const pkgAmt = parseFloat(bill.package_amount) || 0;
 
-  if (pkgAmt <= 0) {
-    if (isBreakdown) {
-      if (pharmacyMedicines.length > 0) {
-        pharmacyMedicines.forEach(med => {
-          const medName = String(
-            med.itemName ||
-            med.item_name ||
-            med.name ||
-            med.medicine_name ||
-            med.drug_name ||
-            med.description ||
-            "PHARMACY MEDICINE"
-          ).toUpperCase();
-          displayItems.push({
-            name: medName,
-            subDesc: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
-            qty: parseFloat(med.quantity || med.qty || 1),
-            amount: parseFloat(med.amount || med.calculated_price || 0),
-          });
-        });
-      } else if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
+  if (isBreakdown) {
+    if (hasMedItemInBill && pharmacyMedicines.length > 0) {
+      pharmacyMedicines.forEach(med => {
+        const medName = String(
+          med.itemName ||
+          med.item_name ||
+          med.name ||
+          med.medicine_name ||
+          med.drug_name ||
+          med.description ||
+          "PHARMACY MEDICINE"
+        ).toUpperCase();
         displayItems.push({
-          name: "MEDICINE CHARGES",
-          subDesc: "",
-          qty: 1,
-          amount: effectiveMedAmt,
+          name: medName,
+          subDesc: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
+          qty: parseFloat(med.quantity || med.qty || 1),
+          amount: parseFloat(med.amount || med.calculated_price || 0),
         });
-      }
-      if (labInvestigations.length > 0) {
-        labInvestigations.forEach(lab => {
-          const labName = String(lab.itemName || lab.name || "LAB TEST").toUpperCase();
-          const labNabh = lab.nabh_code ? `NABH: ${String(lab.nabh_code).toUpperCase()}` : "";
-          displayItems.push({
-            name: labName,
-            subDesc: lab.item_description || labNabh,
-            qty: parseFloat(lab.quantity || 1),
-            amount: parseFloat(lab.amount || 0),
-          });
-        });
-      }
-    } else {
-      // In STANDARD mode: show consolidated MEDICINE CHARGES row (do not list individual pharmacy items)
-      if (effectiveMedAmt > 0 && !displayItems.some(i => i.name.includes("MEDICINE") || i.name.includes("PHARMACY"))) {
-        displayItems.push({
-          name: "MEDICINE CHARGES",
-          subDesc: "",
-          qty: 1,
-          amount: effectiveMedAmt,
-        });
-      }
-      // In STANDARD mode: show consolidated LAB CHARGES row
-      if (consolidatedLabAmt > 0) {
-        displayItems.push({
-          name: "LAB CHARGES",
-          subDesc: "",
-          qty: 1,
-          amount: consolidatedLabAmt,
-        });
-      }
-    }
-
-    const impAmt = parseFloat(bill.implant_amount) || 0;
-    if (impAmt > 0 && !displayItems.some(i => i.name.includes("IMPLANT"))) {
-      displayItems.push({
-        name: "IMPLANT CHARGES",
-        subDesc: "",
-        qty: 1,
-        amount: impAmt,
       });
     }
-  } else {
-    const hasPkgInDisplay = rawItems.some(it =>
-      Math.abs((parseFloat(it.amount) || 0) - pkgAmt) < 0.01 ||
-      Boolean(String(it.package_name || "").trim()) ||
-      String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
-    );
-    if (!hasPkgInDisplay) {
-      displayItems.push({
-        name: "PACKAGE CHARGES",
-        subDesc: "",
-        qty: 1,
-        amount: pkgAmt,
+    if (hasLabItemInBill && labInvestigations.length > 0) {
+      labInvestigations.forEach(lab => {
+        const labName = String(lab.itemName || lab.name || "LAB TEST").toUpperCase();
+        const labNabh = lab.nabh_code ? `NABH: ${String(lab.nabh_code).toUpperCase()}` : "";
+        displayItems.push({
+          name: labName,
+          subDesc: lab.item_description || labNabh,
+          qty: parseFloat(lab.quantity || 1),
+          amount: parseFloat(lab.amount || 0),
+        });
       });
     }
+  } else if (consolidatedLabAmt > 0) {
+    // In STANDARD mode: show consolidated LAB CHARGES row for lab items present in rawItems
+    displayItems.push({
+      name: "LAB CHARGES",
+      subDesc: "",
+      qty: 1,
+      amount: consolidatedLabAmt,
+    });
   }
 
   // Sort displayItems: 1. Consultation, 2. Investigation/Lab/Radiology, 3. Medicine/Pharmacy, 4. Everything else
   displayItems.sort((a, b) => itemSortOrder(a.name) - itemSortOrder(b.name));
 
   const itemsSum = displayItems.reduce((acc, it) => acc + (it.amount || 0), 0);
-  const totalAmt = Math.max(parseFloat(bill.total_amount) || 0, itemsSum);
+  const totalAmt = itemsSum;
   const advAmt = parseFloat(bill.advance_amount) || 0;
   // When package_amount > 0, do not display IP Return or subtract it from Net Amount
   const salesReturnAmt = pkgAmt > 0 ? 0 : (parseFloat(bill.sales_return || bill.salesReturn || bill.ip_return || bill.ipReturn || 0) || 0);
@@ -772,29 +716,78 @@ const NormalBillSheet = ({
   const addrParts = String(address).split(",").map(p => p.trim()).filter(Boolean);
   const addressLine = addrParts.join(", ");
 
+  // Explicit pagination so EVERY page repeats Hospital Header + Patient Details reliably
+  const estimateItemWeight = (it) => {
+    const nameLines = Math.max(1, Math.ceil((String(it.name || "").length) / (isA5 ? 34 : 52)));
+    const subLines = it.subDesc
+      ? Math.max(1, Math.ceil((String(it.subDesc || "").length) / (isA5 ? 42 : 65)))
+      : 0;
+    return nameLines + subLines * 0.85;
+  };
+
+  const MAX_LINES_WITH_FOOTER = isA5 ? 20 : 34;
+  const MAX_LINES_PER_PAGE = isA5 ? 26 : 42;
+
+  const itemPages = [];
+  if (displayItems.length === 0) {
+    itemPages.push({ items: [], startIdx: 0 });
+  } else {
+    let curItems = [];
+    let curWeight = 0;
+    let startIdx = 0;
+    displayItems.forEach((it, idx) => {
+      const w = estimateItemWeight(it);
+      if (curItems.length > 0 && curWeight + w > MAX_LINES_PER_PAGE) {
+        itemPages.push({ items: curItems, startIdx });
+        curItems = [it];
+        curWeight = w;
+        startIdx = idx;
+      } else {
+        curItems.push(it);
+        curWeight += w;
+      }
+    });
+    if (curItems.length > 0) {
+      if (curWeight > MAX_LINES_WITH_FOOTER && curItems.length > 1) {
+        const splitAt = Math.max(1, curItems.length - 3);
+        itemPages.push({ items: curItems.slice(0, splitAt), startIdx });
+        itemPages.push({ items: curItems.slice(splitAt), startIdx: startIdx + splitAt });
+      } else {
+        itemPages.push({ items: curItems, startIdx });
+      }
+    }
+  }
+
   return (
-    <div className="bill-page" style={{
-      background: "#fff",
-      padding: isA5 ? "10px 12px" : "14px 22px",
-      border: "1px solid #e2e8f0",
-      boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-      fontFamily: "Arial, Helvetica, sans-serif",
-      color: "#000",
-      fontSize: isA5 ? "10.5px" : "11.5px",
-      lineHeight: isA5 ? "1.2" : "1.28"
-    }}>
-      {/* ── UNIFIED PRINT TABLE: REPEATING HEADER + PATIENT DETAILS + ITEMS ── */}
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "10.5px" : "12px" }}>
-        <colgroup>
-          <col style={{ width: isA5 ? "35px" : "45px" }} />
-          <col />
-          <col style={{ width: isA5 ? "65px" : "80px" }} />
-          <col style={{ width: isA5 ? "90px" : "110px" }} />
-        </colgroup>
-        <thead style={{ display: "table-header-group" }}>
-          <tr>
-            <th colSpan={4} style={{ padding: 0, fontWeight: "normal", textAlign: "left" }}>
-              {/* ── TOP HEADER (LOGO + HOSPITAL DETAILS + BILL TYPE) ── */}
+    <>
+      {itemPages.map((pg, pageIdx) => (
+        <div
+          key={pageIdx}
+          className={pageIdx > 0 ? "bill-page page-break" : "bill-page"}
+          style={{
+            background: "#fff",
+            padding: isA5 ? "10px 12px" : "14px 22px",
+            marginBottom: pageIdx < itemPages.length - 1 ? "16px" : 0,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+            fontFamily: "Arial, Helvetica, sans-serif",
+            color: "#000",
+            fontSize: isA5 ? "10.5px" : "11.5px",
+            lineHeight: isA5 ? "1.2" : "1.28"
+          }}
+        >
+          {/* ── PAGE TABLE: HEADER + PATIENT DETAILS + ITEMS ── */}
+          <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: isA5 ? "10.5px" : "12px" }}>
+            <colgroup>
+              <col style={{ width: isA5 ? "35px" : "45px" }} />
+              <col />
+              <col style={{ width: isA5 ? "65px" : "80px" }} />
+              <col style={{ width: isA5 ? "90px" : "110px" }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th colSpan={4} style={{ padding: 0, fontWeight: "normal", textAlign: "left" }}>
+                  {/* ── TOP HEADER (LOGO + HOSPITAL DETAILS + BILL TYPE) ── */}
               {withHeader ? (
                 <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: isA5 ? 4 : 6 }}>
                   <tbody>
@@ -845,11 +838,13 @@ const NormalBillSheet = ({
                     <td style={{ textAlign: "left", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.4px", textTransform: "uppercase" }}>
                       {isBreakdown ? "DISCHARGE BILL (BREAKDOWN)" : "DISCHARGE BILL"} &nbsp;&nbsp;-&nbsp;&nbsp; GST EXEMPT
                     </td>
-                    {isCredit && companyName && (
+                    {(isCredit && companyName) || itemPages.length > 1 ? (
                       <td style={{ textAlign: "right", fontWeight: "800", fontSize: isA5 ? "11px" : "12.5px", letterSpacing: "0.5px", textTransform: "uppercase" }}>
-                        {companyName}
+                        {isCredit && companyName ? companyName : ""}
+                        {isCredit && companyName && itemPages.length > 1 ? "  |  " : ""}
+                        {itemPages.length > 1 ? `Page ${pageIdx + 1} of ${itemPages.length}` : ""}
                       </td>
-                    )}
+                    ) : null}
                   </tr>
                 </tbody>
               </table>
@@ -957,10 +952,10 @@ const NormalBillSheet = ({
           </tr>
         </thead>
         <tbody>
-          {displayItems.length > 0 ? (
-            displayItems.map((it, idx) => (
-              <tr key={idx} style={{ verticalAlign: "top" }}>
-                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px" }}>{idx + 1}</td>
+          {pg.items.length > 0 ? (
+            pg.items.map((it, idx) => (
+              <tr key={pg.startIdx + idx} style={{ verticalAlign: "top" }}>
+                <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px" }}>{pg.startIdx + idx + 1}</td>
                 <td style={{ padding: isA5 ? "2px 3px" : "2.5px 4px" }}>
                   <div style={{ fontWeight: "bold" }}>{it.name}</div>
                   {it.subDesc ? (
@@ -978,6 +973,7 @@ const NormalBillSheet = ({
               </td>
             </tr>
           )}
+          {pageIdx === itemPages.length - 1 && (
           <tr style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
             <td colSpan={4} style={{ padding: 0 }}>
       <div style={{ pageBreakInside: "avoid", breakInside: "avoid" }}>
@@ -1119,9 +1115,12 @@ const NormalBillSheet = ({
       </div>
             </td>
           </tr>
+          )}
         </tbody>
       </table>
     </div>
+      ))}
+    </>
   );
 };
 
@@ -1145,8 +1144,6 @@ const InsuranceClaimSheet = ({
 
   const pd = bill.patient_details || {};
   const rawItems = parseItems(bill.items);
-  // For insurance discharge billing, net amount excludes advance paid and IP return deductions
-  const insNetAmount = Math.max(0, (parseFloat(bill.total_amount) || 0) - (parseFloat(bill.discount_amount) || 0));
 
   const groups = {};
   IP_CATEGORIES.forEach(cat => { groups[cat] = []; });
@@ -1188,120 +1185,46 @@ const InsuranceClaimSheet = ({
     }
   });
 
-  const medAmt = parseFloat(bill.medicines_amount) || 0;
-  const isBreakdown = viewMode === "BREAKDOWN";
   const hasMedItemInBill = rawItems.some(i => {
     const n = String(i.itemName || i.name || "").toUpperCase();
     return n.startsWith("MEDICINE") || n.startsWith("PHARMACY") || i.billTypeNo === "PHARM01" || i.bill_type === 13;
   });
   const billMeds = Array.isArray(bill.pharmacy_medicines) ? bill.pharmacy_medicines : [];
   const billMedsAreGeneric = billMeds.length > 0 && billMeds.every(m => /^medicine\s+\d+$/i.test(m.itemName || m.name || m.item_name || ""));
-  const pharmacyMedicines = (medAmt > 0 || hasMedItemInBill)
+  const pharmacyMedicines = hasMedItemInBill
     ? ((billMeds.length > 0 && !billMedsAreGeneric)
       ? billMeds
       : ((Array.isArray(loadedMeds) && loadedMeds.length > 0) ? loadedMeds : billMeds))
     : [];
 
-  const pkgAmt = parseFloat(bill.package_amount) || 0;
-
-  if (pkgAmt <= 0) {
-    // Insurance view: consolidated or breakdown based on viewMode
-    const isInsBreakdown = viewMode === "INSURANCE_BREAKDOWN";
-    if (isInsBreakdown && pharmacyMedicines.length > 0) {
-      // INSURANCE BREAKDOWN: completely replace with itemized medicines
-      groups["MEDICINE / PHARMACY CHARGES"] = pharmacyMedicines.map(med => ({
-        itemName: String(
-          med.itemName ||
-          med.item_name ||
-          med.name ||
-          med.medicine_name ||
-          med.drug_name ||
-          med.description ||
-          "PHARMACY MEDICINE"
-        ).toUpperCase(),
-        item_description: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
-        nabh_code: med.nabh_code || "-",
-        doctor: "",
-        amount: parseFloat(med.amount || med.calculated_price || 0),
-        quantity: parseFloat(med.quantity || med.qty || 1),
-        rate: parseFloat(med.rate || med.price || 0),
-      }));
-    } else {
-      // INSURANCE (default): always show ONE consolidated medicine row (no itemised breakdown)
-      const existingMedSum = (groups["MEDICINE / PHARMACY CHARGES"] || []).reduce(
-        (s, it) => s + (parseFloat(it.amount) || 0), 0
-      );
-      const totalMedForIns = medAmt > 0
-        ? medAmt
-        : (pharmacyMedicines.length > 0
-          ? pharmacyMedicines.reduce((s, m) => s + (parseFloat(m.amount || m.calculated_price || 0)), 0)
-          : existingMedSum);
-
-      // Completely clear out any individual items under MEDICINE / PHARMACY CHARGES!
-      groups["MEDICINE / PHARMACY CHARGES"] = [];
-      if (totalMedForIns > 0) {
-        groups["MEDICINE / PHARMACY CHARGES"].push({
-          itemName: "MEDICINE CHARGES",
-          nabh_code: "-",
-          doctor: "",
-          amount: totalMedForIns,
-          quantity: 1,
-          rate: totalMedForIns,
-        });
-      }
-    }
-
-    const labInvestigations = Array.isArray(bill.lab_investigations) ? bill.lab_investigations : [];
-    if (labInvestigations.length > 0) {
-      const nonLabInvest = (groups["INVESTIGATIONS / LABORATORY CHARGES"] || []).filter(it => {
-        const n = String(it.itemName || it.name || "").trim().toUpperCase();
-        return n !== "LAB CHARGES" && n !== "LABORATORY CHARGES" && n !== "LAB INVESTIGATIONS";
-      });
-      const itemizedLab = labInvestigations.map(lab => ({
-        itemName: String(lab.itemName || lab.name || "LAB TEST").toUpperCase(),
-        item_description: lab.item_description || "",
-        nabh_code: lab.nabh_code || "-",
-        doctor: lab.doctor || "",
-        amount: parseFloat(lab.amount || 0),
-        quantity: parseFloat(lab.quantity || 1),
-        rate: parseFloat(lab.rate || lab.price || 0),
-      }));
-      groups["INVESTIGATIONS / LABORATORY CHARGES"] = [...nonLabInvest, ...itemizedLab];
-    }
-
-    const impAmt = parseFloat(bill.implant_amount) || 0;
-    if (impAmt > 0 && !groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].some(i => i.itemName && i.itemName.includes("IMPLANT"))) {
-      groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
-        itemName: "IMPLANT CHARGES",
-        nabh_code: "-",
-        doctor: "",
-        amount: impAmt,
-        quantity: 1,
-        rate: impAmt
-      });
-    }
-  } else {
-    const hasPkgInIns = rawItems.some(it =>
-      Math.abs((parseFloat(it.amount) || 0) - pkgAmt) < 0.01 ||
-      Boolean(String(it.package_name || "").trim()) ||
-      String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
-    );
-    if (!hasPkgInIns) {
-      groups["SPECIALISED SERVICES / PROCEDURES / SURGERY"].push({
-        itemName: "PACKAGE CHARGES",
-        nabh_code: "-",
-        doctor: "",
-        amount: pkgAmt,
-        quantity: 1,
-        rate: pkgAmt,
-      });
-    }
+  // Insurance view: only expand medicine breakdown if medicine item is in rawItems
+  const isInsBreakdown = viewMode === "INSURANCE_BREAKDOWN";
+  if (isInsBreakdown && hasMedItemInBill && pharmacyMedicines.length > 0) {
+    groups["MEDICINE / PHARMACY CHARGES"] = pharmacyMedicines.map(med => ({
+      itemName: String(
+        med.itemName ||
+        med.item_name ||
+        med.name ||
+        med.medicine_name ||
+        med.drug_name ||
+        med.description ||
+        "PHARMACY MEDICINE"
+      ).toUpperCase(),
+      item_description: String(med.item_description || "").replace(/\bBatch\s*:\s*[^;,\n]+/gi, "").replace(/^[;\s,]+|[;\s,]+$/g, "").trim(),
+      nabh_code: med.nabh_code || "-",
+      doctor: "",
+      amount: parseFloat(med.amount || med.calculated_price || 0),
+      quantity: parseFloat(med.quantity || med.qty || 1),
+      rate: parseFloat(med.rate || med.price || 0),
+    }));
   }
 
   const groupTotals = {};
   IP_CATEGORIES.forEach(cat => {
     groupTotals[cat] = (groups[cat] || []).reduce((acc, it) => acc + (parseFloat(it.amount) || 0), 0);
   });
+  const insItemsSum = Object.values(groupTotals).reduce((acc, v) => acc + v, 0);
+  const insNetAmount = Math.max(0, insItemsSum - (parseFloat(bill.discount_amount) || 0));
 
   const effPreparedByName = String(
     preparedByName ||
