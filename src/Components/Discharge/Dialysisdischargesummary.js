@@ -60,7 +60,37 @@ export default function DialysisDischargeSummary() {
     };
     const normText = (val) => {
       if (Array.isArray(val)) {
-        return val.map((x) => (typeof x === "object" ? x.text || JSON.stringify(x) : x)).filter(Boolean).join("\n");
+        return val
+          .map((x) => {
+            if (!x || typeof x !== "object") return x;
+            if (x.text) return x.text;
+            if (x.session_no !== undefined || x.bp_pre_hd !== undefined || x.uf_removed !== undefined) {
+              return [
+                x.session_no ? `Session ${x.session_no}` : null,
+                x.date ? `(${x.date})` : null,
+                x.bp_pre_hd ? `Pre-BP: ${x.bp_pre_hd}` : null,
+                x.bp_post_hd ? `Post-BP: ${x.bp_post_hd}` : null,
+                x.weight_gain ? `Wt Gain: ${x.weight_gain}` : null,
+                x.uf_removed ? `UF: ${x.uf_removed}` : null,
+                x.complications ? `Complications: ${x.complications}` : null,
+              ]
+                .filter(Boolean)
+                .join(" • ");
+            }
+            if (x.type !== undefined || x.medication_type !== undefined || x.medications !== undefined) {
+              const medPart = [x.medication_type, x.medications].filter(Boolean).join(": ");
+              return [
+                x.type || null,
+                x.date ? `(${x.date})` : null,
+                medPart || null,
+              ]
+                .filter(Boolean)
+                .join(" • ");
+            }
+            return Object.values(x).filter(Boolean).join(" • ");
+          })
+          .filter(Boolean)
+          .join("\n");
       }
       return val ? String(val) : "";
     };
