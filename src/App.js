@@ -123,6 +123,7 @@ import ABDMSettings from "./Components/ABDM/ABDMSettings";
 import ABDMConsents from "./Components/ABDM/ABDMConsents";
 import ABDMHIURecords from "./Components/ABDM/ABDMHIURecords";
 import ABDMRegistry from "./Components/ABDM/ABDMRegistry";
+import ABDMScanAndPay from "./Components/ABDM/ABDMScanAndPay";
 import EmployeeMaster from "./Components/Admin/EmployeeMaster";
 import LabWardRequest from "./Components/NursingStation/LabWardRequest";
 import Wardrequest from "./Components/NursingStation/wardrequest";
@@ -1165,6 +1166,7 @@ function App() {
                     <Route path="/ABDMConsents" element={<ABDMConsents />} />
                     <Route path="/ABDMHIU" element={<ABDMHIURecords />} />
                     <Route path="/ABDMRegistry" element={<ABDMRegistry />} />
+                    <Route path="/ABDMScanAndPay" element={<ABDMScanAndPay />} />
                   </>
                 )}
               {(hasPagePermission(

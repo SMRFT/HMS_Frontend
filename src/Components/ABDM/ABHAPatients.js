@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import styled, { keyframes, css } from 'styled-components';
+import styled, { keyframes } from 'styled-components';
+import ABDMNavShell from './ABDMNavShell';
 
 // Animations
 const fadeIn = keyframes`
@@ -71,16 +72,19 @@ const TopBanner = styled.div`
 `;
 
 const RefreshBtn = styled.button`
-  padding: 9px 16px;
+  padding: 8px 15px;
   border-radius: 10px;
-  border: none;
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   cursor: pointer;
+  transition: all 0.2s;
   &:hover {
-    background: rgba(255, 255, 255, 0.3);
+    background: #0d9488;
+    color: #ffffff;
+    border-color: #0d9488;
   }
 `;
 
@@ -518,10 +522,29 @@ const ABHAPatients = () => {
   const [genderFilter, setGenderFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'list'
+  const [scanTokens, setScanTokens] = useState([]);
+  const [showScanQueue, setShowScanQueue] = useState(false);
 
   useEffect(() => {
     fetchPatients();
+    fetchScanTokens();
   }, []);
+
+  const fetchScanTokens = async () => {
+    try {
+      const base = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
+      const url = (base.endsWith('/') ? base : base + '/') + 'abdm/m1/scan-share-tokens/';
+      const res = await fetch(url, {
+        headers: { Authorization: localStorage.getItem("access_token") || "" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setScanTokens(Array.isArray(data.tokens) ? data.tokens : []);
+      }
+    } catch (error) {
+      console.error("Error fetching Scan & Share tokens:", error);
+    }
+  };
 
   const fetchPatients = async () => {
     try {
@@ -564,17 +587,51 @@ const ABHAPatients = () => {
     return matchesSearch && matchesGender && matchesStatus;
   });
 
-  if (loading) return <Container><LoadingSpinner /></Container>;
+  if (loading) return (
+    <ABDMNavShell eyebrow="Milestone 1 · ABHA Directory" title="ABHA Linked Patients" subtitle="View and filter verified ABHA profiles registered in HMS">
+      <LoadingSpinner />
+    </ABDMNavShell>
+  );
 
   return (
-    <Container>
-      <TopBanner>
-        <div>
-          <h2>ABHA Linked Patients ({filteredPatients.length})</h2>
-          <p>View and filter verified ABHA profiles registered in HMS</p>
+    <ABDMNavShell
+      eyebrow="Milestone 1 · ABHA & Scan-Share"
+      title={`ABHA Linked Patients (${filteredPatients.length})`}
+      subtitle="View verified ABHA profiles, digital health cards, and Scan & Share OPD queue"
+      actions={
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <RefreshBtn onClick={() => { setShowScanQueue(v => !v); fetchScanTokens(); }}>
+            {showScanQueue ? 'Hide' : 'Scan & Share Queue'} ({scanTokens.length})
+          </RefreshBtn>
+          <RefreshBtn onClick={() => { fetchPatients(); fetchScanTokens(); }}>Refresh Profiles</RefreshBtn>
         </div>
-        <RefreshBtn onClick={fetchPatients}>Refresh Profiles</RefreshBtn>
-      </TopBanner>
+      }
+    >
+
+      {showScanQueue && (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 20px', marginBottom: '20px' }}>
+          <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a', marginBottom: '10px' }}>
+            Today&apos;s Scan &amp; Share Counter Tokens ({scanTokens.length})
+          </div>
+          {scanTokens.length === 0 ? (
+            <div style={{ fontSize: '13px', color: '#64748b' }}>No Scan &amp; Share tokens received today.</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
+              {scanTokens.map((t, i) => (
+                <div key={i} style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                  <div style={{ fontWeight: 700, color: '#0d9488', fontSize: '13px' }}>
+                    Token #{t.tokenNumber} · {t.counterId || 'OPD-1'}
+                  </div>
+                  <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '14px', marginTop: '2px' }}>{t.name || 'Patient'}</div>
+                  <div style={{ fontSize: '12px', color: '#475569', fontFamily: 'monospace' }}>
+                    {t.abhaNumber || t.abhaAddress} · {t.mobile || 'N/A'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <Header>
         <ControlsContainer>
@@ -799,7 +856,7 @@ const ABHAPatients = () => {
           </ModalContent>
         </Overlay>
       )}
-    </Container>
+    </ABDMNavShell>
   );
 };
 
