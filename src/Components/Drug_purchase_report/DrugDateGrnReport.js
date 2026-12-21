@@ -23,6 +23,7 @@ import {
 import SearchSelect from '../Common/SearchSelect';
 import { SCOPE_OPTIONS, getStoredScope, setStoredScope } from './drugReportHelper';
 import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
+import { exportDateWiseGrnExcel } from '../Stores/exportGrnExcel';
 
 const DrugDateGrnReport = () => {
     const navigate = useNavigate();
@@ -193,21 +194,20 @@ const DrugDateGrnReport = () => {
             }
         });
 
-        const wb = XLSX.utils.book_new();
-        const wsSummary = XLSX.utils.json_to_sheet(dateRows);
-        XLSX.utils.book_append_sheet(wb, wsSummary, "Date Summary");
-
-        if (grnRows.length > 0) {
-            const wsGrns = XLSX.utils.json_to_sheet(grnRows);
-            XLSX.utils.book_append_sheet(wb, wsGrns, "GRN Invoices");
-        }
-
-        if (returnRows.length > 0) {
-            const wsReturns = XLSX.utils.json_to_sheet(returnRows);
-            XLSX.utils.book_append_sheet(wb, wsReturns, "Purchase Returns (Debit Notes)");
-        }
-
-        XLSX.writeFile(wb, `Drug_Date_GRN_Report_${scope.replace(/\s+/g, '_')}_${dayjs().format('YYYYMMDD')}.xlsx`);
+        exportDateWiseGrnExcel(reportData, {
+            fromDate,
+            toDate,
+            department: scope,
+            sortByGrnNo,
+            sortByVendor: !sortByGrnNo,
+            summary,
+            fileName: `Drug_Date_GRN_Report_${scope.replace(/\s+/g, '_')}_${dayjs().format('YYYYMMDD')}.xlsx`,
+            extraSheets: [
+                { name: 'Date Summary', rows: dateRows },
+                { name: 'GRN Invoices', rows: grnRows },
+                { name: 'Purchase Returns (Debit Notes)', rows: returnRows },
+            ],
+        });
     };
 
     return (

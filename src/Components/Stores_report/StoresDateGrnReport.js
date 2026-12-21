@@ -7,6 +7,7 @@ import {
     CalendarDays, Download, Printer, RotateCcw
 } from 'lucide-react';
 import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
+import { exportDateWiseGrnExcel } from '../Stores/exportGrnExcel';
 import SearchSelect from '../Common/SearchSelect';
 import { getSelectedStoreDepartment, getSelectedStoreDepartmentName, useStoresDepartment } from '../Stores/storesDepartmentHelper';
 import { DepartmentFilterControl } from '../Stores/DepartmentSelectionModal';
@@ -224,21 +225,20 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
             }
         });
 
-        const wb = XLSX.utils.book_new();
-        const wsSummary = XLSX.utils.json_to_sheet(dateRows);
-        XLSX.utils.book_append_sheet(wb, wsSummary, "Date Summary");
-
-        if (grnRows.length > 0) {
-            const wsGrns = XLSX.utils.json_to_sheet(grnRows);
-            XLSX.utils.book_append_sheet(wb, wsGrns, "GRN Invoices");
-        }
-
-        if (returnRows.length > 0) {
-            const wsReturns = XLSX.utils.json_to_sheet(returnRows);
-            XLSX.utils.book_append_sheet(wb, wsReturns, "Purchase Returns (Debit Notes)");
-        }
-
-        XLSX.writeFile(wb, `Stores_Date_GRN_Report_${dayjs().format('YYYYMMDD')}.xlsx`);
+        exportDateWiseGrnExcel(reportData, {
+            fromDate,
+            toDate,
+            department: selectedDepartmentName || selectedDepartment || 'ALL DEPARTMENTS',
+            sortByGrnNo,
+            sortByVendor: !sortByGrnNo,
+            summary,
+            fileName: `Stores_Date_GRN_Report_${dayjs().format('YYYYMMDD')}.xlsx`,
+            extraSheets: [
+                { name: 'Date Summary', rows: dateRows },
+                { name: 'GRN Invoices', rows: grnRows },
+                { name: 'Purchase Returns (Debit Notes)', rows: returnRows },
+            ],
+        });
     };
 
     return (

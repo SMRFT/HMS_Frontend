@@ -6,6 +6,7 @@ import {
     FileText, RefreshCw, Download, Printer, 
     Search, ArrowLeft, Filter, Building2
 } from 'lucide-react';
+import { exportGrnGeneralExcel } from '../Stores/exportGrnExcel';
 import apiRequest from '../../Auth/apiRequest';
 import {
     PageWrapper,
@@ -83,27 +84,13 @@ const DrugGRNGeneralReport = () => {
 
     const exportToExcel = () => {
         if (!records || records.length === 0) return;
-        const wb = XLSX.utils.book_new();
-        const wsData = XLSX.utils.json_to_sheet(records.map((r, i) => ({
-            'S.No': i + 1,
-            'GRN Number': r.grn_number || '',
-            'Invoice No': r.invoice_no || '',
-            'GRN Date': r.date || '',
-            'Drug Supplier': r.vendor_name || '',
-            'Medicine Name': r.item_name || '',
-            'Batch': r.batch || '',
-            'Expiry': r.expiry || '',
-            'Received Qty': r.quantity || 0,
-            'Free Qty': r.free_qty || 0,
-            'Unit Rate (₹)': r.unit_rate || 0,
-            'MRP (₹)': r.mrp || 0,
-            'Taxable Amount (₹)': r.taxable_amount || 0,
-            'Tax Amount (₹)': r.tax_amount || 0,
-            'Total Cost (₹)': r.total_cost || 0,
-            'Outlet Scope': r.scope || scope
-        })));
-        XLSX.utils.book_append_sheet(wb, wsData, 'GRNGeneral');
-        XLSX.writeFile(wb, `Drug_GRN_General_${scope.replace(/\s+/g, '_')}_${today}.xlsx`);
+        exportGrnGeneralExcel(records, {
+            reportTitle: 'Drug Purchase GRN General Report',
+            department: scope,
+            fromDate,
+            toDate,
+            fileName: `Drug_GRN_General_${scope.replace(/\s+/g, '_')}_${today}.xlsx`,
+        });
     };
 
     const handlePrint = () => {
