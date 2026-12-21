@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import apiRequest from "../../Auth/apiRequest";
 
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
@@ -60,6 +61,7 @@ const PRINT_STYLES = `
 `;
 
 export default function PrintDialysisDischargeSummary() {
+  const navigate = useNavigate();
   const [fromDate, setFromDate] = useState(today());
   const [toDate, setToDate] = useState(today());
   const [records, setRecords] = useState([]);
@@ -67,6 +69,8 @@ export default function PrintDialysisDischargeSummary() {
   const [error, setError] = useState(null);
   const [printRecord, setPrintRecord] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [viewRecord, setViewRecord] = useState(null);
+  const [showViewModal, setShowViewModal] = useState(false);
   const [toast, setToast] = useState(null);
   const printRef = useRef(null);
 
@@ -117,6 +121,15 @@ export default function PrintDialysisDischargeSummary() {
   const handlePrint = (record) => {
     setPrintRecord(record);
     setShowPrintModal(true);
+  };
+
+  const handleView = (record) => {
+    setViewRecord(record);
+    setShowViewModal(true);
+  };
+
+  const handleEdit = (record) => {
+    navigate("/DialysisDischargeSummary", { state: { editRecord: record } });
   };
 
   const handleModalPrint = () => {
@@ -235,24 +248,59 @@ export default function PrintDialysisDischargeSummary() {
         .btn-search:hover:not(:disabled) { opacity: .92; transform: translateY(-1px); }
         .btn-search:disabled { opacity: .6; cursor: not-allowed; }
 
-        /* ── print btn ── */
+        /* ── print / view / edit btns ── */
+        .action-btns { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
         .btn-print {
-          padding: 7px 16px;
+          padding: 6px 12px;
           background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #14b8a6 100%);
           color: #fff;
           border: none;
           border-radius: 7px;
-          font-size: 12.5px;
+          font-size: 12px;
           font-weight: 700;
           cursor: pointer;
           font-family: inherit;
           display: inline-flex;
           align-items: center;
-          gap: 6px;
+          gap: 5px;
           transition: opacity .15s;
           box-shadow: 0 2px 8px rgba(13,148,136,.28);
           white-space: nowrap;
         }
+        .btn-view {
+          padding: 6px 12px;
+          background: #eff6ff;
+          color: #1d4ed8;
+          border: 1px solid #bfdbfe;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          font-family: inherit;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all .15s;
+          white-space: nowrap;
+        }
+        .btn-view:hover { background: #dbeafe; }
+        .btn-edit {
+          padding: 6px 12px;
+          background: #fffbeb;
+          color: #b45309;
+          border: 1px solid #fde68a;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          font-family: inherit;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all .15s;
+          white-space: nowrap;
+        }
+        .btn-edit:hover { background: #fef3c7; }
         .btn-print:hover { opacity: .88; }
 
         /* ── table ── */
@@ -540,9 +588,17 @@ export default function PrintDialysisDischargeSummary() {
                       <td>{fmt(r.next_hd_session_on?.$date || r.next_hd_session_on)}</td>
                       <td>{fmt(r.created_date?.$date || r.created_date)}</td>
                       <td>
-                        <button className="btn-print" onClick={() => handlePrint(r)}>
-                          🖨️ Print
-                        </button>
+                        <div className="action-btns">
+                          <button className="btn-print" onClick={() => handlePrint(r)}>
+                            🖨️ Print
+                          </button>
+                          <button className="btn-view" onClick={() => handleView(r)}>
+                            👁️ View
+                          </button>
+                          <button className="btn-edit" onClick={() => handleEdit(r)}>
+                            ✏️ Edit
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -560,6 +616,56 @@ export default function PrintDialysisDischargeSummary() {
           </div>
         )}
       </div>
+
+      {/* ── View Modal ── */}
+      {showViewModal && viewRecord && (
+        <div
+          className="dds-modal-overlay dds-no-print"
+          onClick={() => { setShowViewModal(false); setViewRecord(null); }}
+          style={{
+            position: "fixed", inset: 0, zIndex: 99999,
+            background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)",
+            display: "flex", alignItems: "flex-start", justifyContent: "center",
+            overflowY: "auto", padding: "32px 16px"
+          }}
+        >
+          <div
+            className="dds-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#fff", borderRadius: 16, width: "100%", maxWidth: 900,
+              boxShadow: "0 24px 60px rgba(0,0,0,.22)",
+              display: "flex", flexDirection: "column"
+            }}
+          >
+            <div style={{
+              background: "linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)",
+              borderRadius: "16px 16px 0 0", padding: "16px 24px",
+              display: "flex", alignItems: "center", justifyContent: "space-between"
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", fontWeight: 700, fontSize: 15 }}>
+                👁️ Dialysis Discharge Summary Details — {fmt(viewRecord.date?.$date || viewRecord.date || viewRecord.created_date?.$date || viewRecord.created_date)}
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => { setShowViewModal(false); setViewRecord(null); }}
+                  style={{
+                    padding: "8px 16px", background: "rgba(255,255,255,.18)", color: "#fff",
+                    border: "1px solid rgba(255,255,255,.3)", borderRadius: 8, fontWeight: 700,
+                    fontSize: 13, cursor: "pointer"
+                  }}
+                >
+                  ✕ Close
+                </button>
+              </div>
+            </div>
+            <div style={{ padding: "8px 0" }}>
+              <PrintReport record={viewRecord} />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Print Modal ── */}
       {showPrintModal && printRecord && (

@@ -57,6 +57,7 @@ import MHCReportForm from "./Components/MHC/MHCReportForm";
 import Masterhealthcheck from "./Components/MHC/Masterhealthcheck";
 import MasterHealthcheckupReport from "./Components/MHC/MasterHealthcheckupReport";
 import MasterHealthcheckupDashboard from "./Components/MHC/MasterHealthcheckupDashboard";
+import MHCBillAnalysis from "./Components/MHC/MHCBillAnalysis";
 import MHCReviewList from "./Components/MHC/MHCReviewList";
 import Masterhealthcheckupfollowup from "./Components/MHC/Masterhealthcheckupfollowup";
 import Masterhealthcheckupfollowupreport from "./Components/MHC/Masterhealthcheckupfollowupreport";
@@ -588,6 +589,7 @@ function App() {
       "/Masterhealthcheck": "Master Health Check",
       "/MasterHealthcheckupReport": "MHC Report",
       "/MasterHealthcheckupDashboard": "MHC Dashboard",
+      "/MHCBillAnalysis": "MHC Bill Analysis",
       "/Masterhealthcheckupfollowup": "MHC Follow-up",
       "/Masterhealthcheckupfollowupreport": "MHC Follow-up Report",
       "/JRDReport": "JRD Report",
@@ -1692,6 +1694,10 @@ function App() {
                     <Route
                       path="/MasterHealthcheckupDashboard"
                       element={<MasterHealthcheckupDashboard />}
+                    />
+                    <Route
+                      path="/MHCBillAnalysis"
+                      element={<MHCBillAnalysis />}
                     />
                     <Route
                       path="/Masterhealthcheckupfollowup"

@@ -311,7 +311,10 @@ const LabInventoryReport = () => {
         setExpandedDates(prev => ({ ...prev, [idx]: !prev[idx] }));
     };
 
-    const filteredItems = flattenedItems.filter(it => {
+    const matchesItemFilters = (it) => {
+        const itDate = String(it.date || '').slice(0, 10);
+        if (fromDate && (!itDate || itDate < fromDate)) return false;
+        if (toDate && (!itDate || itDate > toDate)) return false;
         if (!search) return true;
         const q = search.toLowerCase();
         return (it.name || '').toLowerCase().includes(q) ||
@@ -320,11 +323,16 @@ const LabInventoryReport = () => {
             (it.created_by_name || '').toLowerCase().includes(q) ||
             (it.created_by || '').toLowerCase().includes(q) ||
             (it.date || '').toLowerCase().includes(q);
-    });
+    };
 
-    const totalUsedQty = filteredItems.reduce((s, i) => s + (parseInt(i.used_qty) || 0), 0);
-    const uniqueEmployees = Array.from(new Set(filteredItems.map(i => i.created_by_name || i.created_by))).filter(Boolean);
-    const uniqueDates = Array.from(new Set(filteredItems.map(i => i.date))).filter(Boolean);
+    const filteredItems = flattenedItems.filter(matchesItemFilters);
+
+    const filteredReports = reportData
+        .map(group => ({
+            ...group,
+            items: (group.items || []).filter(matchesItemFilters)
+        }))
+        .filter(group => group.items.length > 0);
 
     const handleExportExcel = () => {
         if (!filteredItems.length) {
@@ -368,29 +376,6 @@ const LabInventoryReport = () => {
                 </HeaderActions>
             </Header>
 
-            <StatsRow>
-                <StatCard>
-                    <div className="lbl">Total Items Used</div>
-                    <div className="val" style={{ color: '#0d9488' }}>{filteredItems.length}</div>
-                    <div className="sub">Recorded usage entries</div>
-                </StatCard>
-                <StatCard>
-                    <div className="lbl">Total Quantity Consumed</div>
-                    <div className="val" style={{ color: '#1d4ed8' }}>{totalUsedQty}</div>
-                    <div className="sub">Units used in selected period</div>
-                </StatCard>
-                <StatCard>
-                    <div className="lbl">Recorded Staff Members</div>
-                    <div className="val" style={{ color: '#f59e0b' }}>{uniqueEmployees.length}</div>
-                    <div className="sub">Unique employees recorded</div>
-                </StatCard>
-                <StatCard>
-                    <div className="lbl">Active Usage Days</div>
-                    <div className="val" style={{ color: '#10b981' }}>{uniqueDates.length}</div>
-                    <div className="sub">Days with consumption data</div>
-                </StatCard>
-            </StatsRow>
-
             <FilterCard>
                 <FilterRow>
                     <FormGroup>
@@ -398,7 +383,12 @@ const LabInventoryReport = () => {
                         <DateInput
                             type="date"
                             value={fromDate}
-                            onChange={e => { setFromDate(e.target.value); setActivePreset('custom'); }}
+                            onChange={e => {
+                                const val = e.target.value;
+                                setFromDate(val);
+                                setActivePreset('custom');
+                                fetchReport(val, toDate);
+                            }}
                         />
                     </FormGroup>
                     <FormGroup>
@@ -406,7 +396,12 @@ const LabInventoryReport = () => {
                         <DateInput
                             type="date"
                             value={toDate}
-                            onChange={e => { setToDate(e.target.value); setActivePreset('custom'); }}
+                            onChange={e => {
+                                const val = e.target.value;
+                                setToDate(val);
+                                setActivePreset('custom');
+                                fetchReport(fromDate, val);
+                            }}
                         />
                     </FormGroup>
                     <div style={{ display: 'flex', gap: '8px', alignSelf: 'flex-end' }}>
@@ -523,7 +518,7 @@ const LabInventoryReport = () => {
                         <TableCard style={{ textAlign: 'center', padding: '50px', color: '#94a3b8', fontStyle: 'italic' }}>
                             ⏳ Loading grouped date report...
                         </TableCard>
-                    ) : reportData.length === 0 ? (
+                    ) : filteredReports.length === 0 ? (
                         <TableCard>
                             <EmptyState>
                                 <div className="icon">📊</div>
@@ -532,7 +527,7 @@ const LabInventoryReport = () => {
                             </EmptyState>
                         </TableCard>
                     ) : (
-                        reportData.map((group, gIdx) => {
+                        filteredReports.map((group, gIdx) => {
                             const isExpanded = expandedDates[gIdx] !== false; // Default expanded
                             const items = group.items || [];
                             const totalQty = items.reduce((s, i) => s + (parseInt(i.used_qty) || 0), 0);

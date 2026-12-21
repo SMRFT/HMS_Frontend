@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import apiRequest from "../../Auth/apiRequest";
 import { toast as rToast } from "react-toastify";
 import {
@@ -33,7 +34,12 @@ const initialFormState = () => ({
 });
 
 export default function DialysisDischargeSummary() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [form, setForm] = useState(initialFormState);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [editRecordId, setEditRecordId] = useState(null);
+  const [editRecordDate, setEditRecordDate] = useState(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [activeSection, setActiveSection] = useState(0);
@@ -42,6 +48,53 @@ export default function DialysisDischargeSummary() {
   const [patientLabReports, setPatientLabReports] = useState([]);
   const [labSearchFilter, setLabSearchFilter] = useState("");
   const [selectedLabDate, setSelectedLabDate] = useState("ALL");
+
+  // Populate form when navigated from PrintDialysisDischargeSummary Edit button
+  useEffect(() => {
+    const rec = location.state?.editRecord;
+    if (!rec) return;
+    const normDate = (val, fallback = "") => {
+      const raw = val?.$date || val;
+      if (!raw) return fallback;
+      return String(raw).slice(0, 10);
+    };
+    const normText = (val) => {
+      if (Array.isArray(val)) {
+        return val.map((x) => (typeof x === "object" ? x.text || JSON.stringify(x) : x)).filter(Boolean).join("\n");
+      }
+      return val ? String(val) : "";
+    };
+    const labs = Array.isArray(rec.blood_investigations) ? rec.blood_investigations : [];
+    setIsEditMode(true);
+    setEditRecordId(rec.id || rec._id?.$oid || null);
+    setEditRecordDate(normDate(rec.date || rec.created_date, TODAY));
+    setForm({
+      ...initialFormState(),
+      name: rec.name || "",
+      age: rec.age ?? "",
+      gender: rec.gender || "",
+      uhid: rec.uhid || "",
+      consultant: rec.consultant || "",
+      icd: rec.icd || rec.id_no || "",
+      id_no: rec.id_no || rec.icd || "",
+      insurance: rec.insurance || "",
+      address: rec.address || "",
+      is_admitted: Boolean(rec.is_admitted),
+      admission_status: rec.is_admitted ? "ADMITTED" : "NOT ADMITTED",
+      ip_number: rec.ip_number || "",
+      diagnosis: rec.diagnosis || "",
+      date_of_first_dialysis: normDate(rec.date_of_first_dialysis, TODAY),
+      date_of_last_dialysis: normDate(rec.date_of_last_dialysis, TODAY),
+      blood_investigations: labs,
+      hd_sessions: normText(rec.hd_sessions ?? rec.hdsessions),
+      complications_during_hd: normText(rec.complications_during_hd ?? rec.complications),
+      condition_on_discharge: rec.condition_on_discharge || "",
+      advice_on_discharge: normText(rec.advice_on_discharge),
+      next_hd_session_on: normDate(rec.next_hd_session_on, TODAY),
+    });
+    setPatientLabReports(labs);
+    setActiveSection(0);
+  }, [location.state]);
 
   // Helper to format date strings for display (e.g. 2026-11-02 -> 02 Nov 2026)
   const formatLabDate = (dStr) => {
@@ -151,7 +204,7 @@ export default function DialysisDischargeSummary() {
       const res = await apiRequest(`${Hmsbaseurl}admissionstatus/?uhid=${encodeURIComponent(uhid)}`, "GET");
       const body = res?.data || res;
       const admData = body?.data || {};
-      const isAdm = body?.admitted === true || admData?.is_admitted === true || Boolean(admData?.ipNumber);
+      const isAdm = body?.admitted === true || admData?.is_admitted === true;
       const ins =
         admData.insurance_company ||
         admData.company_name ||
@@ -198,7 +251,7 @@ export default function DialysisDischargeSummary() {
       const u = p.uhid || p.UHID;
       if (u) {
         initialMap[u] = {
-          admitted: typeof p.is_admitted === "boolean" ? p.is_admitted : Boolean(p.ip_number),
+          admitted: p.is_admitted === true,
           ipNumber: p.ip_number || "",
           insurance: p.insurance_company || p.company_name || p.insurance || "",
         };
@@ -216,7 +269,7 @@ export default function DialysisDischargeSummary() {
         const res = await apiRequest(`${Hmsbaseurl}admissionstatus/?uhid=${encodeURIComponent(u)}`, "GET");
         const body = res?.data || res;
         const admData = body?.data || {};
-        const isAdm = body?.admitted === true || admData?.is_admitted === true || Boolean(admData?.ipNumber);
+        const isAdm = body?.admitted === true || admData?.is_admitted === true;
         const ins =
           admData.insurance_company ||
           admData.company_name ||
@@ -301,7 +354,7 @@ export default function DialysisDischargeSummary() {
     const admInfo = admissionStatusMap[uhidVal];
     const isPatientAdmitted = admInfo !== undefined
       ? admInfo.admitted
-      : (typeof patient.is_admitted === "boolean" ? patient.is_admitted : Boolean(patient.ip_number));
+      : patient.is_admitted === true;
 
     const resolvedInsurance =
       admInfo?.insurance ||
@@ -514,7 +567,17 @@ export default function DialysisDischargeSummary() {
               : "",
       };
 
-      const res = await apiRequest(`${Hmsbaseurl}create_dialysis_discharge_summary/`, "POST", payload);
+      if (isEditMode) {
+        payload.is_edit = true;
+        if (editRecordId) payload.record_id = editRecordId;
+        if (editRecordDate) payload.date = editRecordDate;
+      }
+
+      const res = await apiRequest(
+        `${Hmsbaseurl}create_dialysis_discharge_summary/`,
+        isEditMode ? "PUT" : "POST",
+        payload
+      );
       console.log("API RESPONSE:", res);
 
       const backendSuccess = Boolean(
@@ -533,6 +596,13 @@ export default function DialysisDischargeSummary() {
       }
 
       showToast(backendMessage, "success");
+
+      if (isEditMode) {
+        setTimeout(() => {
+          navigate("/PrintDialysisDischargeSummary");
+        }, 600);
+        return;
+      }
 
       // Clear all fields on success
       setForm(initialFormState());
@@ -1063,6 +1133,11 @@ export default function DialysisDischargeSummary() {
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span>🧪</span> Blood Investigations
                   <span className="tag">Diagnostics DB</span>
+                  {isEditMode && (
+                    <span style={{ fontSize: "0.75rem", background: "#fef3c7", color: "#92400e", border: "1px solid #fcd34d", padding: "2px 8px", borderRadius: 12, fontWeight: 700 }}>
+                      🔒 Read-only (cannot be edited)
+                    </span>
+                  )}
                 </div>
                 {patientLabReports.length > 0 && (
                   <span
@@ -1604,10 +1679,10 @@ export default function DialysisDischargeSummary() {
                 {loading ? (
                   <>
                     <span style={{ width: 16, height: 16, border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />
-                    Saving...
+                    {isEditMode ? "Updating..." : "Saving..."}
                   </>
                 ) : (
-                  <> 💾 Save Summary</>
+                  <>{isEditMode ? "💾 Update Summary" : "💾 Save Summary"}</>
                 )}
               </button>
             )}
