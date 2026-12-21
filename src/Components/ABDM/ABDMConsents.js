@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import styled, { keyframes } from "styled-components";
 import { toast } from "react-toastify";
+import ABDMNavShell from "./ABDMNavShell";
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(8px); }
@@ -98,16 +99,20 @@ const PillTabs = styled.div`
 `;
 
 const PillTab = styled.button`
-  padding: 8px 18px;
-  border-radius: 9px;
+  padding: 9px 18px;
+  border-radius: 10px;
   border: none;
-  background: ${(p) => (p.$active ? "#ffffff" : "transparent")};
-  color: ${(p) => (p.$active ? "#0f766e" : "#475569")};
+  background: ${(p) => (p.$active ? "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)" : "transparent")};
+  color: ${(p) => (p.$active ? "#ffffff" : "#475569")};
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   cursor: pointer;
-  box-shadow: ${(p) => (p.$active ? "0 2px 8px rgba(15, 23, 42, 0.08)" : "none")};
-  transition: all 0.2s ease;
+  box-shadow: ${(p) => (p.$active ? "0 6px 14px -5px rgba(13, 148, 136, 0.45)" : "none")};
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  &:hover {
+    color: ${(p) => (p.$active ? "#ffffff" : "#0f766e")};
+    transform: translateY(-1px);
+  }
 `;
 
 const SearchInput = styled.input`
@@ -190,11 +195,12 @@ const Button = styled.button`
   border: none;
   background: ${(p) =>
     p.$variant === "ghost"
-      ? "rgba(255,255,255,0.18)"
+      ? "#f8fafc"
       : p.$variant === "secondary"
       ? "#334155"
       : "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)"};
-  color: #ffffff;
+  color: ${(p) => (p.$variant === "ghost" ? "#0f172a" : "#ffffff")};
+  border: ${(p) => (p.$variant === "ghost" ? "1px solid #cbd5e1" : "none")};
   font-weight: 600;
   font-size: 0.88rem;
   cursor: pointer;
@@ -286,6 +292,11 @@ const ABDMConsents = () => {
   const [uhid, setUhid] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [patientPreview, setPatientPreview] = useState(null);
+  const [showAuthHelper, setShowAuthHelper] = useState(false);
+  const [authAbhaAddr, setAuthAbhaAddr] = useState("");
+  const [authReqId, setAuthReqId] = useState("");
+  const [authTxnId, setAuthTxnId] = useState("");
+  const [authOtp, setAuthOtp] = useState("");
 
   const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "/";
 
@@ -363,6 +374,70 @@ const ABDMConsents = () => {
     }
   };
 
+  const handleHipAuthInit = async () => {
+    const addr = (authAbhaAddr || "").trim();
+    if (!addr) {
+      toast.warning("Enter patient ABHA Address (e.g. name@sbx)");
+      return;
+    }
+    try {
+      const res = await fetch(`${Hmsbaseurl}abdm/m2/auth-init/`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ abhaAddress: addr, authMode: "MOBILE_OTP" }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAuthReqId(data.requestId || "");
+        toast.success("Auth OTP requested! Click 'Check Status' after callback arrives.");
+      } else {
+        toast.error(data.error || "Failed to send auth init");
+      }
+    } catch {
+      toast.error("Error requesting HIP auth init");
+    }
+  };
+
+  const handleCheckAuthStatus = async () => {
+    if (!authReqId && !authTxnId) return;
+    try {
+      const q = authTxnId ? `transactionId=${encodeURIComponent(authTxnId)}` : `requestId=${encodeURIComponent(authReqId)}`;
+      const res = await fetch(`${Hmsbaseurl}abdm/m2/auth-status/?${q}`, { headers: authHeaders() });
+      const data = await res.json();
+      if (data.transactionId) setAuthTxnId(data.transactionId);
+      if (data.accessToken) {
+        setAccessToken(data.accessToken);
+        toast.success("Link Token received and auto-filled!");
+      } else {
+        toast.info(`Auth Status: ${data.status || "PENDING"}`);
+      }
+    } catch {
+      toast.error("Failed to check auth status");
+    }
+  };
+
+  const handleHipAuthConfirm = async () => {
+    if (!authTxnId.trim() || !authOtp.trim()) {
+      toast.warning("Transaction ID and OTP are required");
+      return;
+    }
+    try {
+      const res = await fetch(`${Hmsbaseurl}abdm/m2/auth-confirm/`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ transactionId: authTxnId.trim(), authCode: authOtp.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success("OTP confirmed! Click 'Check Token' to fetch linkToken.");
+      } else {
+        toast.error(data.error || "Auth confirm failed");
+      }
+    } catch {
+      toast.error("Error confirming auth OTP");
+    }
+  };
+
   const handlePushCareContexts = async () => {
     if (!uhid.trim() || !accessToken.trim()) {
       toast.warning("UHID and ABHA Link Token (accessToken) are required");
@@ -391,16 +466,16 @@ const ABDMConsents = () => {
   };
 
   return (
-    <Page>
-      <TopBanner>
-        <TitleBlock>
-          <h2>ABDM Milestone 2 — HIP Console</h2>
-          <p>Manage patient consent artefacts and link OP/IP care contexts to ABHA</p>
-        </TitleBlock>
+    <ABDMNavShell
+      eyebrow="Milestone 2 · Health Information Provider"
+      title="HIP Consents & Care Contexts"
+      subtitle="Manage patient consent artefacts, generate link tokens, and push OP/IP care contexts"
+      actions={
         <Button $variant="ghost" onClick={fetchData} disabled={loading}>
           {loading ? "Refreshing..." : "Refresh Data"}
         </Button>
-      </TopBanner>
+      }
+    >
 
       <StatsGrid>
         <StatCard>
@@ -521,7 +596,31 @@ const ABDMConsents = () => {
                 />
               </Field>
               <Button onClick={handlePushCareContexts}>Link Care Context</Button>
+              <Button $variant="outline" type="button" onClick={() => setShowAuthHelper((v) => !v)}>
+                {showAuthHelper ? "Hide Token Helper" : "Get Link Token"}
+              </Button>
             </FormGrid>
+
+            {showAuthHelper && (
+              <PreviewBox style={{ marginTop: 12, background: "#f0fdf4", borderColor: "#bbf7d0" }}>
+                <div style={{ fontWeight: 600, fontSize: "0.86rem", color: "#166534", marginBottom: 8 }}>
+                  Generate Patient ABHA Link Token (v0.5/users/auth)
+                </div>
+                <FormGrid>
+                  <Field>
+                    <Label>Patient ABHA Address</Label>
+                    <Input value={authAbhaAddr} onChange={(e) => setAuthAbhaAddr(e.target.value)} placeholder="e.g. 91488782574450@sbx" />
+                  </Field>
+                  <Button type="button" onClick={handleHipAuthInit}>1. Send Auth OTP</Button>
+                  <Field>
+                    <Label>OTP</Label>
+                    <Input value={authOtp} onChange={(e) => setAuthOtp(e.target.value)} placeholder="6-digit OTP" />
+                  </Field>
+                  <Button type="button" onClick={handleHipAuthConfirm}>2. Confirm OTP</Button>
+                  <Button $variant="outline" type="button" onClick={handleCheckAuthStatus}>3. Fetch Token</Button>
+                </FormGrid>
+              </PreviewBox>
+            )}
 
             {patientPreview && (
               <PreviewBox>
@@ -588,7 +687,7 @@ const ABDMConsents = () => {
           </Card>
         </>
       )}
-    </Page>
+    </ABDMNavShell>
   );
 };
 

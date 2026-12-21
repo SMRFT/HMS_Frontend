@@ -490,12 +490,19 @@ const extractErrorMessage = (data, defaultMsg) => {
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 const CreateABHAModal = ({ show, onClose, onSuccess }) => {
-  const [activeTab, setActiveTab] = useState("saved"); // 'saved' or 'new'
+  const [activeTab, setActiveTab] = useState("saved"); // 'saved', 'new', or 'login'
   const [step, setStep] = useState(1);
   const [aadhaar, setAadhaar] = useState("");
   const [mobile, setMobile] = useState("");
   const [otp, setOtp] = useState("");
   const [txnId, setTxnId] = useState("");
+  const [loginId, setLoginId] = useState("");
+  const [loginHint, setLoginHint] = useState("abha-number");
+  const [xToken, setXToken] = useState("");
+  const [downloadingCard, setDownloadingCard] = useState(false);
+  const [localMatches, setLocalMatches] = useState([]);
+  const [checkingLocal, setCheckingLocal] = useState(false);
+  const [multiAccounts, setMultiAccounts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [abhaProfile, setAbhaProfile] = useState(null);
   const [modalError, setModalError] = useState("");
@@ -600,6 +607,7 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
       if (res.ok && data.ABHAProfile) {
         toast.success("ABHA created successfully!");
         setAbhaProfile(data.ABHAProfile);
+        setXToken(data.tokens?.token || data.token || "");
         setStep(3);
       } else {
         const msg = extractErrorMessage(data, "Failed to verify OTP or create ABHA profile.");
@@ -635,6 +643,157 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
     toast.success("Profile loaded from saved DB without OTP!");
     onSuccess(normalizedProfile);
     resetForm();
+  };
+
+  const handleCheckLocalDB = async (queryOverride) => {
+    const q = (queryOverride !== undefined ? queryOverride : loginId).trim();
+    if (!q) {
+      setLocalMatches([]);
+      return;
+    }
+    setCheckingLocal(true);
+    try {
+      const url = Hmsbaseurl.endsWith('/')
+        ? `${Hmsbaseurl}abdm/m1/check-local/?query=${encodeURIComponent(q)}`
+        : `${Hmsbaseurl}/abdm/m1/check-local/?query=${encodeURIComponent(q)}`;
+      const res = await fetch(url, {
+        headers: { Authorization: localStorage.getItem("access_token") || "" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLocalMatches(Array.isArray(data.matches) ? data.matches : []);
+      }
+    } catch {
+      // Ignore silent pre-check error
+    } finally {
+      setCheckingLocal(false);
+    }
+  };
+
+  const handleLoginGenerateOTP = async () => {
+    setModalError("");
+    if (!loginId.trim()) {
+      const msg = "Please enter ABHA Number, Mobile Number, or Aadhaar.";
+      toast.error(msg);
+      setModalError(msg);
+      return;
+    }
+    setLoading(true);
+    try {
+      const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abdm/m1/login-otp/` : `${Hmsbaseurl}/abdm/m1/login-otp/`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
+        },
+        body: JSON.stringify({ loginId: loginId.trim(), loginHint }),
+      });
+      const data = await res.json();
+      if (res.ok && data.txnId) {
+        setTxnId(data.txnId);
+        setStep(2);
+        toast.success("OTP sent for ABHA verification!");
+      } else {
+        const msg = extractErrorMessage(data, "Failed to send login OTP.");
+        toast.error(msg);
+        setModalError(msg);
+      }
+    } catch {
+      const msg = "Network error while requesting ABHA login OTP.";
+      toast.error(msg);
+      setModalError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLoginVerifyOTP = async () => {
+    setModalError("");
+    if (!otp || otp.length < 6) {
+      const msg = "Please enter the 6-digit OTP.";
+      toast.error(msg);
+      setModalError(msg);
+      return;
+    }
+    setLoading(true);
+    try {
+      const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abdm/m1/login-verify/` : `${Hmsbaseurl}/abdm/m1/login-verify/`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
+        },
+        body: JSON.stringify({ otp, txnId, loginHint }),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.accounts) && data.accounts.length > 1) {
+        toast.info(`Found ${data.accounts.length} ABHA accounts on this mobile. Please pick one.`);
+        setMultiAccounts(data.accounts);
+        setXToken(data.tokens?.token || data.token || "");
+        return;
+      }
+      const prof = data.ABHAProfile || (Array.isArray(data.accounts) && data.accounts[0]);
+      if (res.ok && prof) {
+        toast.success("Existing ABHA verified!");
+        setAbhaProfile({
+          ...prof,
+          firstName: prof.firstName || (prof.name ? prof.name.split(" ")[0] : ""),
+          lastName: prof.lastName || (prof.name && prof.name.includes(" ") ? prof.name.split(" ").slice(1).join(" ") : ""),
+          dob: prof.dob || (prof.yearOfBirth ? `${String(prof.dayOfBirth || "01").padStart(2, "0")}-${String(prof.monthOfBirth || "01").padStart(2, "0")}-${prof.yearOfBirth}` : ""),
+          ABHANumber: prof.ABHANumber || prof.abhaNumber || "",
+          photo: prof.photo || prof.profilePhoto || "",
+          pinCode: prof.pinCode || prof.pincode || "",
+          pincode: prof.pinCode || prof.pincode || "",
+        });
+        setXToken(data.tokens?.token || data.token || "");
+        setActiveTab("new");
+        setStep(3);
+      } else {
+        const msg = extractErrorMessage(data, "Failed to verify ABHA login OTP.");
+        toast.error(msg);
+        setModalError(msg);
+      }
+    } catch {
+      const msg = "Network error while verifying ABHA login OTP.";
+      toast.error(msg);
+      setModalError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownloadAbhaCard = async () => {
+    if (!xToken) return;
+    setDownloadingCard(true);
+    try {
+      const url = Hmsbaseurl.endsWith('/') ? `${Hmsbaseurl}abdm/m1/abha-card/` : `${Hmsbaseurl}/abdm/m1/abha-card/`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: localStorage.getItem("access_token") || "",
+        },
+        body: JSON.stringify({ xToken }),
+      });
+      const data = await res.json();
+      if (res.ok && data.cardBase64) {
+        const ct = data.contentType || "application/pdf";
+        const ext = ct.includes("png") ? "png" : ct.includes("jpeg") ? "jpg" : "pdf";
+        const link = document.createElement("a");
+        link.href = `data:${ct};base64,${data.cardBase64}`;
+        link.download = `ABHA_Card_${abhaProfile?.ABHANumber || "profile"}.${ext}`;
+        link.click();
+        toast.success("ABHA Card downloaded!");
+      } else {
+        toast.error(extractErrorMessage(data, "Failed to download ABHA card."));
+      }
+    } catch {
+      toast.error("Network error while downloading ABHA card.");
+    } finally {
+      setDownloadingCard(false);
+    }
   };
 
   const resetForm = () => {
@@ -683,11 +842,17 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
             </svg>
             Saved ABHA (No OTP)
           </TabButton>
-          <TabButton $active={activeTab === "new"} onClick={() => { setActiveTab("new"); setModalError(""); }}>
+          <TabButton $active={activeTab === "new"} onClick={() => { setActiveTab("new"); setStep(1); setOtp(""); setTxnId(""); setModalError(""); }}>
             <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            Create / Link New
+            Create New
+          </TabButton>
+          <TabButton $active={activeTab === "login"} onClick={() => { setActiveTab("login"); setStep(1); setOtp(""); setTxnId(""); setModalError(""); }}>
+            <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            Verify Existing
           </TabButton>
         </TabContainer>
 
@@ -802,6 +967,148 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
                   );
                 })}
               </SavedList>
+            )}
+          </Body>
+        )}
+
+        {/* ── Verify Existing ABHA Tab Body ── */}
+        {activeTab === "login" && (
+          <Body>
+            {step === 1 && (
+              <>
+                <FormGroup>
+                  <Label>Verification Mode</Label>
+                  <Input
+                    as="select"
+                    value={loginHint}
+                    onChange={(e) => setLoginHint(e.target.value)}
+                  >
+                    <option value="abha-number">ABHA Number</option>
+                    <option value="abha-address">ABHA Address</option>
+                    <option value="mobile">Mobile Number</option>
+                    <option value="aadhaar">Aadhaar Number</option>
+                  </Input>
+                </FormGroup>
+                <FormGroup>
+                  <Label>{loginHint === "mobile" ? "Mobile Number" : loginHint === "aadhaar" ? "Aadhaar Number" : loginHint === "abha-address" ? "ABHA Address" : "ABHA Number"}</Label>
+                  <Input
+                    $mono
+                    type="text"
+                    placeholder={loginHint === "mobile" ? "10-digit mobile" : loginHint === "aadhaar" ? "12-digit Aadhaar" : loginHint === "abha-address" ? "name@sbx or name@abdm" : "14-digit ABHA Number"}
+                    value={loginId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setLoginId(val);
+                      if (modalError) setModalError("");
+                      if (val.trim().length >= 10) {
+                        handleCheckLocalDB(val);
+                      } else {
+                        setLocalMatches([]);
+                      }
+                    }}
+                  />
+                </FormGroup>
+                {checkingLocal && (
+                  <div style={{ fontSize: "12px", color: "#64748b", marginBottom: "10px" }}>
+                    Checking hospital database...
+                  </div>
+                )}
+                {localMatches.length > 0 && (
+                  <div style={{ marginBottom: "14px", padding: "10px 12px", borderRadius: "10px", background: "#f0fdf4", border: "1px solid #bbf7d0" }}>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#15803d", marginBottom: "8px" }}>
+                      Already exists in Hospital DB ({localMatches.length}) — Auto-fill without OTP:
+                    </div>
+                    {localMatches.map((m, idx) => (
+                      <SavedItem key={idx} onClick={() => handleSelectSavedProfile(m)} style={{ marginBottom: "6px", background: "#fff" }}>
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                            {m.first_name} {m.last_name} {m.uhid ? `(${m.uhid})` : ""}
+                          </div>
+                          <div style={{ fontSize: "11px", color: "#475569", fontFamily: "monospace" }}>
+                            {m.abha_number || "No ABHA"} · {m.abha_mobile || "N/A"} · {m.dob || "N/A"}
+                          </div>
+                        </div>
+                        <button type="button" style={{ background: "#dcfce7", color: "#15803d", border: "1px solid #86efac", borderRadius: "6px", padding: "4px 10px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                          Use Data
+                        </button>
+                      </SavedItem>
+                    ))}
+                  </div>
+                )}
+                <ButtonRow>
+                  <SecondaryButton type="button" onClick={() => handleCheckLocalDB()} disabled={checkingLocal || !loginId.trim()}>
+                    Check Our DB
+                  </SecondaryButton>
+                  <PrimaryButton onClick={handleLoginGenerateOTP} disabled={loading || !loginId.trim()}>
+                    {loading ? <Spinner /> : "Send Login OTP"}
+                  </PrimaryButton>
+                  <SecondaryButton onClick={resetForm}>Cancel</SecondaryButton>
+                </ButtonRow>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <FormGroup>
+                  <Label>One-Time Password (OTP)</Label>
+                  <InputWrap>
+                    <Input
+                      $mono
+                      type="text"
+                      maxLength="6"
+                      placeholder="• • • • • •"
+                      value={otp}
+                      onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "")); if (modalError) setModalError(""); }}
+                    />
+                    <CharHint>{otp.length}/6</CharHint>
+                  </InputWrap>
+                </FormGroup>
+                <ButtonRow>
+                  <PrimaryButton onClick={handleLoginVerifyOTP} disabled={loading || otp.length < 6}>
+                    {loading ? <Spinner /> : "Verify Existing ABHA"}
+                  </PrimaryButton>
+                  <SecondaryButton onClick={() => { setMultiAccounts([]); setStep(1); }}>Back</SecondaryButton>
+                </ButtonRow>
+                {multiAccounts.length > 1 && (
+                  <div style={{ marginTop: "14px", padding: "10px 12px", borderRadius: "10px", background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#1d4ed8", marginBottom: "8px" }}>
+                      Multiple ABHA Accounts Found ({multiAccounts.length}) — Select One:
+                    </div>
+                    {multiAccounts.map((acc, idx) => (
+                      <SavedItem
+                        key={idx}
+                        style={{ marginBottom: "6px", background: "#fff" }}
+                        onClick={() => {
+                          setAbhaProfile({
+                            ...acc,
+                            firstName: acc.firstName || (acc.name ? acc.name.split(" ")[0] : ""),
+                            lastName: acc.lastName || (acc.name && acc.name.includes(" ") ? acc.name.split(" ").slice(1).join(" ") : ""),
+                            dob: acc.dob || (acc.yearOfBirth ? `${String(acc.dayOfBirth || "01").padStart(2, "0")}-${String(acc.monthOfBirth || "01").padStart(2, "0")}-${acc.yearOfBirth}` : ""),
+                            ABHANumber: acc.ABHANumber || acc.abhaNumber || "",
+                            photo: acc.photo || acc.profilePhoto || "",
+                            pinCode: acc.pinCode || acc.pincode || "",
+                            pincode: acc.pinCode || acc.pincode || "",
+                          });
+                          setMultiAccounts([]);
+                          setActiveTab("new");
+                          setStep(3);
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                            {acc.name || `${acc.firstName || ""} ${acc.lastName || ""}`}
+                          </div>
+                          <div style={{ fontSize: "11px", color: "#475569", fontFamily: "monospace" }}>
+                            {acc.ABHANumber || acc.abhaNumber} · {acc.preferredAbhaAddress || acc.preferredAddress || ""}
+                          </div>
+                        </div>
+                        <button type="button" style={{ background: "#dbeafe", color: "#1d4ed8", border: "1px solid #93c5fd", borderRadius: "6px", padding: "4px 10px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+                          Select
+                        </button>
+                      </SavedItem>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </Body>
         )}
@@ -962,22 +1269,29 @@ const CreateABHAModal = ({ show, onClose, onSuccess }) => {
                     </InfoItem>
                   </InfoGrid>
 
-                  <PrimaryButton onClick={() => { 
-                    const extractedPin = abhaProfile.pinCode || abhaProfile.pincode || ((abhaProfile.address || abhaProfile.phrAddress?.[0] || "").match(/\b\d{6}\b/)?.[0]) || "";
-                    const normalized = {
-                      ...abhaProfile,
-                      pinCode: extractedPin,
-                      pincode: extractedPin,
-                      ABHANumber: abhaProfile.ABHANumber || abhaProfile.abhaNumber || "",
-                    };
-                    onSuccess(normalized); 
-                    onClose(); 
-                  }}>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                    Save to Registration Form
-                  </PrimaryButton>
+                  <ButtonRow style={{ gap: "10px" }}>
+                    {xToken && (
+                      <SecondaryButton type="button" onClick={handleDownloadAbhaCard} disabled={downloadingCard}>
+                        {downloadingCard ? "Downloading..." : "Download ABHA Card"}
+                      </SecondaryButton>
+                    )}
+                    <PrimaryButton onClick={() => { 
+                      const extractedPin = abhaProfile.pinCode || abhaProfile.pincode || ((abhaProfile.address || abhaProfile.phrAddress?.[0] || "").match(/\b\d{6}\b/)?.[0]) || "";
+                      const normalized = {
+                        ...abhaProfile,
+                        pinCode: extractedPin,
+                        pincode: extractedPin,
+                        ABHANumber: abhaProfile.ABHANumber || abhaProfile.abhaNumber || "",
+                      };
+                      onSuccess(normalized); 
+                      onClose(); 
+                    }}>
+                      <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      Save to Registration Form
+                    </PrimaryButton>
+                  </ButtonRow>
                 </>
               )}
             </Body>

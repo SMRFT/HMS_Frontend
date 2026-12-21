@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import styled, { keyframes } from "styled-components";
 import { toast } from "react-toastify";
+import ABDMNavShell from "./ABDMNavShell";
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(8px); }
@@ -93,15 +94,20 @@ const PillTabs = styled.div`
 `;
 
 const PillTab = styled.button`
-  padding: 8px 18px;
-  border-radius: 9px;
+  padding: 9px 18px;
+  border-radius: 10px;
   border: none;
-  background: ${(p) => (p.$active ? "#ffffff" : "transparent")};
-  color: ${(p) => (p.$active ? "#0f766e" : "#475569")};
+  background: ${(p) => (p.$active ? "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)" : "transparent")};
+  color: ${(p) => (p.$active ? "#ffffff" : "#475569")};
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   cursor: pointer;
-  box-shadow: ${(p) => (p.$active ? "0 2px 8px rgba(15, 23, 42, 0.08)" : "none")};
+  box-shadow: ${(p) => (p.$active ? "0 6px 14px -5px rgba(13, 148, 136, 0.45)" : "none")};
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  &:hover {
+    color: ${(p) => (p.$active ? "#ffffff" : "#0f766e")};
+    transform: translateY(-1px);
+  }
 `;
 
 const Card = styled.div`
@@ -177,9 +183,10 @@ const Button = styled.button`
   border: none;
   background: ${(p) =>
     p.$variant === "ghost"
-      ? "rgba(255,255,255,0.18)"
+      ? "#f8fafc"
       : "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)"};
-  color: #ffffff;
+  color: ${(p) => (p.$variant === "ghost" ? "#0f172a" : "#ffffff")};
+  border: ${(p) => (p.$variant === "ghost" ? "1px solid #cbd5e1" : "none")};
   font-weight: 600;
   font-size: 0.88rem;
   cursor: pointer;
@@ -247,13 +254,46 @@ const ALL_HI_TYPES = [
   "DiagnosticReport",
   "Prescription",
   "ImmunizationRecord",
+  "HealthDocumentRecord",
+  "WellnessRecord",
 ];
+
+const renderClinicalSummary = (bundle) => {
+  const entries = Array.isArray(bundle?.entry) ? bundle.entry : [];
+  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const comp = resources.find((r) => r.resourceType === "Composition");
+  const pat = resources.find((r) => r.resourceType === "Patient");
+  const clinical = resources.filter((r) =>
+    ["Condition", "MedicationRequest", "DiagnosticReport", "Observation", "Immunization", "DocumentReference"].includes(r.resourceType)
+  );
+  if (!comp && clinical.length === 0) return null;
+  return (
+    <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+      {comp && (
+        <div style={{ padding: "10px 12px", borderRadius: 10, background: "#f0fdfa", border: "1px solid #99f6e4", fontSize: "0.86rem" }}>
+          <strong>{comp.title || comp.type?.text || "Clinical Document"}</strong>
+          {pat?.name?.[0]?.text ? ` · Patient: ${pat.name[0].text}` : ""}
+          {comp.date ? ` · ${new Date(comp.date).toLocaleDateString()}` : ""}
+        </div>
+      )}
+      {clinical.map((r, i) => (
+        <div key={r.id || i} style={{ padding: "8px 12px", borderRadius: 8, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "0.84rem", display: "flex", justifyContent: "space-between", gap: 10 }}>
+          <span style={{ fontWeight: 700, color: "#0f766e" }}>{r.resourceType}</span>
+          <span style={{ color: "#334155", flex: 1 }}>
+            {r.code?.text || r.medicationCodeableConcept?.text || r.vaccineCode?.text || r.type?.text || r.valueString || r.status || "Recorded"}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const ABDMHIURecords = () => {
   const [activeTab, setActiveTab] = useState("requests");
   const [requests, setRequests] = useState([]);
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [rawOpenIdx, setRawOpenIdx] = useState(null);
 
   const [patientAbha, setPatientAbha] = useState("");
   const [purposeCode, setPurposeCode] = useState("CAREMGT");
@@ -349,16 +389,16 @@ const ABDMHIURecords = () => {
   };
 
   return (
-    <Page>
-      <TopBanner>
-        <div>
-          <h2>ABDM Milestone 3 — HIU Clinical Records</h2>
-          <p>Request patient consent and view decrypted FHIR health records from other hospitals</p>
-        </div>
+    <ABDMNavShell
+      eyebrow="Milestone 3 · Health Information User"
+      title="HIU Clinical Records"
+      subtitle="Request patient consent and view structured FHIR health records from external providers"
+      actions={
         <Button $variant="ghost" onClick={fetchData} disabled={loading}>
           {loading ? "Refreshing..." : "Refresh Data"}
         </Button>
-      </TopBanner>
+      }
+    >
 
       <StatsGrid>
         <StatCard>
@@ -506,16 +546,26 @@ const ABDMHIURecords = () => {
                   marginBottom: 14,
                 }}
               >
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  Care Context: {rec.care_context_ref || "Unknown"} (Consent: {rec.consent_id})
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <div style={{ fontWeight: 700 }}>
+                    Care Context: {rec.care_context_ref || "Unknown"} (Consent: {rec.consent_id})
+                  </div>
+                  <Button
+                    type="button"
+                    style={{ padding: "5px 12px", fontSize: "0.78rem", background: "#334155" }}
+                    onClick={() => setRawOpenIdx(rawOpenIdx === idx ? null : idx)}
+                  >
+                    {rawOpenIdx === idx ? "Hide Raw JSON" : "View Raw FHIR"}
+                  </Button>
                 </div>
-                <Pre>{JSON.stringify(rec.fhir_bundle, null, 2)}</Pre>
+                {renderClinicalSummary(rec.fhir_bundle)}
+                {rawOpenIdx === idx && <Pre style={{ marginTop: 10 }}>{JSON.stringify(rec.fhir_bundle, null, 2)}</Pre>}
               </div>
             ))
           )}
         </Card>
       )}
-    </Page>
+    </ABDMNavShell>
   );
 };
 
