@@ -943,22 +943,82 @@ const SummaryPrint = () => {
       });
       document.body.appendChild(bodyClone);
 
-      const [bodyCanvas, hdr1Canvas, hdrCCanvas, ftrCanvas] = await Promise.all([
-        html2canvas(bodyClone, {
-          scale: SCALE,
-          useCORS: true,
-          allowTaint: true,
-          logging: false,
-          backgroundColor: "#ffffff",
-          width: INNER_W,
-          height: bodyClone.scrollHeight,
-          scrollX: 0,
-          scrollY: 0,
-        }),
+      const totalBodyCssH = Math.max(1, Math.ceil(bodyClone.scrollHeight));
+      const CHUNK_CSS_H = 6000; // Keep each canvas <= 12,000px (well below Chrome/Edge 32,767px canvas limit)
+
+      const captureBodyChunks = async () => {
+        const chunkSpecs = [];
+        for (let cssY = 0; cssY < totalBodyCssH; cssY += CHUNK_CSS_H) {
+          const cssH = Math.min(CHUNK_CSS_H, totalBodyCssH - cssY);
+          chunkSpecs.push({ cssY, cssH });
+        }
+        const chunks = [];
+        // Capture in small batches of 2 to avoid cloning huge DOMs simultaneously
+        for (let i = 0; i < chunkSpecs.length; i += 2) {
+          const batch = chunkSpecs.slice(i, i + 2);
+          const canvases = await Promise.all(
+            batch.map(({ cssY, cssH }) =>
+              html2canvas(bodyClone, {
+                scale: SCALE,
+                useCORS: true,
+                allowTaint: true,
+                logging: false,
+                backgroundColor: "#ffffff",
+                x: 0,
+                y: cssY,
+                width: INNER_W,
+                height: cssH,
+                scrollX: 0,
+                scrollY: 0,
+              })
+            )
+          );
+          batch.forEach((spec, bIdx) => {
+            const c = canvases[bIdx];
+            chunks.push({
+              cssY: spec.cssY,
+              cssH: spec.cssH,
+              pxY: Math.round(spec.cssY * SCALE),
+              pxH: c.height,
+              canvas: c,
+            });
+          });
+        }
+        return chunks;
+      };
+
+      const [bodyChunks, hdr1Canvas, hdrCCanvas, ftrCanvas] = await Promise.all([
+        captureBodyChunks(),
         captureEl(document.getElementById("sp-cap-hdr1"), INNER_W),
         captureEl(document.getElementById("sp-cap-hdrc"), INNER_W),
         captureEl(document.getElementById("sp-cap-ftr"), INNER_W),
       ]);
+
+      const totalBodyPxH = bodyChunks.reduce((sum, ch) => Math.max(sum, ch.pxY + ch.pxH), 0);
+
+      const drawBodyRegion = (destCtx, srcY, srcH, destX, destY, destW) => {
+        const regionEnd = srcY + srcH;
+        for (const ch of bodyChunks) {
+          const chEnd = ch.pxY + ch.pxH;
+          const overlapTop = Math.max(srcY, ch.pxY);
+          const overlapBot = Math.min(regionEnd, chEnd);
+          const drawH = overlapBot - overlapTop;
+          if (drawH <= 0) continue;
+          const chSrcY = overlapTop - ch.pxY;
+          const outDestY = destY + (overlapTop - srcY);
+          destCtx.drawImage(
+            ch.canvas,
+            0,
+            chSrcY,
+            ch.canvas.width,
+            drawH,
+            destX,
+            outDestY,
+            destW,
+            drawH,
+          );
+        }
+      };
 
       const hdr1H = hdr1Canvas.height;
       const hdrCH = hdrCCanvas.height;
@@ -981,11 +1041,11 @@ const SummaryPrint = () => {
         const theadH = Math.round(theadBot - theadTop);
 
         const strip = document.createElement("canvas");
-        strip.width = bodyCanvas.width;
-        strip.height = theadH;
-        strip
-          .getContext("2d")
-          .drawImage(bodyCanvas, 0, Math.round(theadTop), bodyCanvas.width, theadH, 0, 0, bodyCanvas.width, theadH);
+        strip.width = innerW;
+        strip.height = Math.max(1, theadH);
+        if (theadH > 0) {
+          drawBodyRegion(strip.getContext("2d"), Math.round(theadTop), theadH, 0, 0, innerW);
+        }
 
         theadInfos.push({ theadTop, theadBot, tableBottom, canvas: strip, height: theadH });
       }
@@ -1058,7 +1118,7 @@ const SummaryPrint = () => {
           if (bot > contentBottom) contentBottom = bot;
         }
       }
-      if (contentBottom <= 0) contentBottom = bodyCanvas.height;
+      if (contentBottom <= 0) contentBottom = totalBodyPxH;
 
       bodyClone.remove(); // measurements done
 
@@ -1111,7 +1171,7 @@ const SummaryPrint = () => {
       let pIdx = 0;
       while (yOffset < contentBottom - 5) {
         // Stop if remaining height is only trailing whitespace padding (<= 20px)
-        if (bodyCanvas.height - yOffset <= 20) break;
+        if (totalBodyPxH - yOffset <= 20) break;
 
         const isFirst = pIdx === 0;
         const hdrH = isFirst ? hdr1H : hdrCH;
@@ -1130,7 +1190,7 @@ const SummaryPrint = () => {
         // If the slice reaches or nearly reaches all visual content,
         // absorb all remaining padding so it finishes cleanly without spilling over
         if (rawEnd >= contentBottom - 20) {
-          sliceEnd = bodyCanvas.height;
+          sliceEnd = totalBodyPxH;
         } else {
           sliceEnd = snapCut(rawEnd, yOffset);
         }
@@ -1143,7 +1203,7 @@ const SummaryPrint = () => {
         yOffset += sliceH;
         pIdx++;
 
-        if (pIdx > 50) break; // safety cap
+        if (pIdx > 250) break; // safety cap
       }
 
       const totalPages = Math.max(1, slices.length);
@@ -1234,17 +1294,7 @@ const SummaryPrint = () => {
         }
 
         // Draw body slice
-        ctx.drawImage(
-          bodyCanvas,
-          0,
-          sliceY,
-          bodyCanvas.width,
-          sliceH,
-          mg + bd,
-          drawY,
-          innerW,
-          sliceH,
-        );
+        drawBodyRegion(ctx, sliceY, sliceH, mg + bd, drawY, innerW);
 
         // Footer pinned to bottom
         const ftrY = A4H - mg - bd - ftrH;
