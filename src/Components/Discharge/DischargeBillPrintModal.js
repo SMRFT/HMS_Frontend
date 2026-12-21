@@ -1550,7 +1550,7 @@ const InsuranceClaimSheet = ({
                   <tbody>
                     <tr>
                       <td style={{ textAlign: "right", padding: "2px 8px", fontWeight: "bold" }}>TOTAL HOSPITAL CHARGES :</td>
-                      <td style={{ width: "140px", textAlign: "right", padding: "2px 6px", fontWeight: "bold" }}>₹{fmt(bill.total_amount)}</td>
+                      <td style={{ width: "140px", textAlign: "right", padding: "2px 6px", fontWeight: "bold" }}>₹{fmt(insItemsSum)}</td>
                     </tr>
                     {parseFloat(bill.discount_amount) > 0 && (
                       <tr style={{ color: "#b91c1c" }}>
@@ -1738,7 +1738,7 @@ const InsuranceClaimSheet = ({
                   <td style={{ border: "1px solid #000", padding: "6px 8px", fontWeight: "bold" }}>Total</td>
                   <td style={{ border: "1px solid #000", padding: "6px 4px" }}></td>
                   <td style={{ border: "1px solid #000", padding: "6px 8px", textAlign: "right", fontWeight: "bold" }}>
-                    {fmt(bill.total_amount)}
+                    {fmt(insNetAmount)}
                   </td>
                 </tr>
               </tbody>
@@ -1750,7 +1750,7 @@ const InsuranceClaimSheet = ({
               fontSize: "0.85rem", fontWeight: "bold", textTransform: "uppercase",
               fontFamily: "'Times New Roman', Times, serif"
             }}>
-              RUPEE(S) {numberToWords(bill.total_amount || bill.net_amount).toUpperCase()} ONLY
+              RUPEE(S) {numberToWords(insNetAmount).toUpperCase()} ONLY
             </div>
 
             {renderSignatures(2, 2)}

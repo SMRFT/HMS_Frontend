@@ -281,6 +281,7 @@ const PharmacyItem = () => {
   // Filters & Pagination State
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [compositionFilter, setCompositionFilter] = useState("");
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
@@ -313,7 +314,7 @@ const PharmacyItem = () => {
   };
 
   const fetchItems = useCallback(
-    async (p = currentPage, size = pageSize, q = search, cat = categoryFilter) => {
+    async (p = currentPage, size = pageSize, q = search, cat = categoryFilter, comp = compositionFilter) => {
       setLoading(true);
       try {
         const query = new URLSearchParams({
@@ -322,6 +323,7 @@ const PharmacyItem = () => {
         });
         if (q && q.trim()) query.append("search", q.trim());
         if (cat && cat.trim()) query.append("category", cat.trim());
+        if (comp && comp.trim()) query.append("chemical_composition", comp.trim());
 
         const res = await apiRequest(`${baseUrl}pharmacy_items/?${query.toString()}`, "GET");
         if (res && res.success) {
@@ -412,7 +414,7 @@ const PharmacyItem = () => {
 
   useEffect(() => {
     fetchItems(currentPage, pageSize, search, categoryFilter);
-  }, [currentPage, pageSize, search, categoryFilter, fetchItems]);
+  }, [currentPage, pageSize, search, categoryFilter, compositionFilter, fetchItems]);
 
   useEffect(() => {
     fetchCategories();
@@ -1004,35 +1006,66 @@ const PharmacyItem = () => {
           searchPlaceholder="Search Item name, composition, brand, HSN..."
           totalRecords={totalCount}
           customFilters={
-            <InvFieldGroup>
-              <InvFieldLabel>Category:</InvFieldLabel>
-              <InvSelect
-                style={{ width: "auto", minWidth: 160, maxWidth: 220 }}
-                value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-              >
-                <option value="">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.category_id} value={c.category_id}>
-                    {String(c.category_name || "").toUpperCase()}
-                  </option>
-                ))}
-              </InvSelect>
-              {categoryFilter && (
-                <InvPillBtn
-                  onClick={() => {
-                    setCategoryFilter("");
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <InvFieldGroup>
+                <InvFieldLabel>Category:</InvFieldLabel>
+                <InvSelect
+                  style={{ width: "auto", minWidth: 160, maxWidth: 220 }}
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  title="Clear category filter"
                 >
-                  ✕
-                </InvPillBtn>
-              )}
-            </InvFieldGroup>
+                  <option value="">All Categories</option>
+                  {categories.map((c) => (
+                    <option key={c.category_id} value={c.category_id}>
+                      {String(c.category_name || "").toUpperCase()}
+                    </option>
+                  ))}
+                </InvSelect>
+                {categoryFilter && (
+                  <InvPillBtn
+                    onClick={() => {
+                      setCategoryFilter("");
+                      setCurrentPage(1);
+                    }}
+                    title="Clear category filter"
+                  >
+                    ✕
+                  </InvPillBtn>
+                )}
+              </InvFieldGroup>
+              <InvFieldGroup>
+                <InvFieldLabel>Chemical Composition:</InvFieldLabel>
+                <InvSelect
+                  style={{ width: "auto", minWidth: 180, maxWidth: 240 }}
+                  value={compositionFilter}
+                  onChange={(e) => {
+                    setCompositionFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <option value="">All Compositions</option>
+                  {compositions.map((c) => (
+                    <option key={c.composition_id} value={c.composition_id}>
+                      {String(c.composition_name || "").toUpperCase()}
+                    </option>
+                  ))}
+                </InvSelect>
+                {compositionFilter && (
+                  <InvPillBtn
+                    onClick={() => {
+                      setCompositionFilter("");
+                      setCurrentPage(1);
+                    }}
+                    title="Clear composition filter"
+                  >
+                    ✕
+                  </InvPillBtn>
+                )}
+              </InvFieldGroup>
+            </div>
           }
         />
 

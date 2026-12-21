@@ -681,7 +681,8 @@ const calcTotals = (items, f) => {
     it.bill_type === 13 ||
     it.source === "hospital_pharmacybilling"
   );
-  const effectiveMeds = hasMedItem ? 0 : medicines;
+  const effectiveMeds = (packageAmount > 0 || hasMedItem) ? 0 : medicines;
+  const effectiveImplant = packageAmount > 0 ? 0 : implantAmount;
 
   // Check if package_amount is already represented in items table (by name, package_name, or matching amount)
   const hasPkgItem = packageAmount > 0 && items.some(it =>
@@ -691,8 +692,8 @@ const calcTotals = (items, f) => {
   );
   const effectivePkg = hasPkgItem ? 0 : packageAmount;
 
-  // Gross Bill Total = Items + Medicines (if not in items table) + Implants + Package (if not in items table) + GST + Room Tax + Taxable
-  const grossTotal = itemsTotal + effectiveMeds + implantAmount + effectivePkg + gstAmount + roomTax + taxable;
+  // Gross Bill Total = Items + Medicines (if not in items table & no package) + Implants (if no package) + Package (if not in items table) + GST + Room Tax + Taxable
+  const grossTotal = itemsTotal + effectiveMeds + effectiveImplant + effectivePkg + gstAmount + roomTax + taxable;
 
   const discPct = parseFloat(f.discount_percent) || 0;
   const discAmt = parseFloat(f.discount_amount) || (itemsTotal * discPct / 100);
@@ -763,11 +764,18 @@ const buildPayload = (items, f, totals, status, patient, editReason = "", insura
   };
 };
 
+const sanitizeNumericRate = (val) => {
+  const s = String(val ?? "").replace(/[^0-9.]/g, "");
+  const parts = s.split(".");
+  return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : s;
+};
+
 const recalcItem = (item, field, value) => {
-  const u = { ...item, [field]: value };
-  const qty = parseFloat(field === "quantity" ? value : u.quantity) || 0;
-  const rate = parseFloat(field === "rate" ? value : u.rate) || 0;
-  const disc = parseFloat(field === "discount" ? value : u.discount) || 0;
+  const cleanVal = field === "rate" ? sanitizeNumericRate(value) : value;
+  const u = { ...item, [field]: cleanVal };
+  const qty = parseFloat(field === "quantity" ? cleanVal : u.quantity) || 0;
+  const rate = parseFloat(field === "rate" ? cleanVal : u.rate) || 0;
+  const disc = parseFloat(field === "discount" ? cleanVal : u.discount) || 0;
   if (field === "rate") {
     u._baseRate = rate;
     u._appliedWard = "CUSTOM";
@@ -1263,8 +1271,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl title="Pharmacy medicines charges to be added (+)">Medicines (+)</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.medicines}
-            onChange={e => onChange("medicines", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1290,8 +1300,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl title="Lab investigation amount">Lab Amount</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.lab_amount}
-            onChange={e => onChange("lab_amount", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1301,8 +1313,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           </FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.advance_amount}
-            onChange={e => onChange("advance_amount", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1312,8 +1326,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           </FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.sales_return}
-            onChange={e => onChange("sales_return", e.target.value)}
             placeholder="0"
           />
         </FinRow>
@@ -1326,8 +1342,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl>Taxable</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.taxable}
-            onChange={e => onChange("taxable", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1335,8 +1353,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl>Non Tax</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.non_tax !== "" ? f.non_tax : fmt(totals.totalAmount)}
-            onChange={e => onChange("non_tax", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1344,8 +1364,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl>GST</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.gst_amount}
-            onChange={e => onChange("gst_amount", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1353,8 +1375,10 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinLbl>Room Tax</FinLbl>
           <Rupee>₹</Rupee>
           <FinIn
+            $ro
+            readOnly
+            disabled
             value={f.room_tax}
-            onChange={e => onChange("room_tax", e.target.value)}
             placeholder="0.00"
           />
         </FinRow>
@@ -1369,7 +1393,7 @@ const FinancialGrid = ({ f, onChange, totals }) => {
             <FinIn
               value={f.discount_percent}
               onChange={e => {
-                const pctVal = e.target.value;
+                const pctVal = sanitizeNumericRate(e.target.value);
                 onChange("discount_percent", pctVal);
                 if (pctVal !== "" && totals.totalAmount > 0) {
                   const amt = ((parseFloat(totals.totalAmount) || 0) * (parseFloat(pctVal) || 0)) / 100;
@@ -1390,7 +1414,7 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           <FinIn
             value={f.discount_amount}
             onChange={e => {
-              const amtVal = e.target.value;
+              const amtVal = sanitizeNumericRate(e.target.value);
               onChange("discount_amount", amtVal);
               if (amtVal !== "" && totals.totalAmount > 0) {
                 const pct = ((parseFloat(amtVal) || 0) / parseFloat(totals.totalAmount)) * 100;
@@ -1662,7 +1686,7 @@ const ItemsSection = ({
               />
             </ITD>
             <ITD><TInput $align="right" value={newItem.quantity} onChange={e => onNIChange("quantity", e.target.value)} disabled={disabled} /></ITD>
-            <ITD><TInput $align="right" value={newItem.rate} onChange={e => onNIChange("rate", e.target.value)} disabled={disabled} /></ITD>
+            <ITD><TInput $align="right" value={newItem.rate} onChange={e => onNIChange("rate", sanitizeNumericRate(e.target.value))} disabled={disabled} /></ITD>
             <ITD><TInput $align="right" value={newItem.discount} onChange={e => onNIChange("discount", e.target.value)} disabled={disabled} /></ITD>
             <ITD><TInput $align="right" $ro value={fmt(newItem.amount)} readOnly /></ITD>
             <ITD>
@@ -1734,7 +1758,7 @@ const ItemsSection = ({
                   />
                 </ITD>
                 <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
-                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
+                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", sanitizeNumericRate(e.target.value))} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD><TInput $align="right" value={item.discount} onChange={e => onEdit(item._key, "discount", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD $align="right" style={{ fontWeight: 700, fontSize: "0.8rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>₹{fmt(item.amount)}</ITD>
                 <ITD>
@@ -1925,7 +1949,16 @@ const DischargeBilling = () => {
   const [editReasonModal, setEditReasonModal] = useState(null);
   const [editReasonText, setEditReasonText] = useState("");
 
-  const setForm = (k, v) => setFormRaw(p => ({ ...p, [k]: v }));
+  const FINANCIAL_NUMERIC_FIELDS = new Set([
+    "advance_amount", "sales_return", "medicines", "implant_amount",
+    "package_amount", "lab_amount", "taxable", "non_tax",
+    "gst_amount", "room_tax", "discount_percent", "discount_amount",
+  ]);
+  const setForm = (k, v) =>
+    setFormRaw(p => ({
+      ...p,
+      [k]: FINANCIAL_NUMERIC_FIELDS.has(k) ? sanitizeNumericRate(v) : v,
+    }));
   const totals = calcTotals(items, form);
 
   const [estRefresh, setEstRefresh] = useState(0);
