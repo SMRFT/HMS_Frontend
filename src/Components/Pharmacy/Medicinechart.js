@@ -2266,6 +2266,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   const [medicines, setMedicines]             = useState([]);
   const [substLoading, setSubstLoading]       = useState(false);
   const [substShowNilStock, setSubstShowNilStock] = useState(false);
+  const [substShowExpired, setSubstShowExpired] = useState(false);
   const [modalItemStockMap, setModalItemStockMap] = useState({});
   const [modalStockLoading, setModalStockLoading] = useState(false);
 
@@ -2544,10 +2545,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     return () => clearInterval(interval);
   }, [activeTab, fetchMedicineChart]);
 
-  // --------- Fast search-as-you-type batch-wise stock lookup for substitute modal (>= 2 chars) ------
-  const fetchMedicines = useCallback(async (query) => {
+  // --------- Fast search-as-you-type batch-wise stock lookup for substitute modal (>= 2 chars, or when nil/expired filter ticked) ------
+  const fetchMedicines = useCallback(async (query, forceFetch = false) => {
     const q = (query || "").trim();
-    if (!HmsBaseUrl || q.length < 2) {
+    if (!HmsBaseUrl || (!forceFetch && q.length < 2)) {
       setMedicines([]);
       setSubstLoading(false);
       return;
@@ -2557,6 +2558,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       const response = await apiRequest(`${HmsBaseUrl}get_pharmacy_stock/`, "POST", {
         search: q,
         include_zero_stock: true,
+        include_expired: true,
       });
 
       const backendItems = Array.isArray(response.data?.items) ? response.data.items : null;
@@ -2634,18 +2636,19 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     }
   }, [HmsBaseUrl]);
 
-  // Debounced search when typing at least 2 characters in substitute modal
+  // Debounced search when typing at least 2 characters OR when List the Nil Stock / List the Expired is ticked
   useEffect(() => {
+    if (!substituteModal) return;
     const q = substSearch.trim();
-    if (q.length >= 2) {
+    if (q.length >= 2 || substShowNilStock || substShowExpired) {
       const timer = setTimeout(() => {
-        fetchMedicines(q);
-      }, 250);
+        fetchMedicines(q, substShowNilStock || substShowExpired);
+      }, q.length >= 2 ? 250 : 0);
       return () => clearTimeout(timer);
     } else {
       setMedicines([]);
     }
-  }, [substSearch, fetchMedicines]);
+  }, [substituteModal, substSearch, substShowNilStock, substShowExpired, fetchMedicines]);
 
   // --------- Filter based strictly on ward_request_date ----------------
   const dateFilteredData = useMemo(() => {
@@ -2737,7 +2740,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       const isB = isFullyDispatchedOrBilled(p);
       if (isB) billed += 1;
       else if (bStatus === "processing") processing += 1;
-      else pending += 1;
+      else if (bStatus === "pending" || bStatus === "estimate" || !bStatus) pending += 1;
 
       // Active pending/processing counts for Insurance and General
       if (!isB) {
@@ -3001,6 +3004,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
     setSubstItems([]);
     setSubstDropOpen(false);
     setSubstShowNilStock(false);
+    setSubstShowExpired(false);
     setMedicines([]);
   };
 
@@ -3269,7 +3273,16 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
 
   const substMatchedAll = useMemo(() => {
     const q = substSearch.trim().toLowerCase();
-    if (q.length < 2) return [];
+    if (q.length < 2) {
+      if (!substShowNilStock && !substShowExpired) return [];
+      return [...medicines].sort((a, b) => {
+        const aStock = Number(a.available_stock || 0);
+        const bStock = Number(b.available_stock || 0);
+        if (aStock > 0 && bStock <= 0) return -1;
+        if (aStock <= 0 && bStock > 0) return 1;
+        return 0;
+      });
+    }
     const startsWith = [];
     const others = [];
     for (const med of medicines) {
@@ -3287,18 +3300,26 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
       if (aStock <= 0 && bStock > 0) return 1;
       return 0;
     });
-  }, [substSearch, medicines]);
+  }, [substSearch, medicines, substShowNilStock, substShowExpired]);
+
+  const substExpiredCount = useMemo(
+    () => substMatchedAll.filter((m) => Boolean(m.is_expired)).length,
+    [substMatchedAll]
+  );
 
   const substNilCount = useMemo(
-    () => substMatchedAll.filter((m) => Number(m.available_stock || 0) <= 0).length,
+    () => substMatchedAll.filter((m) => !m.is_expired && Number(m.available_stock || 0) <= 0).length,
     [substMatchedAll]
   );
 
   const substSuggestions = useMemo(() => {
+    if (substShowExpired) {
+      return substMatchedAll.filter((m) => Boolean(m.is_expired));
+    }
     return substShowNilStock
-      ? substMatchedAll.filter((m) => Number(m.available_stock || 0) <= 0)
-      : substMatchedAll.filter((m) => Number(m.available_stock || 0) > 0);
-  }, [substMatchedAll, substShowNilStock]);
+      ? substMatchedAll.filter((m) => !m.is_expired && Number(m.available_stock || 0) <= 0)
+      : substMatchedAll.filter((m) => !m.is_expired && Number(m.available_stock || 0) > 0);
+  }, [substMatchedAll, substShowNilStock, substShowExpired]);
 
   return (
     <>
@@ -4900,7 +4921,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                 </div>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
                 <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: T.slateMid, textTransform: "uppercase", letterSpacing: "0.05em", margin: 0 }}>
                   Search Available Replacement
                   {substLoading && (
@@ -4909,47 +4930,102 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     </span>
                   )}
                 </label>
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 10px",
-                    borderRadius: 9999,
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    userSelect: "none",
-                    backgroundColor: substShowNilStock ? "#fef2f2" : "#f1f5f9",
-                    border: `1px solid ${substShowNilStock ? "#fca5a5" : "#cbd5e1"}`,
-                    color: substShowNilStock ? "#dc2626" : "#475569",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={substShowNilStock}
-                    onChange={(e) => {
-                      setSubstShowNilStock(e.target.checked);
-                      if (substSearch.trim().length >= 2) setSubstDropOpen(true);
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <label
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "4px 10px",
+                      borderRadius: 9999,
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      userSelect: "none",
+                      backgroundColor: substShowNilStock ? "#fef2f2" : "#f1f5f9",
+                      border: `1px solid ${substShowNilStock ? "#fca5a5" : "#cbd5e1"}`,
+                      color: substShowNilStock ? "#dc2626" : "#475569",
                     }}
-                    style={{ width: 13, height: 13, accentColor: "#dc2626", cursor: "pointer", margin: 0 }}
-                  />
-                  <span>List the Nil Stock</span>
-                  {substSearch.trim().length >= 2 && (
-                    <span
-                      style={{
-                        background: substShowNilStock ? "#dc2626" : "#94a3b8",
-                        color: "#fff",
-                        borderRadius: 9999,
-                        padding: "0 6px",
-                        fontSize: "0.66rem",
-                        fontWeight: 800,
+                  >
+                    <input
+                      type="checkbox"
+                      checked={substShowNilStock}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSubstShowNilStock(checked);
+                        if (checked) {
+                          setSubstShowExpired(false);
+                          setSubstDropOpen(true);
+                        } else if (substSearch.trim().length < 2) {
+                          setSubstDropOpen(false);
+                        }
                       }}
-                    >
-                      {substNilCount}
-                    </span>
-                  )}
-                </label>
+                      style={{ width: 13, height: 13, accentColor: "#dc2626", cursor: "pointer", margin: 0 }}
+                    />
+                    <span>List the Nil Stock</span>
+                    {(substSearch.trim().length >= 2 || substShowNilStock || substShowExpired) && (
+                      <span
+                        style={{
+                          background: substShowNilStock ? "#dc2626" : "#94a3b8",
+                          color: "#fff",
+                          borderRadius: 9999,
+                          padding: "0 6px",
+                          fontSize: "0.66rem",
+                          fontWeight: 800,
+                        }}
+                      >
+                        {substNilCount}
+                      </span>
+                    )}
+                  </label>
+                  <label
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "4px 10px",
+                      borderRadius: 9999,
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      userSelect: "none",
+                      backgroundColor: substShowExpired ? "#fffbeb" : "#f1f5f9",
+                      border: `1px solid ${substShowExpired ? "#fcd34d" : "#cbd5e1"}`,
+                      color: substShowExpired ? "#b45309" : "#475569",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={substShowExpired}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSubstShowExpired(checked);
+                        if (checked) {
+                          setSubstShowNilStock(false);
+                          setSubstDropOpen(true);
+                        } else if (substSearch.trim().length < 2) {
+                          setSubstDropOpen(false);
+                        }
+                      }}
+                      style={{ width: 13, height: 13, accentColor: "#d97706", cursor: "pointer", margin: 0 }}
+                    />
+                    <span>List the Expired</span>
+                    {(substSearch.trim().length >= 2 || substShowNilStock || substShowExpired) && (
+                      <span
+                        style={{
+                          background: substShowExpired ? "#d97706" : "#94a3b8",
+                          color: "#fff",
+                          borderRadius: 9999,
+                          padding: "0 6px",
+                          fontSize: "0.66rem",
+                          fontWeight: 800,
+                        }}
+                      >
+                        {substExpiredCount}
+                      </span>
+                    )}
+                  </label>
+                </div>
               </div>
               <div style={{ position: "relative" }}>
                 <SearchInput
@@ -4963,10 +5039,10 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     setSubstDropOpen(true);
                     if (!val) setSubstSelected(null);
                   }}
-                  onFocus={() => substSearch.trim().length >= 2 && setSubstDropOpen(true)}
+                  onFocus={() => (substSearch.trim().length >= 2 || substShowNilStock || substShowExpired) && setSubstDropOpen(true)}
                   style={{ background: "#fff", paddingLeft: 14 }}
                 />
-                {substDropOpen && substSearch.trim().length >= 2 && (
+                {substDropOpen && (substSearch.trim().length >= 2 || substShowNilStock || substShowExpired) && (
                   <DropdownList>
                     {substLoading ? (
                       <div style={{ padding: "12px 14px", fontSize: "0.82rem", color: T.slateMuted, display: "flex", alignItems: "center", gap: 8 }}>
@@ -4976,12 +5052,18 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                     ) : substSuggestions.length > 0 ? (
                       substSuggestions.map((med, idx) => {
                         const isNil = Number(med.available_stock || 0) <= 0;
+                        const isExp = Boolean(med.is_expired);
+                        const isBlocked = isNil || isExp;
                         return (
                         <DropdownItem
                           key={`${med.item_id}-${med.batch_number || idx}-${idx}`}
                           onMouseDown={e => e.preventDefault()}
-                          style={isNil ? { cursor: "not-allowed", opacity: 0.72, background: "#fff5f5" } : undefined}
+                          style={isBlocked ? { cursor: "not-allowed", opacity: 0.72, background: isExp ? "#fffbeb" : "#fff5f5" } : undefined}
                           onClick={() => {
+                            if (isExp) {
+                              toast.error(`${med.name} (Batch: ${med.batch_number || "N/A"}) is expired and cannot be substituted.`, { autoClose: 3000 });
+                              return;
+                            }
                             const batchStock = Number(med.available_stock || 0);
                             if (batchStock <= 0) {
                               toast.error(`${med.name} (Batch: ${med.batch_number || "N/A"}) has 0 available stock.`, { autoClose: 3000 });
@@ -5021,20 +5103,26 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                             fontFamily: "'JetBrains Mono', monospace",
                             fontSize: "0.75rem",
                             fontWeight: 700,
-                            color: isNil ? "#dc2626" : T.primary
+                            color: isExp ? "#b45309" : isNil ? "#dc2626" : T.primary
                           }}>
-                            {isNil ? "Stock: 0 (Nil)" : `Stock: ${med.available_stock}`}
+                            {isExp
+                              ? `Expired (${med.expiry_date && med.expiry_date !== "N/A" ? String(med.expiry_date).slice(0, 10) : "N/A"}) • Stock: ${med.available_stock}`
+                              : isNil
+                                ? "Stock: 0 (Nil)"
+                                : `Stock: ${med.available_stock}`}
                           </span>
                         </DropdownItem>
                         );
                       })
                     ) : (
                       <div style={{ padding: "12px 14px", fontSize: "0.82rem", color: T.slateMuted }}>
-                        {substShowNilStock
-                          ? `No nil-stock medicines matching "${substSearch.trim()}"`
-                          : substNilCount > 0
-                            ? `No available stock matching "${substSearch.trim()}" (${substNilCount} nil-stock hidden — tick List the Nil Stock to view)`
-                            : `No medicines in stock matching "${substSearch.trim()}"`}
+                        {substShowExpired
+                          ? (substSearch.trim() ? `No expired medicines matching "${substSearch.trim()}"` : "No expired medicines found")
+                          : substShowNilStock
+                            ? (substSearch.trim() ? `No nil-stock medicines matching "${substSearch.trim()}"` : "No nil-stock medicines found")
+                            : substNilCount > 0 || substExpiredCount > 0
+                              ? `No available stock matching "${substSearch.trim()}" (${substNilCount} nil-stock, ${substExpiredCount} expired hidden)`
+                              : `No medicines in stock matching "${substSearch.trim()}"`}
                       </div>
                     )}
                   </DropdownList>

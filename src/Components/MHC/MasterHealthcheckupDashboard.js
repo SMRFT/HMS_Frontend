@@ -15,8 +15,14 @@ import {
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-const getFirstDayOfYear = () => `${new Date().getFullYear()}-01-01`;
-const getToday          = () => new Date().toISOString().split("T")[0];
+const getFirstDayOfMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+};
+const getToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 const inr = (v) =>
   `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -214,7 +220,7 @@ const Th = styled.th`
 `;
 
 const Tr = styled.tr`
-  background:${p=>p.even?"#f4fafc":"#fff"};
+  background:${p=>p.$even?"#f4fafc":"#fff"};
   &:hover{background:#e0f2fe;}
 `;
 
@@ -286,17 +292,29 @@ const EmptyMsg = styled.div`
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function MasterHealthcheckupDashboard() {
-  const [fromDate, setFromDate]   = useState(getFirstDayOfYear);
+  const [fromDate, setFromDate]   = useState(getFirstDayOfMonth);
   const [toDate,   setToDate]     = useState(getToday);
   const [data,     setData]       = useState(null);
   const [loading,  setLoading]    = useState(false);
-  const [quick,    setQuick]      = useState("year");
+  const [quick,    setQuick]      = useState("month");
   const [activeTab, setActiveTab] = useState("dashboard");
 
   const fetchDashboard = useCallback(async (fd, td) => {
     setLoading(true);
     try {
+      let btIds = [];
+      try {
+        const btRes = await apiRequest(`${Hmsbaseurl}getbilltype_mhc/`, "GET");
+        const btList = btRes?.data?.data || btRes?.data || [];
+        if (Array.isArray(btList)) {
+          btIds = btList.map((b) => b.bill_type).filter((v) => v !== undefined && v !== null);
+        }
+      } catch (_) {}
+
       const params = new URLSearchParams({ from_date: fd, to_date: td });
+      if (btIds.length > 0) {
+        params.set("bill_types", btIds.join(","));
+      }
       const res = await apiRequest(`${Hmsbaseurl}mhc_dashboard/?${params}`, "GET");
       if (res.success && res.data) {
         setData(res.data);
@@ -317,7 +335,7 @@ export default function MasterHealthcheckupDashboard() {
   const applyQuick = (type) => {
     setQuick(type);
     const now = new Date();
-    const iso = (d) => d.toISOString().split("T")[0];
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     let fd, td = getToday();
     if (type === "year") {
       fd = `${now.getFullYear()}-01-01`;
@@ -558,7 +576,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {data.monthly_summary.map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.month}</Td>
                           <Td right>{r.patient_count}</Td>
                           <Td right bold style={{ color:"#0c4a6e" }}>{inr(r.total_revenue)}</Td>
@@ -595,7 +613,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {(data.category_patients || []).map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.month}</Td>
                           <Td right style={{ color:"#1d4ed8" }}>{r.MHC}</Td>
                           <Td right style={{ color:"#7c3aed" }}>{r.Others}</Td>
@@ -634,7 +652,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {data.category_revenue.map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.month}</Td>
                           <Td right style={{ color:"#1d4ed8" }}>{inr(r.MHC)}</Td>
                           <Td right style={{ color:"#7c3aed" }}>{inr(r.Others)}</Td>
@@ -676,7 +694,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {data.fee_breakdown.map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.month}</Td>
                           <Td right>{inr(r.package_fee)}</Td>
                           <Td right>{inr(r.doctor_fee)}</Td>
@@ -720,7 +738,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {(data.package_summary || []).map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.package}</Td>
                           <Td right>{r.patient_count}</Td>
                           <Td right bold style={{ color:"#0c4a6e" }}>{inr(r.total_revenue)}</Td>
@@ -761,7 +779,7 @@ export default function MasterHealthcheckupDashboard() {
                     </thead>
                     <tbody>
                       {(data.package_matrix || []).map((r, i) => (
-                        <Tr key={i} even={i % 2 === 0}>
+                        <Tr key={i} $even={i % 2 === 0}>
                           <Td bold>{r.package}</Td>
                           <Td center style={{ color: r.category === "MHC" ? "#1d4ed8" : "#7c3aed", fontWeight: 700 }}>
                             {r.category}
