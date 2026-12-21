@@ -9,6 +9,9 @@ import {
 
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
+const DEFAULT_ADVICE_ON_DISCHARGE =
+  "Chronic Kidney Disease: In case of breathlessness, chest pain, fever, decreased urine output, sudden weight gain, swelling of legs, persistent vomiting, or AV fistula/catheter-related complications, contact 0427–2706666 or report to Casualty OP immediately.";
+
 const initialFormState = () => ({
   name: "",
   age: "",
@@ -29,7 +32,7 @@ const initialFormState = () => ({
   hd_sessions: "",
   complications_during_hd: "",
   condition_on_discharge: "",
-  advice_on_discharge: "",
+  advice_on_discharge: DEFAULT_ADVICE_ON_DISCHARGE,
   next_hd_session_on: TODAY,
 });
 
@@ -119,7 +122,7 @@ export default function DialysisDischargeSummary() {
       hd_sessions: normText(rec.hd_sessions ?? rec.hdsessions),
       complications_during_hd: normText(rec.complications_during_hd ?? rec.complications),
       condition_on_discharge: rec.condition_on_discharge || "",
-      advice_on_discharge: normText(rec.advice_on_discharge),
+      advice_on_discharge: normText(rec.advice_on_discharge) || DEFAULT_ADVICE_ON_DISCHARGE,
       next_hd_session_on: normDate(rec.next_hd_session_on, TODAY),
     });
     setPatientLabReports(labs);

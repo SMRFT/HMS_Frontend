@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
+import SummaryHead from "../Images/SummaryHead.png";
 import apiRequest from "../../Auth/apiRequest";
 
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
@@ -144,7 +147,11 @@ export default function PrintDialysisDischargeSummary() {
       return;
     }
     const compStyleEl = document.getElementById("dds-component-styles");
-    const rawCss = compStyleEl ? compStyleEl.innerHTML.replace(/@import[^;]+;/g, "") : "";
+    const previewStyleEl = document.getElementById("dds-summary-preview-styles");
+    const rawCss = [
+      compStyleEl ? compStyleEl.innerHTML.replace(/@import[^;]+;/g, "") : "",
+      previewStyleEl ? previewStyleEl.innerHTML : "",
+    ].join("\n");
     const stylesHtml = rawCss ? `<style>${rawCss}</style>` : "";
 
     win.document.open();
@@ -160,6 +167,8 @@ export default function PrintDialysisDischargeSummary() {
             * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; font-family: 'DM Sans','Segoe UI',sans-serif; height: auto !important; overflow: visible !important; }
             #dds-print-area { display: block !important; position: static !important; width: 100% !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
+            .dds-sp-page-scaler { width: 100% !important; height: auto !important; }
+            .dds-sp-preview-page { width: 100% !important; box-shadow: none !important; transform: none !important; }
             .rpt-card { overflow: visible !important; }
             .rpt-card-body, .rpt-card-body > div { overflow: visible !important; }
             table { page-break-inside: auto; }
@@ -617,116 +626,24 @@ export default function PrintDialysisDischargeSummary() {
         )}
       </div>
 
-      {/* ── View Modal ── */}
+      {/* ── View Modal (SummaryPrint style) ── */}
       {showViewModal && viewRecord && (
-        <div
-          className="dds-modal-overlay dds-no-print"
-          onClick={() => { setShowViewModal(false); setViewRecord(null); }}
-          style={{
-            position: "fixed", inset: 0, zIndex: 99999,
-            background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)",
-            display: "flex", alignItems: "flex-start", justifyContent: "center",
-            overflowY: "auto", padding: "32px 16px"
-          }}
-        >
-          <div
-            className="dds-modal-card"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "#fff", borderRadius: 16, width: "100%", maxWidth: 900,
-              boxShadow: "0 24px 60px rgba(0,0,0,.22)",
-              display: "flex", flexDirection: "column"
-            }}
-          >
-            <div style={{
-              background: "linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)",
-              borderRadius: "16px 16px 0 0", padding: "16px 24px",
-              display: "flex", alignItems: "center", justifyContent: "space-between"
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", fontWeight: 700, fontSize: 15 }}>
-                👁️ Dialysis Discharge Summary Details — {fmt(viewRecord.date?.$date || viewRecord.date || viewRecord.created_date?.$date || viewRecord.created_date)}
-              </div>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => { setShowViewModal(false); setViewRecord(null); }}
-                  style={{
-                    padding: "8px 16px", background: "rgba(255,255,255,.18)", color: "#fff",
-                    border: "1px solid rgba(255,255,255,.3)", borderRadius: 8, fontWeight: 700,
-                    fontSize: 13, cursor: "pointer"
-                  }}
-                >
-                  ✕ Close
-                </button>
-              </div>
-            </div>
-            <div style={{ padding: "8px 0" }}>
-              <PrintReport record={viewRecord} />
-            </div>
-          </div>
-        </div>
+        <DialysisSummaryPreviewOverlay
+          record={viewRecord}
+          onClose={() => { setShowViewModal(false); setViewRecord(null); }}
+          onPrint={handleModalPrint}
+          printRef={printRef}
+        />
       )}
 
-      {/* ── Print Modal ── */}
+      {/* ── Print Preview Modal (SummaryPrint style) ── */}
       {showPrintModal && printRecord && (
-        <div
-          className="dds-modal-overlay"
-          onClick={handleCloseModal}
-          style={{
-            position: "fixed", inset: 0, zIndex: 99999,
-            background: "rgba(15,23,42,.55)", backdropFilter: "blur(4px)",
-            display: "flex", alignItems: "flex-start", justifyContent: "center",
-            overflowY: "auto", padding: "32px 16px"
-          }}
-        >
-          <div
-            className="dds-modal-card"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "#fff", borderRadius: 16, width: "100%", maxWidth: 900,
-              boxShadow: "0 24px 60px rgba(0,0,0,.22)",
-              display: "flex", flexDirection: "column"
-            }}
-          >
-            <div className="dds-no-print" style={{
-              position: "relative", zIndex: 10,
-              background: "linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #14b8a6 100%)",
-              borderRadius: "16px 16px 0 0", padding: "16px 24px",
-              display: "flex", alignItems: "center", justifyContent: "space-between"
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", fontWeight: 700, fontSize: 15 }}>
-                🖨️ Discharge Summary Preview
-              </div>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleModalPrint(); }}
-                  style={{
-                    padding: "8px 20px", background: "#fff", color: "#0f766e",
-                    border: "none", borderRadius: 8, fontWeight: 700, fontSize: 13.5,
-                    cursor: "pointer", display: "flex", alignItems: "center", gap: 6
-                  }}
-                >
-                  🖨️ Print
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleCloseModal(); }}
-                  style={{
-                    padding: "8px 16px", background: "rgba(255,255,255,.18)", color: "#fff",
-                    border: "1px solid rgba(255,255,255,.3)", borderRadius: 8, fontWeight: 700,
-                    fontSize: 13.5, cursor: "pointer"
-                  }}
-                >
-                  ✕ Close
-                </button>
-              </div>
-            </div>
-            <div id="dds-print-area" className="active" ref={printRef} style={{ padding: "4px 0" }}>
-              <PrintReport record={printRecord} />
-            </div>
-          </div>
-        </div>
+        <DialysisSummaryPreviewOverlay
+          record={printRecord}
+          onClose={handleCloseModal}
+          onPrint={handleModalPrint}
+          printRef={printRef}
+        />
       )}
 
       {/* ── Toast ── */}
@@ -740,7 +657,327 @@ export default function PrintDialysisDischargeSummary() {
 }
 
 // ════════════════════════════════════════════════════
-// PrintReport — full A4-style discharge summary
+// SummaryPrint-style CSS & Preview Overlay
+// ════════════════════════════════════════════════════
+const SUMMARY_PREVIEW_CSS = `
+  .dds-sp-overlay {
+    position: fixed; inset: 0; z-index: 99999;
+    background: #d6dce5; overflow-y: auto; overflow-x: hidden;
+    font-family: 'Source Sans 3', Arial, sans-serif;
+  }
+  .dds-sp-bar {
+    position: sticky; top: 0; z-index: 999; background: #fff;
+    border-bottom: 2px solid #2563a8; padding: 10px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+  }
+  .dds-sp-bar-left { display: flex; align-items: center; gap: 14px; }
+  .dds-sp-bar-title { font-size: 20px; font-weight: 700; color: #1a3a6e; }
+  .dds-sp-bar-sub { font-size: 14px; color: #6b7a99; margin-top: 2px; }
+  .dds-sp-bar-actions { display: flex; align-items: center; gap: 10px; }
+
+  .dds-sp-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 22px; border: none; border-radius: 5px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    font-family: inherit; transition: background .15s, box-shadow .15s, transform .15s;
+  }
+  .dds-sp-btn-primary { background: #2563a8; color: #fff; box-shadow: 0 2px 8px rgba(37,99,168,.28); }
+  .dds-sp-btn-primary:hover:not(:disabled) { background: #1a4d8a; transform: translateY(-1px); }
+  .dds-sp-btn-back { background: #f8fafc; color: #334155; border: 1.5px solid #cbd5e1; }
+  .dds-sp-btn-back:hover:not(:disabled) { background: #e2e8f0; color: #0f172a; transform: translateY(-1px); }
+  .dds-sp-btn:disabled { opacity: .55; cursor: not-allowed; }
+  .dds-sp-spinner {
+    display: inline-block; width: 13px; height: 13px;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    border-radius: 50%; animation: dds-spin .7s linear infinite;
+  }
+  @keyframes dds-spin { to { transform: rotate(360deg); } }
+
+  .dds-sp-zoom-toolbar {
+    display: flex; align-items: center; gap: 6px; background: #fff;
+    padding: 5px 12px; border-radius: 20px; border: 1.5px solid #cbd5e1;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+    margin: 14px auto 6px; position: sticky; top: 68px; z-index: 990;
+    width: fit-content;
+  }
+  .dds-sp-zoom-btn {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b;
+    font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 12px;
+    cursor: pointer; font-family: inherit;
+  }
+  .dds-sp-zoom-btn:hover { background: #e2e8f0; color: #0f172a; }
+  .dds-sp-zoom-btn.active { background: #2563a8; color: #fff; border-color: #2563a8; }
+  .dds-sp-zoom-text { font-size: 12px; font-weight: 700; color: #334155; min-width: 44px; text-align: center; user-select: none; }
+
+  .dds-sp-pages {
+    padding: 16px 8px 40px; display: flex !important; flex-direction: column;
+    align-items: center; width: 100%; box-sizing: border-box; overflow-x: auto;
+  }
+  .dds-sp-page-scaler { position: relative; overflow: visible; flex-shrink: 0; transition: width 0.15s ease, height 0.15s ease; }
+  .dds-sp-preview-page { width: 794px; background: #fff; box-shadow: 0 4px 28px rgba(0,0,0,.20); border-radius: 2px; padding: 1px 0; }
+
+  .dds-sp-outer-border { margin: 19px; border: 1px solid #aab4c6; display: flex; flex-direction: column; background: #fff; }
+  .dds-sp-header-img {
+    width: 100%; display: block; height: 106px;
+    object-fit: contain; object-position: center;
+    border-bottom: 1px solid #aab4c6; padding: 6px 12px; background: #fff;
+  }
+  .dds-sp-doc-title {
+    text-align: center; font-size: 15px; font-weight: 700; color: #1a3a6e;
+    letter-spacing: 2px; padding: 5px 0; text-transform: uppercase;
+    border-bottom: 1px solid #c8d0de; background: #f4f6fb; text-decoration: underline;
+  }
+  .dds-sp-info-grid { display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; border-bottom: 1px solid #aab4c6; }
+  .dds-sp-info-row { display: flex; align-items: baseline; padding: 4px 10px; border-bottom: 1px solid #e2e8f2; }
+  .dds-sp-info-row:nth-child(odd) { border-right: 1px solid #e2e8f2; }
+  .dds-sp-info-label { color: #444; min-width: 96px; flex-shrink: 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; }
+  .dds-sp-info-colon { margin: 0 6px; color: #999; flex-shrink: 0; }
+  .dds-sp-info-value { color: #111; flex: 1; font-size: 12.5px; word-break: break-word; }
+  .dds-sp-icd {
+    font-size: 12px; padding: 4px 10px; background: #f4f6fb;
+    border-bottom: 1px solid #c8d0de; display: flex; gap: 5px; color: #111; align-items: baseline;
+  }
+  .dds-sp-icd-label { font-weight: 700; color: #444; text-transform: uppercase; }
+  .dds-sp-page-no-bar {
+    display: flex; justify-content: flex-end; align-items: center;
+    height: 22px; line-height: 22px; padding: 0 10px;
+    font-size: 11px; font-weight: 700; color: #475569;
+    background: #f8fafc; border-bottom: 1px solid #c8d0de; letter-spacing: 0.3px;
+  }
+  .dds-sp-body { padding: 8px 12px 16px; font-size: 12px; color: #111; line-height: 1.5; }
+  .dds-sp-section { margin-bottom: 6px; }
+  .dds-sp-section-title {
+    font-size: 12px; font-weight: 700; color: #1a3a6e; text-transform: uppercase;
+    letter-spacing: .5px; padding: 3px 8px; border-left: 3px solid #2563a8;
+    margin: 7px 0 4px; background: #f4f6fb; text-decoration: underline;
+  }
+  .dds-sp-section-content { font-size: 12px; line-height: 1.55; padding: 2px 10px 4px; white-space: pre-wrap; color: #222; text-align: justify; }
+  .dds-sp-table { width: 100%; border-collapse: collapse; font-size: 11.5px; border: 1px solid #b8c6de; margin-top: 4px; }
+  .dds-sp-table thead tr { background: #f0f4fb; border-bottom: 1px solid #b8c6de; }
+  .dds-sp-table th { padding: 4px 7px; text-align: left; font-weight: 700; color: #1a3a6e; font-size: 11px; text-transform: uppercase; letter-spacing: .2px; border-right: 1px solid #dbe4f3; }
+  .dds-sp-table td { padding: 4px 7px; border-bottom: 1px dashed #cdd8ec; border-right: 1px solid #eef2f9; vertical-align: top; color: #111; }
+  .dds-sp-table tbody tr:last-child td { border-bottom: none; }
+  .dds-sp-end-marker { text-align: center; font-size: 12px; font-weight: 700; color: #444; margin: 14px 0 8px; letter-spacing: 1px; }
+  .dds-sp-signoff { display: flex; justify-content: flex-end; margin-top: 24px; font-size: 12px; padding: 0 10px 10px; }
+  .dds-sp-signoff-box { min-width: 220px; text-align: center; }
+  .dds-sp-signoff-sigspace { height: 48px; }
+  .dds-sp-signoff-line { border-top: 1px solid #334155; padding-top: 4px; font-weight: 700; color: #1a3a6e; text-transform: uppercase; font-size: 11.5px; }
+  .dds-sp-signoff-name { font-size: 11.5px; color: #334155; margin-top: 2px; }
+
+  @media print {
+    .dds-sp-overlay { position: static !important; background: #fff !important; overflow: visible !important; }
+    .dds-sp-bar, .dds-sp-zoom-toolbar { display: none !important; }
+    .dds-sp-pages { padding: 0 !important; overflow: visible !important; }
+    .dds-sp-page-scaler { width: 100% !important; height: auto !important; }
+    .dds-sp-preview-page { width: 100% !important; box-shadow: none !important; transform: none !important; }
+  }
+`;
+
+function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
+  const computeFitScale = () => {
+    const availW = Math.max(300, window.innerWidth - 36);
+    return availW >= 794 ? 1 : +(availW / 794).toFixed(2);
+  };
+
+  const [zoomScale, setZoomScale] = useState(computeFitScale);
+  const [isAutoFit, setIsAutoFit] = useState(true);
+  const [pageHeight, setPageHeight] = useState(0);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const pageRef = useRef(null);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (isAutoFit) setZoomScale(computeFitScale());
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [isAutoFit]);
+
+  useEffect(() => {
+    if (!pageRef.current) return;
+    const measure = () => setPageHeight(pageRef.current?.scrollHeight || 0);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(pageRef.current);
+    return () => ro.disconnect();
+  }, [record]);
+
+  const handleOpenPdf = async () => {
+    if (!pageRef.current) return;
+    setGeneratingPdf(true);
+    try {
+      const el = pageRef.current;
+      const prevTransform = el.style.transform;
+      el.style.transform = "none";
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+      });
+      el.style.transform = prevTransform;
+
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeightMm = pdf.internal.pageSize.getHeight();
+      const imgWidth = pageWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      const imgData = canvas.toDataURL("image/png");
+
+      let heightLeft = imgHeight;
+      let position = 0;
+      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeightMm;
+
+      while (heightLeft > 2) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeightMm;
+      }
+
+      const blobUrl = pdf.output("bloburl");
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      console.error("Failed to generate PDF:", err);
+      window.print();
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  return (
+    <div className="dds-sp-overlay">
+      <style id="dds-summary-preview-styles">{SUMMARY_PREVIEW_CSS}</style>
+
+      {/* ── Top Action Bar ── */}
+      <div className="dds-sp-bar dds-no-print">
+        <div className="dds-sp-bar-left">
+          <button type="button" className="dds-sp-btn dds-sp-btn-back" onClick={onClose}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M19 12H5" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            Back
+          </button>
+          <div>
+            <div className="dds-sp-bar-title">Dialysis Discharge Summary Preview</div>
+            <div className="dds-sp-bar-sub">
+              {record.name || "—"}&nbsp;&nbsp;·&nbsp;&nbsp;UHID: {record.uhid || "—"}
+              {record.ip_number ? `\u00A0\u00A0·\u00A0\u00A0IP No: ${record.ip_number}` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div className="dds-sp-bar-actions">
+          <button
+            type="button"
+            className="dds-sp-btn dds-sp-btn-primary"
+            onClick={handleOpenPdf}
+            disabled={generatingPdf}
+          >
+            {generatingPdf ? (
+              <>
+                <span className="dds-sp-spinner" /> Generating…
+              </>
+            ) : (
+              <>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="12" y1="18" x2="12" y2="12" />
+                  <polyline points="9 15 12 18 15 15" />
+                </svg>
+                Open PDF
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            className="dds-sp-btn dds-sp-btn-primary"
+            onClick={onPrint}
+            disabled={generatingPdf}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <polyline points="6 9 6 2 18 2 18 9" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect x="6" y="14" width="12" height="8" />
+            </svg>
+            Print
+          </button>
+        </div>
+      </div>
+
+      {/* ── Zoom Controls ── */}
+      <div className="dds-sp-zoom-toolbar dds-no-print">
+        <button
+          type="button"
+          className="dds-sp-zoom-btn"
+          onClick={() => {
+            setIsAutoFit(false);
+            setZoomScale((s) => Math.max(0.3, +(s - 0.1).toFixed(2)));
+          }}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className={`dds-sp-zoom-btn ${isAutoFit ? "active" : ""}`}
+          onClick={() => {
+            setIsAutoFit(true);
+            setZoomScale(computeFitScale());
+          }}
+        >
+          Fit Screen
+        </button>
+        <span className="dds-sp-zoom-text">{Math.round(zoomScale * 100)}%</span>
+        <button
+          type="button"
+          className={`dds-sp-zoom-btn ${zoomScale === 1 && !isAutoFit ? "active" : ""}`}
+          onClick={() => {
+            setIsAutoFit(false);
+            setZoomScale(1);
+          }}
+        >
+          100%
+        </button>
+        <button
+          type="button"
+          className="dds-sp-zoom-btn"
+          onClick={() => {
+            setIsAutoFit(false);
+            setZoomScale((s) => Math.min(2.0, +(s + 0.1).toFixed(2)));
+          }}
+        >
+          +
+        </button>
+      </div>
+
+      {/* ── A4 Paper Preview ── */}
+      <div className="dds-sp-pages active" id="dds-print-area" ref={printRef}>
+        <div
+          className="dds-sp-page-scaler"
+          style={{
+            width: Math.round(794 * zoomScale),
+            height: pageHeight ? Math.round(pageHeight * zoomScale) : "auto",
+          }}
+        >
+          <div
+            ref={pageRef}
+            className="dds-sp-preview-page"
+            style={{ transform: `scale(${zoomScale})`, transformOrigin: "top left" }}
+          >
+            <PrintReport record={record} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════════════════════════════
+// PrintReport — SummaryPrint A4 Discharge Summary body
 // ════════════════════════════════════════════════════
 function PrintReport({ record: r }) {
   const hdSessions =
@@ -763,7 +1000,6 @@ function PrintReport({ record: r }) {
           : Array.isArray(r.complications)
             ? r.complications
             : "";
-  const advice = Array.isArray(r.advice_on_discharge) ? r.advice_on_discharge : [];
   const labList =
     Array.isArray(r.lab_reports) && r.lab_reports.length > 0
       ? r.lab_reports
@@ -774,63 +1010,163 @@ function PrintReport({ record: r }) {
           : [];
   const printDate = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
 
+  const insClean = String(r.insurance || "").trim();
+  const docTitle =
+    insClean && !["-", "—", "none", "general", "cash"].includes(insClean.toLowerCase())
+      ? `DIALYSIS DISCHARGE SUMMARY (${insClean.toUpperCase()})`
+      : "DIALYSIS DISCHARGE SUMMARY";
+
+  const DEFAULT_ADVICE_TEXT =
+    "Chronic Kidney Disease: In case of breathlessness, chest pain, fever, decreased urine output, sudden weight gain, swelling of legs, persistent vomiting, or AV fistula/catheter-related complications, contact 0427–2706666 or report to Casualty OP immediately.";
+  const hasArrayAdvice = Array.isArray(r.advice_on_discharge) && r.advice_on_discharge.length > 0;
+  const adviceText = !Array.isArray(r.advice_on_discharge)
+    ? (String(r.advice_on_discharge || "").trim() || DEFAULT_ADVICE_TEXT)
+    : "";
+
   return (
-    <div className="rpt-page">
+    <div className="dds-sp-outer-border">
+      <img src={SummaryHead} alt="Hospital Header" className="dds-sp-header-img" />
+      <div className="dds-sp-doc-title">{docTitle}</div>
 
-      {/* ── Header ── */}
-      <div className="rpt-header">
-        <div className="rpt-header-icon">🩺</div>
-        <div style={{ flex: 1 }}>
-          <div className="rpt-dept">Nephrology Department</div>
-          <div className="rpt-title">Dialysis Discharge Summary</div>
-        </div>
-        <div style={{ textAlign: "right", fontSize: 11, color: "rgba(255,255,255,.75)", lineHeight: 1.6 }}>
-          <div>Printed: {printDate}</div>
-          <div>UHID: <strong style={{ color: "#fff" }}>{r.uhid}</strong></div>
-        </div>
+      <div className="dds-sp-info-grid">
+        <SpInfoRow label="Name" value={r.name || "—"} />
+        <SpInfoRow
+          label="Age / Gender"
+          value={`${r.age ? `${r.age} Yrs` : "—"} / ${String(r.gender || "—").toUpperCase()}`}
+        />
+        <SpInfoRow label="UHID" value={r.uhid || "—"} />
+        <SpInfoRow label="Consultant" value={r.consultant || "—"} />
+        <SpInfoRow label={r.ip_number ? "IP No" : "ID No"} value={r.ip_number || r.id_no || "—"} />
+        <SpInfoRow label="First Dialysis" value={fmt(r.date_of_first_dialysis)} />
+        <SpInfoRow label="Address" value={r.address || "—"} />
+        <SpInfoRow label="Last Dialysis" value={fmt(r.date_of_last_dialysis)} />
+        <SpInfoRow label="Insurance" value={r.insurance || "—"} />
+        <SpInfoRow label="Next HD" value={fmt(r.next_hd_session_on?.$date || r.next_hd_session_on)} />
       </div>
 
-      {/* ── Patient Information ── */}
-      <div className="rpt-card">
-        <div className="rpt-card-head">👤 Patient Information</div>
-        <div className="rpt-card-body">
-          <div className="rpt-grid-3" style={{ marginBottom: 12 }}>
-            <Field label="Full Name" value={r.name} />
-            <Field label="Age" value={r.age ? `${r.age} years` : "—"} />
-            <Field label="Gender" value={r.gender} />
-          </div>
-          <div className="rpt-grid-3" style={{ marginBottom: 12 }}>
-            <Field label="UHID" value={r.uhid} />
-            <Field label="Consultant" value={r.consultant} />
-            <Field label="ICD" value={r.icd || r.id_no} />
-          </div>
-          <div className="rpt-grid-2" style={{ marginBottom: 12 }}>
-            <Field label="Insurance" value={r.insurance || "—"} />
-          </div>
-          <Field label="Address" value={r.address} />
+      {r.icd && (
+        <div className="dds-sp-icd">
+          <span className="dds-sp-icd-label">ICD :</span>
+          <span>{r.icd}</span>
         </div>
+      )}
+
+      <div className="dds-sp-page-no-bar">
+        <span>Printed: {printDate}</span>
       </div>
 
-      {/* ── Diagnosis ── */}
-      <div className="rpt-card">
-        <div className="rpt-card-head">🏥 Diagnosis</div>
-        <div className="rpt-card-body">
-          <div className="rpt-grid-2" style={{ marginBottom: 10 }}>
-            <Field label="Date of First Dialysis" value={fmt(r.date_of_first_dialysis)} />
-            <Field label="Date of Last Dialysis" value={fmt(r.date_of_last_dialysis)} />
+      <div className="dds-sp-body">
+        <div className="dds-sp-section">
+          <div className="dds-sp-section-title">Dialysis Period</div>
+          <div className="dds-sp-section-content">
+            {`Date of First Dialysis : ${fmt(r.date_of_first_dialysis)}\nDate of Last Dialysis  : ${fmt(r.date_of_last_dialysis)}`}
           </div>
-          <Field label="Primary Diagnosis" value={r.diagnosis} />
         </div>
-      </div>
 
-      {/* ── Blood Investigations (Diagnostic Laboratory Reports Across Dates) ── */}
-      {labList.length > 0 && (
-        <div className="rpt-card">
-          <div className="rpt-card-head">🧪 Blood Investigations & Laboratory Reports</div>
-          <div className="rpt-card-body" style={{ padding: 0 }}>
-            <table className="rpt-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }}>
+        {r.consultant && (
+          <div className="dds-sp-section">
+            <div className="dds-sp-section-title">Consultant</div>
+            <div className="dds-sp-section-content">{r.consultant}</div>
+          </div>
+        )}
+
+        {r.diagnosis && (
+          <div className="dds-sp-section">
+            <div className="dds-sp-section-title">Diagnosis</div>
+            <div className="dds-sp-section-content">{r.diagnosis}</div>
+          </div>
+        )}
+
+        {typeof hdSessions === "string" ? (
+          hdSessions.trim() ? (
+            <div className="dds-sp-section">
+              <div className="dds-sp-section-title">HD Sessions</div>
+              <div className="dds-sp-section-content">{hdSessions}</div>
+            </div>
+          ) : null
+        ) : (
+          Array.isArray(hdSessions) && hdSessions.length > 0 && (() => {
+            const standardKeys = new Set(["session_no", "date", "bp_pre_hd", "bp_post_hd", "weight_gain", "uf_removed", "complications", "is_custom", "_id"]);
+            const customHdColumns = Array.from(
+              new Set(hdSessions.flatMap((s) => Object.keys(s).filter((k) => !standardKeys.has(k) && !k.startsWith("_"))))
+            );
+            return (
+              <div className="dds-sp-section">
+                <div className="dds-sp-section-title">HD Sessions</div>
+                <table className="dds-sp-table">
+                  <thead>
+                    <tr>
+                      <th>Session</th>
+                      <th>Date</th>
+                      <th>BP Pre-HD</th>
+                      <th>BP Post-HD</th>
+                      <th>Weight Gain</th>
+                      <th>UF Removed</th>
+                      <th>Complications</th>
+                      {customHdColumns.map((col) => <th key={col}>{col}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hdSessions.map((s, i) => (
+                      <tr key={i}>
+                        <td style={{ fontWeight: 700, color: "#1a3a6e" }}>{s.session_no}</td>
+                        <td>{fmt(s.date)}</td>
+                        <td>{s.bp_pre_hd || "—"}</td>
+                        <td>{s.bp_post_hd || "—"}</td>
+                        <td>{s.weight_gain || "—"}</td>
+                        <td>{s.uf_removed || "—"}</td>
+                        <td>{s.complications || "—"}</td>
+                        {customHdColumns.map((col) => <td key={col}>{s[col] || "—"}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()
+        )}
+
+        {typeof complications === "string" ? (
+          complications.trim() ? (
+            <div className="dds-sp-section">
+              <div className="dds-sp-section-title">Complications During HD</div>
+              <div className="dds-sp-section-content">{complications}</div>
+            </div>
+          ) : null
+        ) : (
+          Array.isArray(complications) && complications.length > 0 && (
+            <div className="dds-sp-section">
+              <div className="dds-sp-section-title">Complications During HD</div>
+              <table className="dds-sp-table">
+                <thead>
+                  <tr>
+                    <th>Complication</th>
+                    <th>Date</th>
+                    <th>IV / Oral</th>
+                    <th>Medications</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {complications.map((c, i) => (
+                    <tr key={i}>
+                      <td style={{ fontWeight: 600 }}>{c.type || "—"}</td>
+                      <td>{fmt(c.date)}</td>
+                      <td>{c.medication_type || "—"}</td>
+                      <td>{c.medications || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+
+        {labList.length > 0 && (
+          <div className="dds-sp-section">
+            <div className="dds-sp-section-title">Blood Investigations & Laboratory Reports</div>
+            <table className="dds-sp-table">
               <thead>
-                <tr style={{ background: "#f8fafc" }}>
+                <tr>
                   <th style={{ width: "22%" }}>Test Name</th>
                   <th style={{ width: "20%" }}>Parameter</th>
                   <th style={{ width: "16%" }}>Observed Value</th>
@@ -844,54 +1180,22 @@ function PrintReport({ record: r }) {
                   const params =
                     Array.isArray(t.parameters) && t.parameters.length > 0
                       ? t.parameters
-                      : [
-                        {
-                          name: t.testname || "Result",
-                          value: t.value || "-",
-                          unit: t.unit || "",
-                          reference_range: t.reference_range || "-",
-                        },
-                      ];
+                      : [{ name: t.testname || "Result", value: t.value || "-", unit: t.unit || "", reference_range: t.reference_range || "-" }];
                   return params.map((p, pIdx) => (
                     <tr key={`${tIdx}-${pIdx}`}>
                       {pIdx === 0 && (
-                        <td
-                          rowSpan={params.length}
-                          style={{
-                            fontWeight: 700,
-                            verticalAlign: "top",
-                            background: "#fafafa",
-                            borderRight: "1px solid #e2e8f0",
-                          }}
-                        >
-                          <div style={{ color: "#0f172a" }}>{t.testname || "Lab Test"}</div>
-                          {t.department && (
-                            <div style={{ fontSize: "9px", color: "#64748b", fontWeight: 400 }}>
-                              {t.department}
-                            </div>
-                          )}
-                          {t.verified_by && (
-                            <div style={{ fontSize: "9px", color: "#0d9488", marginTop: 2 }}>
-                              ✓ {t.verified_by}
-                            </div>
-                          )}
+                        <td rowSpan={params.length} style={{ fontWeight: 700, background: "#f4f7fc", color: "#1a3a6e" }}>
+                          <div>{t.testname || "Lab Test"}</div>
+                          {t.department && <div style={{ fontSize: "9.5px", color: "#64748b", fontWeight: 400 }}>{t.department}</div>}
+                          {t.verified_by && <div style={{ fontSize: "9.5px", color: "#1a3a6e", fontWeight: 600, marginTop: 2 }}>✓ {t.verified_by}</div>}
                         </td>
                       )}
-                      <td style={{ color: "#334155" }}>{p.name || "-"}</td>
-                      <td style={{ fontWeight: 700, color: "#0f766e" }}>{p.value || "-"}</td>
-                      <td style={{ color: "#64748b" }}>{p.unit || "-"}</td>
-                      <td style={{ color: "#64748b" }}>{p.reference_range || "-"}</td>
+                      <td>{p.name || "-"}</td>
+                      <td style={{ fontWeight: 700, color: "#1a3a6e" }}>{p.value || "-"}</td>
+                      <td style={{ color: "#475569" }}>{p.unit || "-"}</td>
+                      <td style={{ color: "#475569" }}>{p.reference_range || "-"}</td>
                       {pIdx === 0 && (
-                        <td
-                          rowSpan={params.length}
-                          style={{
-                            verticalAlign: "top",
-                            fontSize: "10px",
-                            color: "#475569",
-                            background: "#fafafa",
-                            borderLeft: "1px solid #e2e8f0",
-                          }}
-                        >
+                        <td rowSpan={params.length} style={{ fontSize: "10.5px", color: "#475569", background: "#f8fafc" }}>
                           {t.test_date || t.date || "—"}
                         </td>
                       )}
@@ -901,166 +1205,51 @@ function PrintReport({ record: r }) {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── HD Sessions ── */}
-      {typeof hdSessions === "string" ? (
-        hdSessions.trim() ? (
-          <div className="rpt-card">
-            <div className="rpt-card-head">💉 HD Sessions</div>
-            <div className="rpt-card-body">
-              <div style={{ whiteSpace: "pre-line", fontSize: "0.85rem", color: "#334155", lineHeight: 1.6 }}>
-                {hdSessions}
-              </div>
-            </div>
+        {r.condition_on_discharge && (
+          <div className="dds-sp-section">
+            <div className="dds-sp-section-title">Condition on Discharge</div>
+            <div className="dds-sp-section-content">{r.condition_on_discharge}</div>
           </div>
-        ) : null
-      ) : (Array.isArray(hdSessions) && hdSessions.length > 0 && (() => {
-        const standardKeys = new Set(["session_no", "date", "bp_pre_hd", "bp_post_hd", "weight_gain", "uf_removed", "complications", "is_custom", "_id"]);
-        const customHdColumns = Array.from(
-          new Set(
-            hdSessions.flatMap((s) =>
-              Object.keys(s).filter((k) => !standardKeys.has(k) && !k.startsWith("_"))
-            )
-          )
-        );
-        return (
-          <div className="rpt-card">
-            <div className="rpt-card-head">💉 HD Sessions Log</div>
-            <div className="rpt-card-body">
-              <div style={{ overflowX: "auto" }}>
-                <table className="rpt-table">
-                  <thead>
-                    <tr>
-                      <th>Session</th>
-                      <th>Date</th>
-                      <th>BP Pre-HD</th>
-                      <th>BP Post-HD</th>
-                      <th>Weight Gain</th>
-                      <th>UF Removed</th>
-                      <th>Complications</th>
-                      {customHdColumns.map((col) => (
-                        <th key={col}>{col}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hdSessions.map((s, i) => (
-                      <tr key={i}>
-                        <td style={{ fontWeight: 700, color: "#0f766e", fontFamily: "'DM Mono',monospace" }}>{s.session_no}</td>
-                        <td>{fmt(s.date)}</td>
-                        <td>{s.bp_pre_hd || "—"}</td>
-                        <td>{s.bp_post_hd || "—"}</td>
-                        <td>{s.weight_gain || "—"}</td>
-                        <td>{s.uf_removed || "—"}</td>
-                        <td>{s.complications || "—"}</td>
-                        {customHdColumns.map((col) => (
-                          <td key={col}>{s[col] || "—"}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        );
-      })())}
+        )}
 
-      {/* ── Complications ── */}
-      {typeof complications === "string" ? (
-        complications.trim() ? (
-          <div className="rpt-card">
-            <div className="rpt-card-head">⚠️ Complications During HD</div>
-            <div className="rpt-card-body">
-              <div style={{ whiteSpace: "pre-line", fontSize: "0.85rem", color: "#334155", lineHeight: 1.6 }}>
-                {complications}
-              </div>
-            </div>
-          </div>
-        ) : null
-      ) : (Array.isArray(complications) && complications.length > 0 && (
-        <div className="rpt-card">
-          <div className="rpt-card-head">⚠️ Complications During HD</div>
-          <div className="rpt-card-body">
-            <table className="rpt-table">
-              <thead>
-                <tr>
-                  <th>Complication</th>
-                  <th>Date</th>
-                  <th>IV / Oral</th>
-                  <th>Medications</th>
-                </tr>
-              </thead>
-              <tbody>
-                {complications.map((c, i) => (
-                  <tr key={i}>
-                    <td style={{ fontWeight: 600 }}>{c.type || "—"}</td>
-                    <td>{fmt(c.date)}</td>
-                    <td>{c.medication_type || "—"}</td>
-                    <td>{c.medications || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="dds-sp-section">
+          <div className="dds-sp-section-title">Advice on Discharge</div>
+          <div className="dds-sp-section-content">
+            {hasArrayAdvice
+              ? r.advice_on_discharge.map((a, i) => `${i + 1}. ${typeof a === "string" ? a : a.text || "—"}`).join("\n")
+              : adviceText}
           </div>
         </div>
-      ))}
 
-      {/* ── Advice on Discharge ── */}
-      {(Array.isArray(r.advice_on_discharge) ? r.advice_on_discharge.length > 0 : Boolean(r.advice_on_discharge)) && (
-        <div className="rpt-card">
-          <div className="rpt-card-head">📋 Advice on Discharge</div>
-          <div className="rpt-card-body">
-            {Array.isArray(r.advice_on_discharge) ? (
-              <ul className="rpt-advice-list">
-                {r.advice_on_discharge.map((a, i) => (
-                  <li key={i}>{typeof a === "string" ? a : a.text || "—"}</li>
-                ))}
-              </ul>
-            ) : (
-              <p style={{ fontSize: 12.5, color: "#1e293b", lineHeight: 1.6, whiteSpace: "pre-line" }}>{r.advice_on_discharge || "—"}</p>
-            )}
+        <div className="dds-sp-section">
+          <div className="dds-sp-section-title">Next HD Session</div>
+          <div className="dds-sp-section-content" style={{ fontWeight: 700, color: "#1a3a6e" }}>
+            Scheduled On : {fmt(r.next_hd_session_on?.$date || r.next_hd_session_on)}
           </div>
         </div>
-      )}
 
-      {/* ── Next HD Session ── */}
-      <div className="rpt-card">
-        <div className="rpt-card-head">📅 Next HD Session</div>
-        <div className="rpt-card-body">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 22 }}>📆</span>
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: ".05em" }}>Scheduled On</div>
-              <div style={{ fontSize: 17, fontWeight: 700, color: "#0f766e", marginTop: 2 }}>
-                {fmt(r.next_hd_session_on?.$date || r.next_hd_session_on)}
-              </div>
-            </div>
+        <div className="dds-sp-end-marker">*** END OF REPORT ***</div>
+
+        <div className="dds-sp-signoff">
+          <div className="dds-sp-signoff-box">
+            <div className="dds-sp-signoff-sigspace" />
+            <div className="dds-sp-signoff-line">Consultant Signature</div>
+            {r.consultant && <div className="dds-sp-signoff-name">{r.consultant}</div>}
           </div>
         </div>
       </div>
-
-      {/* ── Footer ── */}
-      <div className="rpt-footer">
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-          <div style={{ height: 42 }} />
-          <div className="rpt-sig-line">Consultant Signature</div>
-          <div style={{ fontSize: 11, color: "#94a3b8" }}>{r.consultant || ""}</div>
-        </div>
-      </div>
-
     </div>
   );
 }
 
-// ── tiny helper ──────────────────────────────────────
-function Field({ label, value }) {
+function SpInfoRow({ label, value }) {
   return (
-    <div className="rpt-field">
-      <div className="rpt-field-label">{label}</div>
-      <div className="rpt-field-value">{value || "—"}</div>
+    <div className="dds-sp-info-row">
+      <span className="dds-sp-info-label">{label}</span>
+      <span className="dds-sp-info-colon">:</span>
+      <span className="dds-sp-info-value">{value || "—"}</span>
     </div>
   );
 }
