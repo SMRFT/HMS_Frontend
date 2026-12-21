@@ -2165,14 +2165,14 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
   };
 
   const getItemPendingQty = (it, isTransferredDoc = false) => {
-    if (!it || it.deleted_is || it.is_deleted) return 0;
+    if (!it || it.deleted_is || it.is_deleted || String(it.dispatch_status || "").toLowerCase() === "deleted") return 0;
     const reqQ = Number(it.requested_qty ?? it.qty ?? it.quantity ?? 0);
     const dispQ = Number(it.dispatched_qty ?? 0);
-    if (isTransferredDoc) {
-      return Math.max(0, Number((reqQ - dispQ).toFixed(3)));
-    }
     const subQ = Number(it.substituted_qty ?? 0);
     const delQ = Number(it.deleted_qty ?? 0);
+    if (isTransferredDoc) {
+      return Math.max(0, Number((reqQ - dispQ - subQ - delQ).toFixed(3)));
+    }
     const transQ = Number(it.transferred_qty ?? 0);
     return Math.max(0, Number((reqQ - subQ - delQ - Math.max(dispQ, transQ)).toFixed(3)));
   };
@@ -4536,7 +4536,7 @@ const MedicineChart = ({ onConvertToBill, onCountChange, refreshTrigger, activeT
                                 </td>
                                 <td style={{ fontSize: "0.73rem", color: "#64748b" }}>{requestedTime}</td>
                                 <td style={{ textAlign: "center" }}>
-                                  {!isBilled && pendingQty > 0 && (() => {
+                                  {!isBilled && pendingQty > 0 && String(item.dispatch_status || "").toLowerCase() !== "deleted" && !item.is_deleted && !item.deleted_is && (() => {
                                     const lockState = getDeleteLockState(item.ward_request_date || patient.ward_request_date || patient.created_date);
                                     return (
                                       <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
