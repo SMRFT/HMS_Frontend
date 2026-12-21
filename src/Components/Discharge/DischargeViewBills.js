@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import apiRequest from "../../Auth/apiRequest";
 import styled, { keyframes } from "styled-components";
 import DischargeBillPrintModal from "./DischargeBillPrintModal";
+import DischargeReceiptModal from "./DischargeReceiptModal";
 
 // ─── Design tokens ─────────────────────────────────────────────────────────────
 const T = {
@@ -366,6 +367,7 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
 
   // Modals state
   const [printBill,  setPrintBill]  = useState(null);
+  const [receiptBill, setReceiptBill] = useState(null);
   const [cancelBill, setCancelBill] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -1099,6 +1101,11 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
             <DI onClick={() => { setOpenMenu(null); handleOpenPrint(b, "NORMAL"); }}>
               🖨️ Print Bill
             </DI>
+            {!isCanc && (
+              <DI onClick={() => { setOpenMenu(null); setReceiptBill(b); }}>
+                🧾 Print Receipt
+              </DI>
+            )}
             {(b.is_insurance_bill || b.insurance_bill_number) && String(b.customer_type || b.patient_details?.customer_type || "").toUpperCase().includes("INSURANCE") && (
               <DI onClick={() => { setOpenMenu(null); handleOpenPrint(b, "INSURANCE_CLAIM"); }}>
                 🛡️ Insurance Print Bill
@@ -1211,6 +1218,13 @@ const ViewBills = ({ onEditBill, onRefreshTrigger, autoPrintBill }) => {
         defaultViewMode={printBill?.defaultViewMode || "NORMAL"}
         onClose={() => setPrintBill(null)}
         doctors={doctors}
+      />
+
+      {/* ── Discharge Receipt Modal ── */}
+      <DischargeReceiptModal
+        isOpen={Boolean(receiptBill)}
+        bill={receiptBill}
+        onClose={() => setReceiptBill(null)}
       />
 
     </Card>
