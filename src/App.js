@@ -78,6 +78,7 @@ import InsurancePackages from "./Components/Insurance/InsurancePackages";
 // Discharge
 import DischargeReport from "./Components/Discharge/DischargeReport";
 import DischargeBilling from "./Components/Discharge/DischargeBilling";
+import GatePass from "./Components/Discharge/GatePass";
 import MRDTracking from "./Components/MRD/MRDTracking";
 import GRNAnalysis from "./Components/InventoryMaster/GRNAnalysis";
 import GRNReceive from "./Components/InventoryMaster/GRNReceive";
@@ -693,6 +694,7 @@ function App() {
       "/AssetMaintenanceRequest": "Asset Maintenance Request",
       "/AssetMaintenanceApproval": "Asset Maintenance Request Approval",
       "/DischargeBilling": "Discharge Billing",
+      "/GatePass": "Patient Gate Pass",
       "/DoctorReport": "Doctor Day/Month Report",
       "/pharmacytabs": "OP Pharmacy Tabs",
       "/ShiftBasisReport": "Shift Basis Report",
@@ -1233,6 +1235,16 @@ function App() {
                     path="/DischargeBilling"
                     element={<DischargeBilling />}
                   />
+                )}
+              {hasPagePermission(
+                "/GatePass",
+                allowedActions,
+                dynamicPermissions,
+              ) && (
+                  <>
+                    <Route path="/GatePass" element={<GatePass />} />
+                    <Route path="/gatepass" element={<GatePass />} />
+                  </>
                 )}
 
               {/* Insurance */}

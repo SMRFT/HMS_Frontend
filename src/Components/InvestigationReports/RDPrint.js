@@ -2,6 +2,27 @@ import React, { useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
 
+const cleanDoctorText = (val) => {
+  const s = String(val ?? "").trim();
+  if (
+    !s ||
+    s === "—" ||
+    s === "-" ||
+    s.toLowerCase() === "null" ||
+    s.toLowerCase() === "undefined"
+  ) {
+    return "";
+  }
+  return s;
+};
+
+const getReferredByDisplay = (row, fallback = "") =>
+  cleanDoctorText(row?.referredByName) ||
+  cleanDoctorText(row?.referredBy) ||
+  cleanDoctorText(row?.doctorName) ||
+  cleanDoctorText(row?.doctor) ||
+  fallback;
+
 // ─── Animations ───────────────────────────────────────────────────────────────
 
 const fadeIn = keyframes`
@@ -859,7 +880,7 @@ const printTATHTML = (rows, fromDate, toDate, billTypeLabel, filterLabel) => {
                     <span class="bill-no">${r.investBillNo || "-"}</span>
                     <span class="bill-dt">${fmtDate(r.investBillDate)}</span>
                   </td>
-                  <td><span class="ref">${r.referredBy || "-"}</span></td>
+                  <td><span class="ref">${getReferredByDisplay(r, "-")}</span></td>
                   <td><span class="badge ${payCls}">${payLbl}</span></td>
                   <td>${timeCell(r.report?.patientIn_DateTime, r.report?.scan_started_DateTime, r.report?.approved_date, r.report?.dispatch_DateTime)}</td>
                   <td>
@@ -1487,7 +1508,7 @@ const printRadiologyReportHTML = (row) => {
         <span>UHID: <strong>${row.uhid || "—"}</strong></span>
         <span>Bill No: <strong>${row.investBillNo || "—"}</strong></span>
         <span>Date: <strong>${fmt(row.investBillDate)}</strong></span>
-        ${row.referredBy ? `<span>Ref by: <strong>${row.referredBy}</strong></span>` : ""}
+        ${getReferredByDisplay(row) ? `<span>Ref by: <strong>${getReferredByDisplay(row)}</strong></span>` : ""}
       </div>
 
       <!-- ── ANC Details ── -->
@@ -1872,7 +1893,7 @@ const RDPrint = () => {
 
                         {/* Referred By */}
                         <PTd alt={i % 2 === 1}>
-                          {r.referredBy ? (
+                          {getReferredByDisplay(r) ? (
                             <span
                               style={{
                                 fontSize: "0.75rem",
@@ -1880,7 +1901,7 @@ const RDPrint = () => {
                                 fontWeight: 600,
                               }}
                             >
-                              👨‍⚕️ {r.referredBy}
+                              👨‍⚕️ {getReferredByDisplay(r)}
                             </span>
                           ) : (
                             <span style={{ color: "#bbb" }}>—</span>

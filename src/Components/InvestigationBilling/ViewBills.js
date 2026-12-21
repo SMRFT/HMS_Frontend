@@ -35,6 +35,32 @@ import {
 const ROW_CHUNK = 100; // rows rendered per "page" while scrolling
 const SEARCH_DEBOUNCE_MS = 300; // wait before filtering on keystrokes
 
+const sortOptionsAlphabetically = (options) =>
+  [...options].sort((a, b) =>
+    String(a?.label || "")
+      .trim()
+      .localeCompare(String(b?.label || "").trim(), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
+  );
+
+const prioritizePrefixOptions = (options, query) => {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return options;
+  return [...options].sort((a, b) => {
+    const aStarts = String(a?.label || "").trim().toLowerCase().startsWith(q) ? 0 : 1;
+    const bStarts = String(b?.label || "").trim().toLowerCase().startsWith(q) ? 0 : 1;
+    return aStarts - bStarts;
+  });
+};
+
+const labelFilterOption = (option, inputValue) => {
+  const q = String(inputValue || "").trim().toLowerCase();
+  if (!q) return true;
+  return String(option?.label || "").trim().toLowerCase().includes(q);
+};
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 export const isBillDeleted = (bill) =>
   Boolean(
@@ -92,6 +118,30 @@ export const isBillRefunded = (bill) =>
       bill.paymentStatus === "Sales Refunded" ||
       bill.paymentStatus === "Sales Returned"),
   );
+
+export const isPackageBill = (bill) =>
+  Boolean(
+    bill &&
+      (bill.package_id ||
+        String(bill.billTypeNo || "").trim().toUpperCase() === "PACK" ||
+        String(bill.billType || "").trim().toUpperCase() === "PACK" ||
+        String(bill.bill_name || "").trim().toUpperCase().includes("PACK")),
+  );
+
+const getPackageRefundAmount = (bill) => {
+  if (!bill) return 0;
+  if (
+    bill.finalPrice !== undefined &&
+    bill.finalPrice !== null &&
+    bill.finalPrice !== "" &&
+    !isNaN(parseFloat(bill.finalPrice))
+  ) {
+    return Math.max(0, parseFloat(bill.finalPrice));
+  }
+  const tot = parseFloat(bill.total || 0);
+  const disc = parseFloat(bill.discount || 0);
+  return Math.max(0, tot - disc);
+};
 
 export const getBillStatus = (bill) => {
   if (isBillDeleted(bill)) return "Deleted";
@@ -1545,47 +1595,51 @@ const BillsReport = () => {
   const [doctors, setDoctors] = useState([]);
 
   const paymentModeOptions = useMemo(
-    () => [
-      { value: "ALL", label: "All Payment Modes" },
-      { value: "Cash", label: "Cash" },
-      { value: "Card", label: "Card" },
-      { value: "Multiple", label: "Multiple" },
-      { value: "Credit", label: "Credit" },
-      { value: "Online", label: "Online" },
-      { value: "Cheque", label: "Cheque" },
-    ],
+    () =>
+      sortOptionsAlphabetically([
+        { value: "ALL", label: "All Payment Modes" },
+        { value: "Cash", label: "Cash" },
+        { value: "Card", label: "Card" },
+        { value: "Multiple", label: "Multiple" },
+        { value: "Credit", label: "Credit" },
+        { value: "Online", label: "Online" },
+        { value: "Cheque", label: "Cheque" },
+      ]),
     [],
   );
 
   const statusOptions = useMemo(
-    () => [
-      { value: "Paid", label: "Paid" },
-      { value: "Pending", label: "Pending" },
-      { value: "Deleted", label: "Deleted" },
-      { value: "Delete Initiated", label: "Delete Initiated" },
-      { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
-      { value: "Partially Refunded", label: "Partially Refunded" },
-      { value: "Sales Refunded", label: "Sales Refunded" },
-      { value: "Cancelled", label: "Cancelled" },
-    ],
+    () =>
+      sortOptionsAlphabetically([
+        { value: "Paid", label: "Paid" },
+        { value: "Pending", label: "Pending" },
+        { value: "Deleted", label: "Deleted" },
+        { value: "Delete Initiated", label: "Delete Initiated" },
+        { value: "Sales Refund Initiated", label: "Sales Refund Initiated" },
+        { value: "Partially Refunded", label: "Partially Refunded" },
+        { value: "Sales Refunded", label: "Sales Refunded" },
+        { value: "Cancelled", label: "Cancelled" },
+      ]),
     [],
   );
 
   const billTypeOptions = useMemo(() => {
-    return billTypes.map((b) => ({
-      value: String(b.bill_type),
-      label: b.bill_name,
-    }));
+    return sortOptionsAlphabetically(
+      billTypes.map((b) => ({
+        value: String(b.bill_type),
+        label: String(b.bill_name || "").trim(),
+      })),
+    );
   }, [billTypes]);
 
   const doctorOptions = useMemo(() => {
-    return [
+    return sortOptionsAlphabetically([
       { value: "SELF", label: "SELF" },
       ...doctors.map((d) => ({
         value: String(d.employeeId),
-        label: d.employeeName,
+        label: String(d.employeeName || "").trim(),
       })),
-    ];
+    ]);
   }, [doctors]);
   const [fromDate, setFromDate] = useState(dayjs());
   const [toDate, setToDate] = useState(dayjs());
@@ -1608,6 +1662,26 @@ const BillsReport = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [billTypeSearch, setBillTypeSearch] = useState("");
+  const [doctorSearch, setDoctorSearch] = useState("");
+  const [statusSearch, setStatusSearch] = useState("");
+  const [paymentModeSearch, setPaymentModeSearch] = useState("");
+
+  const displayedBillTypeOptions = useMemo(
+    () => prioritizePrefixOptions(billTypeOptions, billTypeSearch),
+    [billTypeOptions, billTypeSearch],
+  );
+  const displayedDoctorOptions = useMemo(
+    () => prioritizePrefixOptions(doctorOptions, doctorSearch),
+    [doctorOptions, doctorSearch],
+  );
+  const displayedStatusOptions = useMemo(
+    () => prioritizePrefixOptions(statusOptions, statusSearch),
+    [statusOptions, statusSearch],
+  );
+  const displayedPaymentModeOptions = useMemo(
+    () => prioritizePrefixOptions(paymentModeOptions, paymentModeSearch),
+    [paymentModeOptions, paymentModeSearch],
+  );
   const [actionsBill, setActionsBill] = useState(null);
   const [visibleCount, setVisibleCount] = useState(ROW_CHUNK);
 
@@ -1627,6 +1701,9 @@ const BillsReport = () => {
     setSearchTerm("");
     setDebouncedSearch("");
     setBillTypeSearch("");
+    setDoctorSearch("");
+    setStatusSearch("");
+    setPaymentModeSearch("");
   };
 
   // Print modal state — { bill, isEstimate }
@@ -1859,7 +1936,9 @@ const BillsReport = () => {
       firstName: [bill.firstName, bill.middleName].filter(Boolean).join(" "),
       ageType: bill.age_type || bill.ageType || "Y",
       billType: bill.bill_name || bill.billType || bill.billTypeNo || "",
-      item: Array.isArray(bill.item) ? bill.item : [],
+      item: (Array.isArray(bill.item) ? bill.item : []).filter(
+        (it) => String(it?.status || "").trim().toLowerCase() !== "cancelled",
+      ),
       isDuplicate: true,
     };
   };
@@ -1871,6 +1950,12 @@ const BillsReport = () => {
     }
     if (isBillDeletePending(bill)) {
       toast.warning("Delete is pending approval in Dept BUD Report.");
+      return;
+    }
+    if (isBillRefundInitiated(bill)) {
+      toast.warning(
+        "Refund is pending approval in Dept BUD Report. Printing is disabled until approved.",
+      );
       return;
     }
     const isCash =
@@ -1965,7 +2050,11 @@ const BillsReport = () => {
   };
   const handleRefund = (bill) => {
     setRefundBill({ ...bill });
-    setRefundSelected([]);
+    if (isPackageBill(bill) && Array.isArray(bill.item)) {
+      setRefundSelected(bill.item.map((_, i) => i));
+    } else {
+      setRefundSelected([]);
+    }
     setRefundRemarks("");
     setRefundRemarksErr(false);
   };
@@ -1978,7 +2067,13 @@ const BillsReport = () => {
     setRefundRemarksErr(false);
   };
 
+  const isRefundPackage = isPackageBill(refundBill);
+
   const toggleRefundItem = (idx) => {
+    if (isRefundPackage) {
+      toggleSelectAll();
+      return;
+    }
     setRefundSelected((prev) =>
       prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx],
     );
@@ -1986,15 +2081,19 @@ const BillsReport = () => {
 
   const toggleSelectAll = () => {
     if (!refundBill) return;
-    const allIdx = refundBill.item.map((_, i) => i);
+    const allIdx = (refundBill.item || []).map((_, i) => i);
     setRefundSelected(refundSelected.length === allIdx.length ? [] : allIdx);
   };
 
   const refundTotal = refundBill
-    ? refundSelected.reduce((sum, idx) => {
-      const it = refundBill.item[idx];
-      return sum + parseFloat(it.price || 0) * parseInt(it.quantity || 1, 10);
-    }, 0)
+    ? isRefundPackage
+      ? refundSelected.length > 0
+        ? getPackageRefundAmount(refundBill)
+        : 0
+      : refundSelected.reduce((sum, idx) => {
+          const it = refundBill.item[idx];
+          return sum + parseFloat(it.price || 0) * parseInt(it.quantity || 1, 10);
+        }, 0)
     : 0;
 
   const handleRefundConfirm = async () => {
@@ -2472,7 +2571,8 @@ const BillsReport = () => {
               }}
               components={{ Option: CheckboxOption }}
               placeholder="Select Bill Type(s)"
-              options={billTypeOptions}
+              options={displayedBillTypeOptions}
+              filterOption={labelFilterOption}
               value={
                 Array.isArray(filters.billType) && filters.billType.length > 0
                   ? billTypeOptions.filter((o) =>
@@ -2502,7 +2602,9 @@ const BillsReport = () => {
               isClearable
               isSearchable
               placeholder="Select Doctor"
-              options={doctorOptions}
+              options={displayedDoctorOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setDoctorSearch(newVal)}
               value={
                 filters.doctor
                   ? doctorOptions.find(
@@ -2527,9 +2629,11 @@ const BillsReport = () => {
             <Label>Status</Label>
             <ReactSelect
               isClearable
-              isSearchable={false}
+              isSearchable
               placeholder="All Statuses"
-              options={statusOptions}
+              options={displayedStatusOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setStatusSearch(newVal)}
               value={
                 filters.status
                   ? statusOptions.find((o) => o.value === filters.status) || null
@@ -2552,9 +2656,11 @@ const BillsReport = () => {
             <Label>Payment Mode</Label>
             <ReactSelect
               isClearable
-              isSearchable={false}
+              isSearchable
               placeholder="All Payment Modes"
-              options={paymentModeOptions}
+              options={displayedPaymentModeOptions}
+              filterOption={labelFilterOption}
+              onInputChange={(newVal) => setPaymentModeSearch(newVal)}
               value={
                 filters.paymentMode && filters.paymentMode !== "ALL"
                   ? paymentModeOptions.find(
@@ -2852,7 +2958,8 @@ const BillsReport = () => {
           const printDisabled =
             isDeleted ||
             (isCash && isEdited && !isEditApproved) ||
-            deletePending;
+            deletePending ||
+            refundInitiated;
 
           const tiles = [
             {
@@ -2863,9 +2970,11 @@ const BillsReport = () => {
                 ? "Disabled (Bill is Deleted)"
                 : deletePending
                   ? "Disabled (Delete pending approval)"
-                  : printDisabled
-                    ? "Disabled (Edit pending approval)"
-                    : "Print or export PDF",
+                  : refundInitiated
+                    ? "Disabled (Refund pending approval)"
+                    : printDisabled
+                      ? "Disabled (Edit pending approval)"
+                      : "Print or export PDF",
               disabled: printDisabled,
               theme: printDisabled
                 ? {
@@ -2887,7 +2996,9 @@ const BillsReport = () => {
                       ? "This bill has been deleted."
                       : deletePending
                         ? "Delete is pending approval in Dept BUD Report."
-                        : "This bill was edited and is awaiting approval in Dept BUD Report. Printing is disabled until approved.",
+                        : refundInitiated
+                          ? "Refund is pending approval in Dept BUD Report. Printing is disabled until approved."
+                          : "This bill was edited and is awaiting approval in Dept BUD Report. Printing is disabled until approved.",
                   );
                   return;
                 }
@@ -3398,6 +3509,31 @@ const BillsReport = () => {
             <RefundModalBody>
               {Array.isArray(refundBill.item) && refundBill.item.length > 0 ? (
                 <>
+                  {isRefundPackage && (
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "8px 12px",
+                        borderRadius: 6,
+                        background: "#f0f9ff",
+                        border: "1px solid #bae6fd",
+                        fontSize: "0.78rem",
+                        color: "#0369a1",
+                        marginBottom: 4,
+                      }}
+                    >
+                      <span>
+                        📦 <strong>Package Bill</strong>
+                        {refundBill.bill_name ? ` (${refundBill.bill_name})` : ""} — Full package refund
+                      </span>
+                      <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
+                        Final Price: ₹ {getPackageRefundAmount(refundBill).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
                   <SelectAllRow>
                     <input
                       type="checkbox"
@@ -3409,37 +3545,57 @@ const BillsReport = () => {
                       htmlFor="refund-select-all"
                       style={{ cursor: "pointer" }}
                     >
-                      Select All ({refundBill.item.length} items)
+                      {isRefundPackage
+                        ? `Select Full Package (${refundBill.item.length} items)`
+                        : `Select All (${refundBill.item.length} items)`}
                     </label>
                   </SelectAllRow>
 
-                  {refundBill.item.map((it, idx) => (
-                    <ItemCheckRow
-                      key={idx}
-                      $checked={refundSelected.includes(idx)}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={refundSelected.includes(idx)}
-                        onChange={() => toggleRefundItem(idx)}
-                      />
-                      <ItemInfo>
-                        <ItemName>{it.itemName}</ItemName>
-                        <ItemMeta>
-                          Qty: {it.quantity || 1}
-                          {it.test_id ? `  ·  Test ID: ${it.test_id}` : ""}
-                          {it.billTypeNo ? `  ·  ${it.billTypeNo}` : ""}
-                        </ItemMeta>
-                      </ItemInfo>
-                      <ItemPrice>
-                        ₹{" "}
-                        {(
-                          parseFloat(it.price || 0) *
-                          parseInt(it.quantity || 1, 10)
-                        ).toFixed(2)}
-                      </ItemPrice>
-                    </ItemCheckRow>
-                  ))}
+                  {refundBill.item.map((it, idx) => {
+                    const itemAmt =
+                      parseFloat(it.price || 0) *
+                      parseInt(it.quantity || 1, 10);
+                    return (
+                      <ItemCheckRow
+                        key={idx}
+                        $checked={refundSelected.includes(idx)}
+                        style={isRefundPackage ? { cursor: "default" } : undefined}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={refundSelected.includes(idx)}
+                          disabled={isRefundPackage}
+                          onChange={() => toggleRefundItem(idx)}
+                        />
+                        <ItemInfo>
+                          <ItemName>{it.itemName}</ItemName>
+                          <ItemMeta>
+                            Qty: {it.quantity || 1}
+                            {it.test_id ? `  ·  Test ID: ${it.test_id}` : ""}
+                            {it.billTypeNo ? `  ·  ${it.billTypeNo}` : ""}
+                          </ItemMeta>
+                        </ItemInfo>
+                        <ItemPrice>
+                          {isRefundPackage && itemAmt === 0 ? (
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                color: "#0369a1",
+                                background: "#e0f2fe",
+                                padding: "2px 7px",
+                                borderRadius: 4,
+                              }}
+                            >
+                              Package Item
+                            </span>
+                          ) : (
+                            `₹ ${itemAmt.toFixed(2)}`
+                          )}
+                        </ItemPrice>
+                      </ItemCheckRow>
+                    );
+                  })}
 
                   <div style={{ marginTop: 4 }}>
                     <Label>
@@ -3466,8 +3622,11 @@ const BillsReport = () => {
 
                   <RefundSummaryBar>
                     <span>
-                      {refundSelected.length} item
-                      {refundSelected.length !== 1 ? "s" : ""} selected
+                      {isRefundPackage
+                        ? refundSelected.length > 0
+                          ? `Full Package (${refundSelected.length} items) selected`
+                          : "No package selected"
+                        : `${refundSelected.length} item${refundSelected.length !== 1 ? "s" : ""} selected`}
                     </span>
                     <RefundTotal>
                       Refund Total: ₹ {refundTotal.toFixed(2)}
@@ -3618,15 +3777,22 @@ const BillsReport = () => {
                     }}
                   >
                     Refund Total: ₹{" "}
-                    {(Array.isArray(r.item) ? r.item : [])
-                      .reduce(
+                    {(() => {
+                      const itemsSum = (Array.isArray(r.item) ? r.item : []).reduce(
                         (s, it) =>
                           s +
                           parseFloat(it.price || 0) *
-                          parseInt(it.quantity || 1, 10),
+                            parseInt(it.quantity || 1, 10),
                         0,
-                      )
-                      .toFixed(2)}
+                      );
+                      const storedRefundPrice = parseFloat(r.refund_finalPrice);
+                      const displayTotal =
+                        !isNaN(storedRefundPrice) &&
+                        (storedRefundPrice > 0 || itemsSum === 0)
+                          ? storedRefundPrice
+                          : itemsSum;
+                      return displayTotal.toFixed(2);
+                    })()}
                   </div>
                 </div>
               ))}

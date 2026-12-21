@@ -355,7 +355,7 @@ const StickyTh = styled(Th)`
   white-space: nowrap;
   box-sizing: border-box;
 
-  @media (max-width: 768px) {
+  @media (max-width: 1400px) {
     ${(p) =>
     p.isPatientName
       ? `
@@ -367,10 +367,11 @@ const StickyTh = styled(Th)`
       box-shadow: 3px 0 6px rgba(0,0,0,0.15) !important;
     `
       : `
-      position: static !important;
+      position: sticky !important;
+      top: 0 !important;
       left: auto !important;
       box-shadow: none !important;
-      z-index: 1 !important;
+      z-index: 10 !important;
     `}
   }
 `;
@@ -386,7 +387,7 @@ const SearchTh = styled.th`
   ${(p) => p.stickyShadow && `box-shadow: 3px 0 5px -1px rgba(0,0,0,0.12);`}
   box-sizing: border-box;
 
-  @media (max-width: 768px) {
+  @media (max-width: 1400px) {
     ${(p) =>
     p.isPatientName
       ? `
@@ -398,10 +399,11 @@ const SearchTh = styled.th`
       box-shadow: 3px 0 6px rgba(0,0,0,0.15) !important;
     `
       : `
-      position: static !important;
+      position: sticky !important;
+      top: 33px !important;
       left: auto !important;
       box-shadow: none !important;
-      z-index: 1 !important;
+      z-index: 10 !important;
     `}
   }
 `;
@@ -414,7 +416,7 @@ const StickyTd = styled(Td)`
   ${(p) => p.stickyShadow && `box-shadow: 3px 0 5px -1px rgba(0,0,0,0.12);`}
   white-space: nowrap;
 
-  @media (max-width: 768px) {
+  @media (max-width: 1400px) {
     ${(p) =>
     p.isPatientName
       ? `
@@ -543,19 +545,134 @@ const EyeSVG = ({ size = 17 }) => (
   </svg>
 );
 
+const HistoryBtn = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #99f6e4;
+  background: rgba(13, 148, 136, 0.08);
+  color: #0f766e;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: transform 0.15s, background 0.15s;
+  &:hover {
+    transform: scale(1.1);
+    background: rgba(13, 148, 136, 0.18);
+  }
+`;
+
+const HistorySVG = ({ size = 14 }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l4 2" />
+  </svg>
+);
+
+const ChevronLeftSVG = ({ size = 16 }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <polyline points="15 18 9 12 15 6" />
+  </svg>
+);
+
+const ChevronRightSVG = ({ size = 16 }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <polyline points="9 18 15 12 9 6" />
+  </svg>
+);
+
+const HistoryNavBar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: linear-gradient(135deg, #f0fdfa 0%, #e0f2f1 100%);
+  border-bottom: 1.5px solid #b2dfdb;
+  flex-wrap: wrap;
+`;
+
+const HistoryNavBtn = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  border: 1.5px solid #00897b;
+  background: white;
+  color: #00695c;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  &:hover:not(:disabled) {
+    background: #00897b;
+    color: white;
+    transform: translateY(-1px);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    border-color: #cbd5e1;
+    color: #94a3b8;
+  }
+`;
+
+const HistoryNavMeta = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+`;
+
 const StickyActionsTh = styled(StickyTh)`
   right: 0;
   text-align: center;
   min-width: 80px;
   box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18);
 
-  @media (max-width: 768px) {
+  @media (max-width: 1400px) {
     position: sticky !important;
-    right: 0 !important;
-    left: auto !important;
     top: 0 !important;
-    z-index: 35 !important;
-    box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18) !important;
+    right: auto !important;
+    left: auto !important;
+    box-shadow: none !important;
+    z-index: 10 !important;
   }
 `;
 
@@ -564,13 +681,13 @@ const StickyActionsSearchTh = styled(SearchTh)`
   min-width: 80px;
   box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18);
 
-  @media (max-width: 768px) {
+  @media (max-width: 1400px) {
     position: sticky !important;
-    right: 0 !important;
-    left: auto !important;
     top: 33px !important;
-    z-index: 35 !important;
-    box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18) !important;
+    right: auto !important;
+    left: auto !important;
+    box-shadow: none !important;
+    z-index: 10 !important;
   }
 `;
 
@@ -580,12 +697,12 @@ const StickyActionsTd = styled(StickyTd)`
   min-width: 80px;
   box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18);
 
-  @media (max-width: 768px) {
-    position: sticky !important;
-    right: 0 !important;
+  @media (max-width: 1400px) {
+    position: static !important;
+    right: auto !important;
     left: auto !important;
-    z-index: 15 !important;
-    box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.18) !important;
+    box-shadow: none !important;
+    z-index: 1 !important;
   }
 `;
 
@@ -2327,6 +2444,27 @@ const cleanReportHtml = (html) => {
     .replace(/\n[ \t]+/g, "\n");
 };
 
+const cleanDoctorText = (val) => {
+  const s = String(val ?? "").trim();
+  if (
+    !s ||
+    s === "—" ||
+    s === "-" ||
+    s.toLowerCase() === "null" ||
+    s.toLowerCase() === "undefined"
+  ) {
+    return "";
+  }
+  return s;
+};
+
+const getReferredByDisplay = (row, fallback = "") =>
+  cleanDoctorText(row?.referredByName) ||
+  cleanDoctorText(row?.referredBy) ||
+  cleanDoctorText(row?.doctorName) ||
+  cleanDoctorText(row?.doctor) ||
+  fallback;
+
 // Soft, print-friendly palette (RGB)
 const PDF_COLORS = {
   ink: [31, 45, 43],
@@ -2452,7 +2590,7 @@ const handlePrintReport = async (row, withLetterpad = true) => {
         label: "Age / Gender",
         value: `${row.age}${row.age_type} / ${row.gender || "N/A"}`,
       },
-      { label: "Referred By", value: row.referredByName || "SELF" },
+      { label: "Referred By", value: getReferredByDisplay(row, "SELF") },
     ];
     const rightDetails = [
       { label: "Billed On", value: billDateFormatted },
@@ -3279,17 +3417,151 @@ const handlePrintReport = async (row, withLetterpad = true) => {
 
 // ─── Preview Modal ────────────────────────────────────────────────────────────
 
-const Modal = ({ row, onClose }) => {
+const ReportPreviewBody = ({ row, showItemChip = false, departmentDisplay = "", billTypeDisplay = "" }) => {
   const report = row.report;
   const sections = useMemo(
     () =>
       buildSectionsFromValueDetails(
         report?.valuedetails,
         report?._titleMap,
-        row.radiology_format?.format_titles, // ← add this
+        row.radiology_format?.format_titles,
       ),
     [report, row.radiology_format],
   );
+  const reportKey = `${row.investBillNo || ""}-${row.item_id || ""}`;
+  const effectiveDepartment =
+    departmentDisplay ||
+    row.department ||
+    row.radiology_format?.department ||
+    billTypeDisplay ||
+    row.billTypeName ||
+    row.billTypeNo ||
+    "—";
+  const effectiveBillType = billTypeDisplay || row.billTypeName || row.billTypeNo || "";
+
+  return (
+    <>
+      <ApprovalBadge approved={report?.is_approved}>
+        {report?.is_approved ? "✓ Approved" : "⏱ Pending Approval"}
+      </ApprovalBadge>
+      <InfoBanner>
+        <InfoChip>
+          <InfoChipLabel>Bill No</InfoChipLabel>
+          <InfoChipValue>{row.investBillNo}</InfoChipValue>
+        </InfoChip>
+        <InfoChip>
+          <InfoChipLabel>Patient</InfoChipLabel>
+          <InfoChipValue style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span>{row.patientName}</span>
+            {row.is_high_risk && (
+              <HighRiskBadge reason={row.high_risk_reason} size="sm" />
+            )}
+          </InfoChipValue>
+        </InfoChip>
+        <InfoChip>
+          <InfoChipLabel>UHID</InfoChipLabel>
+          <InfoChipValue>{row.uhid}</InfoChipValue>
+        </InfoChip>
+        <InfoChip>
+          <InfoChipLabel>IP Number</InfoChipLabel>
+          <InfoChipValue>{row.ipNumber || "—"}</InfoChipValue>
+        </InfoChip>
+        <InfoChip>
+          <InfoChipLabel>Age / Gender</InfoChipLabel>
+          <InfoChipValue>
+            {row.age} {row.age_type} / {row.gender || "N/A"}
+          </InfoChipValue>
+        </InfoChip>
+        {showItemChip && (
+          <>
+            <InfoChip>
+              <InfoChipLabel>Department</InfoChipLabel>
+              <InfoChipValue>
+                {effectiveDepartment}
+                {effectiveBillType &&
+                effectiveBillType.toUpperCase() !== effectiveDepartment.toUpperCase()
+                  ? ` (${effectiveBillType})`
+                  : ""}
+              </InfoChipValue>
+            </InfoChip>
+            <InfoChip>
+              <InfoChipLabel>Item</InfoChipLabel>
+              <InfoChipValue>{row.itemName || "—"}</InfoChipValue>
+            </InfoChip>
+          </>
+        )}
+        <InfoChip>
+          <InfoChipLabel>Referred By</InfoChipLabel>
+          <InfoChipValue>{getReferredByDisplay(row, "—")}</InfoChipValue>
+        </InfoChip>
+        <InfoChip>
+          <InfoChipLabel>Report Date</InfoChipLabel>
+          <InfoChipValue>
+            {report?.date ? formatDate(report.date) : row.investBillDate ? formatDate(row.investBillDate) : "N/A"}
+          </InfoChipValue>
+        </InfoChip>
+        {report?.slot_DateTime && (
+          <InfoChip>
+            <InfoChipLabel>Slot</InfoChipLabel>
+            <InfoChipValue>
+              {formatSlotDisplay(report.slot_DateTime)}
+            </InfoChipValue>
+          </InfoChip>
+        )}
+        {report?.valuedetails?.device_id?.length > 0 && (
+          <InfoChip>
+            <InfoChipLabel>Device</InfoChipLabel>
+            <InfoChipValue>
+              {report.valuedetails.device_id.join(", ")}
+            </InfoChipValue>
+          </InfoChip>
+        )}
+      </InfoBanner>
+      {getEffectiveHeading(row) && (
+        <HeadingBox>
+          <HeadingHeader>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+              <SectionsTitle>Report Heading</SectionsTitle>
+              {row.report?.heading && String(row.report.heading).trim() ? (
+                <HeadingBadge edited>Edited</HeadingBadge>
+              ) : (
+                <HeadingBadge>From Format</HeadingBadge>
+              )}
+            </div>
+          </HeadingHeader>
+          <HeadingDisplay>{getEffectiveHeading(row)}</HeadingDisplay>
+        </HeadingBox>
+      )}
+      {isANCRow(row) && <ANCDisplayBlock row={row} />}
+      {sections.length > 0 && (
+        <>
+          <SectionsHeader>
+            <SectionsTitle>Scan Findings</SectionsTitle>
+          </SectionsHeader>
+          {sections.map((section, idx) => (
+            <PreviewSectionItem
+              key={`${reportKey}-${section.title_id}-${idx}`}
+              section={section}
+              index={idx}
+            />
+          ))}
+        </>
+      )}
+      <ImpressionBox>
+        <ImpressionTitle>Final Impression / Findings</ImpressionTitle>
+        <ImpressionText
+          dangerouslySetInnerHTML={{
+            __html:
+              report?.impression ||
+              "<em style='color:#bbb'>No impression recorded.</em>",
+          }}
+        />
+      </ImpressionBox>
+    </>
+  );
+};
+
+const Modal = ({ row, onClose }) => {
   return (
     <StyledModalOverlay onClick={onClose}>
       <StyledModalContent onClick={(e) => e.stopPropagation()}>
@@ -3298,104 +3570,205 @@ const Modal = ({ row, onClose }) => {
           <ModalTitle>USG Report Preview</ModalTitle>
         </StyledModalHeader>
         <ModalBody style={{ padding: 0 }}>
-          <ApprovalBadge approved={report?.is_approved}>
-            {report?.is_approved ? "✓ Approved" : "⏱ Pending Approval"}
-          </ApprovalBadge>
-          <InfoBanner>
-            <InfoChip>
-              <InfoChipLabel>Bill No</InfoChipLabel>
-              <InfoChipValue>{row.investBillNo}</InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>Patient</InfoChipLabel>
-              <InfoChipValue style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <span>{row.patientName}</span>
-                {row.is_high_risk && (
-                  <HighRiskBadge reason={row.high_risk_reason} size="sm" />
-                )}
-              </InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>UHID</InfoChipLabel>
-              <InfoChipValue>{row.uhid}</InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>IP Number</InfoChipLabel>
-              <InfoChipValue>{row.ipNumber || "—"}</InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>Age / Gender</InfoChipLabel>
-              <InfoChipValue>
-                {row.age} {row.age_type} / {row.gender || "N/A"}
-              </InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>Referred By</InfoChipLabel>
-              <InfoChipValue>{row.referredBy || "—"}</InfoChipValue>
-            </InfoChip>
-            <InfoChip>
-              <InfoChipLabel>Report Date</InfoChipLabel>
-              <InfoChipValue>
-                {report?.date ? formatDate(report.date) : "N/A"}
-              </InfoChipValue>
-            </InfoChip>
-            {report?.slot_DateTime && (
-              <InfoChip>
-                <InfoChipLabel>Slot</InfoChipLabel>
-                <InfoChipValue>
-                  {formatSlotDisplay(report.slot_DateTime)}
-                </InfoChipValue>
-              </InfoChip>
-            )}
-            {report?.valuedetails?.device_id?.length > 0 && (
-              <InfoChip>
-                <InfoChipLabel>Device</InfoChipLabel>
-                <InfoChipValue>
-                  {report.valuedetails.device_id.join(", ")}
-                </InfoChipValue>
-              </InfoChip>
-            )}
-          </InfoBanner>
-          {getEffectiveHeading(row) && (
-            <HeadingBox>
-              <HeadingHeader>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                  <SectionsTitle>Report Heading</SectionsTitle>
-                  {row.report?.heading && String(row.report.heading).trim() ? (
-                    <HeadingBadge edited>Edited</HeadingBadge>
-                  ) : (
-                    <HeadingBadge>From Format</HeadingBadge>
-                  )}
-                </div>
-              </HeadingHeader>
-              <HeadingDisplay>{getEffectiveHeading(row)}</HeadingDisplay>
-            </HeadingBox>
-          )}
-          {isANCRow(row) && <ANCDisplayBlock row={row} />}
-          {sections.length > 0 && (
+          <ReportPreviewBody row={row} />
+        </ModalBody>
+        <ModalFooter>
+          <ModalActionButton
+            bg="linear-gradient(135deg,#00897b,#00695c)"
+            color="white"
+            onClick={onClose}
+          >
+            Close
+          </ModalActionButton>
+        </ModalFooter>
+      </StyledModalContent>
+    </StyledModalOverlay>
+  );
+};
+
+// ─── Report History Modal ─────────────────────────────────────────────────────
+
+const ReportHistoryModal = ({
+  patientRow,
+  reports,
+  currentIndex,
+  loading,
+  billTypes = [],
+  onChangeIndex,
+  onClose,
+}) => {
+  const total = reports.length;
+  const currentRow = reports[currentIndex] || null;
+  const hasMultiple = total > 1;
+  const currentDate =
+    currentRow?.report?.date ||
+    currentRow?.investBillDate ||
+    currentRow?.report?.created_date;
+  const matchedBillTypeLabel =
+    billTypes.find((b) => b.value === currentRow?.billTypeNo)?.label || "";
+  const billTypeDisplay =
+    currentRow?.billTypeName || matchedBillTypeLabel || currentRow?.billTypeNo || "";
+  const departmentDisplay =
+    currentRow?.department ||
+    currentRow?.radiology_format?.department ||
+    billTypeDisplay ||
+    "—";
+
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (hasMultiple && e.key === "ArrowLeft" && currentIndex > 0) {
+        onChangeIndex(currentIndex - 1);
+      } else if (
+        hasMultiple &&
+        e.key === "ArrowRight" &&
+        currentIndex < total - 1
+      ) {
+        onChangeIndex(currentIndex + 1);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [hasMultiple, currentIndex, total, onChangeIndex, onClose]);
+
+  return (
+    <StyledModalOverlay onClick={onClose}>
+      <StyledModalContent onClick={(e) => e.stopPropagation()}>
+        <StyledModalHeader>
+          <ModalIcon>🕒</ModalIcon>
+          <ModalTitle>
+            Report History — {patientRow?.patientName || "Patient"} (UHID:{" "}
+            {patientRow?.uhid || "—"})
+          </ModalTitle>
+        </StyledModalHeader>
+        <ModalBody style={{ padding: 0 }}>
+          {loading ? (
+            <EmptyState style={{ padding: "3rem 1rem" }}>
+              <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>⏳</div>
+              <p>Loading report history...</p>
+            </EmptyState>
+          ) : total === 0 ? (
+            <EmptyState style={{ padding: "3rem 1rem" }}>
+              <div style={{ fontSize: "2.5rem", marginBottom: "0.5rem" }}>📭</div>
+              <p>No reports found for UHID {patientRow?.uhid || "—"}</p>
+            </EmptyState>
+          ) : (
             <>
-              <SectionsHeader>
-                <SectionsTitle>Scan Findings</SectionsTitle>
-              </SectionsHeader>
-              {sections.map((section, idx) => (
-                <PreviewSectionItem
-                  key={`${section.title_id}-${idx}`}
-                  section={section}
-                  index={idx}
+              {hasMultiple ? (
+                <HistoryNavBar>
+                  <HistoryNavBtn
+                    type="button"
+                    disabled={currentIndex <= 0}
+                    title="Previous Date Report"
+                    onClick={() => onChangeIndex(currentIndex - 1)}
+                  >
+                    <ChevronLeftSVG size={16} />
+                    <span>Previous</span>
+                  </HistoryNavBtn>
+
+                  <HistoryNavMeta>
+                    <span
+                      style={{
+                        fontSize: "0.82rem",
+                        fontWeight: 800,
+                        color: "#004d40",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        flexWrap: "wrap",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <span>Report {currentIndex + 1} of {total}</span>
+                      <span
+                        style={{
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: "#00897b",
+                          color: "white",
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        🏥 {departmentDisplay}
+                        {billTypeDisplay &&
+                        billTypeDisplay.toUpperCase() !== departmentDisplay.toUpperCase()
+                          ? ` (${billTypeDisplay})`
+                          : ""}
+                      </span>
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        fontWeight: 600,
+                        color: "#00695c",
+                      }}
+                    >
+                      📅 {currentDate ? formatDate(currentDate) : "N/A"}
+                      {currentRow?.itemName ? ` • ${currentRow.itemName}` : ""}
+                    </span>
+                  </HistoryNavMeta>
+
+                  <HistoryNavBtn
+                    type="button"
+                    disabled={currentIndex >= total - 1}
+                    title="Next Date Report"
+                    onClick={() => onChangeIndex(currentIndex + 1)}
+                  >
+                    <span>Next</span>
+                    <ChevronRightSVG size={16} />
+                  </HistoryNavBtn>
+                </HistoryNavBar>
+              ) : (
+                <HistoryNavBar style={{ justifyContent: "center" }}>
+                  <HistoryNavMeta>
+                    <span
+                      style={{
+                        fontSize: "0.8rem",
+                        fontWeight: 800,
+                        color: "#004d40",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        flexWrap: "wrap",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <span
+                        style={{
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: "#00897b",
+                          color: "white",
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        🏥 {departmentDisplay}
+                        {billTypeDisplay &&
+                        billTypeDisplay.toUpperCase() !== departmentDisplay.toUpperCase()
+                          ? ` (${billTypeDisplay})`
+                          : ""}
+                      </span>
+                      <span>
+                        📅 {currentDate ? formatDate(currentDate) : "N/A"}
+                        {currentRow?.itemName ? ` • ${currentRow.itemName}` : ""}
+                      </span>
+                    </span>
+                  </HistoryNavMeta>
+                </HistoryNavBar>
+              )}
+              {currentRow && (
+                <ReportPreviewBody
+                  row={currentRow}
+                  showItemChip
+                  departmentDisplay={departmentDisplay}
+                  billTypeDisplay={billTypeDisplay}
                 />
-              ))}
+              )}
             </>
           )}
-          <ImpressionBox>
-            <ImpressionTitle>Final Impression / Findings</ImpressionTitle>
-            <ImpressionText
-              dangerouslySetInnerHTML={{
-                __html:
-                  report?.impression ||
-                  "<em style='color:#bbb'>No impression recorded.</em>",
-              }}
-            />
-          </ImpressionBox>
         </ModalBody>
         <ModalFooter>
           <ModalActionButton
@@ -4053,11 +4426,17 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
   const [searchPaymentStatus, setSearchPaymentStatus] = useState("");
   const [searchPaymentMethod, setSearchPaymentMethod] = useState("");
   const [searchScanType, setSearchScanType] = useState("");
+  const [searchItem, setSearchItem] = useState("");
   const [searchCustomerType, setSearchCustomerType] = useState("");
   const [billTypes, setBillTypes] = useState([]);
 
   const [searchSlotStatus, setSearchSlotStatus] = useState("");
   const [actionsRow, setActionsRow] = useState(null);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyPatientRow, setHistoryPatientRow] = useState(null);
+  const [historyReports, setHistoryReports] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(0);
 
   const allowedActions = JSON.parse(
     localStorage.getItem("allowedActions") || "[]",
@@ -4084,6 +4463,59 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
     fetchBillTypes();
   }, [HMSURL]);
 
+  const normalizeInvestigationRow = useCallback(
+    (row, fallbackBillTypeNo) => ({
+      ...row,
+      investBillNo: row.investBillNo,
+      uhid: row.uhid,
+      ipNumber: row.ipNumber,
+      investBillDate: row.investBillDate,
+      item_id: row.item_id ?? "",
+      itemName: row.itemName || "",
+      paymentMethod: row.paymentMethod || "Cash",
+      paymentStatus: row.paymentStatus || "",
+      total: row.total,
+      finalPrice: row.finalPrice,
+      customer_type: row.customer_type || row.customerType || "General",
+      customerType: row.customer_type || row.customerType || "General",
+      company_code: row.company_code || "",
+      company_name: row.company_name || row.insurance_company || "",
+      insurance_company: row.company_name || row.insurance_company || "",
+      billTypeNo: row.billTypeNo || fallbackBillTypeNo,
+      billTypeName: row.billTypeName || "",
+      department: row.department || row.radiology_format?.department || "",
+      patientName:
+        `${row.salutation || ""} ${row.firstName || ""} ${row.middleName ? row.middleName + " " : ""}${row.lastName || ""}`.trim(),
+      age: row.age,
+      age_type: row.age_type,
+      gender: row.gender,
+      address: row.address || "",
+      is_high_risk: Boolean(row.is_high_risk),
+      high_risk_reason: row.high_risk_reason || "",
+      high_risk_date: row.high_risk_date || null,
+      patientType:
+        row.ipNumber &&
+        String(row.ipNumber).trim() !== "" &&
+        String(row.ipNumber).trim() !== "—" &&
+        String(row.ipNumber).trim().toLowerCase() !== "na"
+          ? "IP"
+          : (row.patientType || row.patient_type || "").toUpperCase() === "IP"
+            ? "IP"
+            : "OP",
+      doctor: row.doctor || "",
+      doctorName: row.doctorName || "",
+      referredBy: row.referredBy || "",
+      referredByName: row.referredByName || "",
+      report: row.report || null,
+      hasReport: !!row.hasReport,
+      radiology_type: (row.radiology_format?.type || "").toUpperCase(),
+      scan_type: (row.scan_type || "").toUpperCase(),
+      tat_info: row.tat_info || null,
+      radiology_format: row.radiology_format || null,
+    }),
+    [],
+  );
+
   const fetchData = useCallback(async () => {
     try {
       const params = new URLSearchParams({
@@ -4100,56 +4532,14 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         toast.error(result.error || "Failed to fetch data");
         return;
       }
-      const merged = (result.data || []).map((row) => ({
-        ...row,
-        investBillNo: row.investBillNo,
-        uhid: row.uhid,
-        ipNumber: row.ipNumber,
-        investBillDate: row.investBillDate,
-        item_id: row.item_id ?? "",
-        itemName: row.itemName || "",
-        paymentMethod: row.paymentMethod || "Cash",
-        paymentStatus: row.paymentStatus || "",
-        total: row.total,
-        finalPrice: row.finalPrice,
-        customer_type: row.customer_type || row.customerType || "General",
-        customerType: row.customer_type || row.customerType || "General",
-        company_code: row.company_code || "",
-        company_name: row.company_name || row.insurance_company || "",
-        insurance_company: row.company_name || row.insurance_company || "",
-        billTypeNo: selectedBillType,
-        patientName:
-          `${row.salutation || ""} ${row.firstName || ""} ${row.middleName ? row.middleName + " " : ""}${row.lastName || ""}`.trim(),
-        age: row.age,
-        age_type: row.age_type,
-        gender: row.gender,
-        address: row.address || "",
-        is_high_risk: Boolean(row.is_high_risk),
-        high_risk_reason: row.high_risk_reason || "",
-        high_risk_date: row.high_risk_date || null,
-        patientType:
-          row.ipNumber &&
-            String(row.ipNumber).trim() !== "" &&
-            String(row.ipNumber).trim() !== "—" &&
-            String(row.ipNumber).trim().toLowerCase() !== "na"
-            ? "IP"
-            : (row.patientType || row.patient_type || "").toUpperCase() === "IP"
-              ? "IP"
-              : "OP",
-        referredBy: row.referredBy || "",
-        referredByName: row.referredByName || "",
-        report: row.report || null,
-        hasReport: !!row.hasReport,
-        radiology_type: (row.radiology_format?.type || "").toUpperCase(),
-        scan_type: (row.scan_type || "").toUpperCase(),
-        tat_info: row.tat_info || null,
-        radiology_format: row.radiology_format || null,
-      }));
+      const merged = (result.data || []).map((row) =>
+        normalizeInvestigationRow(row, selectedBillType),
+      );
       setRows(merged);
     } catch {
       toast.error("An unexpected error occurred");
     }
-  }, [HMSURL, selectedBillType, investBillNoFilter, fromDate, toDate]);
+  }, [HMSURL, selectedBillType, investBillNoFilter, fromDate, toDate, normalizeInvestigationRow]);
 
   useEffect(() => {
     fetchData();
@@ -4243,6 +4633,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
     setSearchStatus("");
     setSearchReferredBy("");
     setSearchScanType("");
+    setSearchItem("");
     setSearchCustomerType("");
   };
 
@@ -4265,7 +4656,9 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
   }, [rows]);
 
   const referredByOptions = useMemo(() => {
-    const names = rows.map((r) => r.referredByName).filter(Boolean);
+    const names = rows
+      .map((r) => getReferredByDisplay(r))
+      .filter((name) => name && name.toUpperCase() !== "SELF");
     return [...new Set(names)].sort();
   }, [rows]);
 
@@ -4310,6 +4703,10 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
           (row.customer_type || row.customerType || "General") ===
           searchCustomerType) &&
         (!searchScanType || (row.scan_type || "") === searchScanType) &&
+        (!searchItem ||
+          (row.itemName || "")
+            .toLowerCase()
+            .includes(searchItem.toLowerCase())) &&
         (!searchSlotStatus ||
 
           (() => {
@@ -4318,7 +4715,10 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
               ? !row.report?.slot_DateTime
               : s === searchSlotStatus;
           })()) &&
-        (!searchReferredBy || row.referredByName === searchReferredBy)
+        (!searchReferredBy ||
+          (searchReferredBy === "SELF"
+            ? getReferredByDisplay(row, "SELF").toUpperCase() === "SELF"
+            : getReferredByDisplay(row) === searchReferredBy))
       );
     });
   }, [
@@ -4334,6 +4734,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
     searchPaymentMethod,
     searchCustomerType,
     searchScanType,
+    searchItem,
     searchSlotStatus,
   ]);
 
@@ -4379,7 +4780,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         age_type: row.age_type,
         gender: row.gender,
         investBillDate: row.investBillDate,
-        referredBy: row.referredBy || "",
+        referredBy: getReferredByDisplay(row),
         is_high_risk: row.is_high_risk,
         high_risk_reason: row.high_risk_reason,
       },
@@ -4593,6 +4994,72 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
         : row.report,
     });
     setIsModalOpen(true);
+  };
+
+  const handleOpenHistory = async (row) => {
+    const uhid = String(row?.uhid || "").trim();
+    if (!uhid || uhid.toLowerCase() === "na") {
+      toast.info("No UHID available for this patient.");
+      return;
+    }
+    setHistoryPatientRow(row);
+    setHistoryReports([]);
+    setHistoryIndex(0);
+    setHistoryModalOpen(true);
+    setHistoryLoading(true);
+    try {
+      const params = new URLSearchParams({
+        uhid,
+        billTypeNo: "ALL",
+        only_reported: "true",
+      });
+      const result = await apiRequest(
+        `${HMSURL}investigations/?${params.toString()}`,
+        "GET",
+      );
+      if (!result.success) {
+        toast.error(result.error || "Failed to load report history");
+        return;
+      }
+      const normalized = (result.data || [])
+        .map((item) => {
+          const norm = normalizeInvestigationRow(item, item.billTypeNo || selectedBillType);
+          const formatData = buildTitleMapFromRow(norm);
+          return {
+            ...norm,
+            report: norm.report
+              ? { ...norm.report, _titleMap: formatData.titleMap }
+              : norm.report,
+          };
+        })
+        .filter((r) => r.hasReport);
+
+      normalized.sort((a, b) => {
+        const timeA = new Date(
+          a.report?.date || a.investBillDate || a.report?.created_date || 0,
+        ).getTime();
+        const timeB = new Date(
+          b.report?.date || b.investBillDate || b.report?.created_date || 0,
+        ).getTime();
+        if (timeA !== timeB) return timeA - timeB;
+        return String(a.investBillNo || "").localeCompare(String(b.investBillNo || ""));
+      });
+
+      let startIdx = Math.max(normalized.length - 1, 0);
+      const clickedIdx = normalized.findIndex(
+        (r) =>
+          r.investBillNo === row.investBillNo &&
+          String(r.item_id) === String(row.item_id),
+      );
+      if (clickedIdx !== -1) startIdx = clickedIdx;
+
+      setHistoryReports(normalized);
+      setHistoryIndex(startIdx);
+    } catch {
+      toast.error("Failed to fetch report history");
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const handleViewDicom = async (row) => {
@@ -5002,6 +5469,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                     setSearchBillNo("");
                     setSearchStatus("");
                     setSearchReferredBy("");
+                    setSearchItem("");
                   }}
                 >
                   {billTypes.map((bt) => (
@@ -5152,7 +5620,8 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                       onChange={(e) => setSearchPatient(e.target.value)}
                     />
                   </SearchTh>
-                  <StickyActionsSearchTh sticky />
+                  <SearchTh />
+                  <SearchTh />
                   <SearchTh>
                     <SearchSelect
                       value={searchCustomerType}
@@ -5167,18 +5636,25 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                     </SearchSelect>
                   </SearchTh>
                   <SearchTh>
-                    <SearchSelect
-                      value={searchScanType}
-                      onChange={(e) => setSearchScanType(e.target.value)}
-                    >
-
-                      <option value="">All Types</option>
-                      {scanTypeOptions.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </SearchSelect>
+                    <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                      <SearchInput
+                        placeholder="🔍 Item"
+                        value={searchItem}
+                        onChange={(e) => setSearchItem(e.target.value)}
+                        style={{ minWidth: "120px" }}
+                      />
+                      <SearchSelect
+                        value={searchScanType}
+                        onChange={(e) => setSearchScanType(e.target.value)}
+                      >
+                        <option value="">All Types</option>
+                        {scanTypeOptions.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </SearchSelect>
+                    </div>
                   </SearchTh>
                   <SearchTh />
                   <SearchTh />
@@ -5247,7 +5723,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                       <option value="dispatched">📤 Dispatched</option>
                     </SearchSelect>
                   </SearchTh>
-                  <SearchTh />
+                  <StickyActionsSearchTh sticky />
                 </tr>
               </thead>
               <tbody>
@@ -5282,7 +5758,18 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                       <StickyTd stickyLeft={360} style={{ width: "105px", minWidth: "105px" }}>{row.ipNumber || "—"}</StickyTd>
                       <StickyTd stickyLeft={465} stickyShadow isPatientName style={{ width: "160px", minWidth: "160px", fontWeight: 600, backgroundColor: row.hasReport ? "#f1f8f4" : "#ffffff" }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
-                          <span>{row.patientName}</span>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, width: "100%" }}>
+                            <span>{row.patientName}</span>
+                            {row.uhid && String(row.uhid).trim().toLowerCase() !== "na" && (
+                              <HistoryBtn
+                                type="button"
+                                title={`View report history for UHID ${row.uhid}`}
+                                onClick={() => handleOpenHistory(row)}
+                              >
+                                <HistorySVG size={14} />
+                              </HistoryBtn>
+                            )}
+                          </div>
                           {row.is_high_risk && (
                             <HighRiskBadge reason={row.high_risk_reason} size="sm" />
                           )}
@@ -5354,9 +5841,9 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                       </Td>
                       <Td>{formatDate(row.investBillDate)}</Td>
                       <Td>
-                        {row.referredByName ? (
+                        {getReferredByDisplay(row) ? (
                           <ReferredByBadge>
-                            👨‍⚕️ {row.referredByName}
+                            👨‍⚕️ {getReferredByDisplay(row)}
                           </ReferredByBadge>
                         ) : (
                           <span style={{ color: "#bbb", fontSize: "0.8rem" }}>
@@ -5471,7 +5958,7 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
                   ))
                 ) : (
                   <tr>
-                    <Td colSpan="18" style={{ padding: 0, border: "none" }}>
+                    <Td colSpan="21" style={{ padding: 0, border: "none" }}>
                       <EmptyState>
                         <div
                           style={{ fontSize: "3rem", marginBottom: "0.5rem" }}
@@ -5780,6 +6267,22 @@ const RDList = ({ investBillNo: investBillNoFilter }) => {
           onClose={() => {
             setIsModalOpen(false);
             setSelectedRow(null);
+          }}
+        />
+      )}
+      {historyModalOpen && (
+        <ReportHistoryModal
+          patientRow={historyPatientRow}
+          reports={historyReports}
+          currentIndex={historyIndex}
+          loading={historyLoading}
+          billTypes={billTypes}
+          onChangeIndex={setHistoryIndex}
+          onClose={() => {
+            setHistoryModalOpen(false);
+            setHistoryPatientRow(null);
+            setHistoryReports([]);
+            setHistoryIndex(0);
           }}
         />
       )}

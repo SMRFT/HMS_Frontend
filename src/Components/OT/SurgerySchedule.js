@@ -29,6 +29,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Undo2,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
@@ -826,6 +827,7 @@ const ActionPopover = ({
   onCssdReq,
   onCssdReturn,
   onConfirm,
+  onRevertConfirm,
   onLab,
   onMedicine,
   onImplant,
@@ -848,6 +850,7 @@ const ActionPopover = ({
   const lockPostpone = isConfirmed || isCancelled || isCompleted || isRescheduled;
   const lockReschedule = (!isConfirmed && !isPostponed && !isRescheduled) || isCancelled || isCompleted;
   const lockConfirm = isCancelled || isCompleted;
+  const lockRevertConfirm = !isConfirmed || isCancelled || isCompleted;
   const lockCssd = s.is_pack_request_CSSD && s.is_pack_return_CSSD;
   // Requisitions (Lab, Medicine, Implant) - enabled only when surgery status is Confirmed
   const requestsDisabled = !isConfirmed;
@@ -910,6 +913,14 @@ const ActionPopover = ({
           color: "#ea580c",
           disabled: lockConfirm,
           onClick: onConfirm,
+        },
+        canApprove && {
+          icon: <Undo2 size={18} />,
+          label: "Revert Confirm",
+          subtext: "Change to Scheduled",
+          color: "#d97706",
+          disabled: lockRevertConfirm,
+          onClick: onRevertConfirm,
         },
       ].filter(Boolean),
     },
@@ -2152,6 +2163,9 @@ const SurgerySchedule = () => {
       uhid_no: item.uhid_no || "",
       ip_number: item.ip_number || "",
       patient_name: item.patient_name || "",
+      customer_type: item.customer_type || "",
+      company_name: item.company_name || "",
+      company_code: item.company_code || "",
       is_high_risk: Boolean(item.is_high_risk),
       high_risk_reason: item.high_risk_reason || "",
       address: item.address || "",
@@ -2511,6 +2525,8 @@ const SurgerySchedule = () => {
         s.reference_no,
         s.status,
         s.patient_name,
+        s.customer_type,
+        s.company_name,
         s.ip_number,
         s.surgery_name,
         s.anesthesia_name,
@@ -2700,6 +2716,37 @@ const SurgerySchedule = () => {
     } catch {
       toast.error("Error confirming schedule");
       setIsConfirming(false);
+    }
+  };
+
+  // ── Revert Confirmed status back to Scheduled ─────────────────────────────
+  const handleRevertConfirm = async (item) => {
+    if (!item?.reference_no) return;
+    if (
+      !window.confirm(
+        `Revert confirmation for "${item.reference_no}" — ${item.surgery_name}? Status will be changed to Scheduled.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const result = await apiRequest(
+        `${HMSURL}update_schedule_status/`,
+        "PATCH",
+        {
+          reference_no: item.reference_no,
+          status: "Scheduled",
+          is_active: true,
+        }
+      );
+      if (result.success) {
+        toast.success("Status reverted to Scheduled!");
+        fetchSchedules();
+      } else {
+        toast.error(result.message || "Failed to revert confirmation");
+      }
+    } catch {
+      toast.error("Error reverting confirmation");
     }
   };
 
@@ -4102,10 +4149,44 @@ const SurgerySchedule = () => {
                             </div>
                           </Td>
                           <Td>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <span>{s.patient_name || "—"}</span>
-                              {s.is_high_risk && (
-                                <HighRiskBadge reason={s.high_risk_reason} size="sm" />
+                            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                <span>{s.patient_name || "—"}</span>
+                                {s.is_high_risk && (
+                                  <HighRiskBadge reason={s.high_risk_reason} size="sm" />
+                                )}
+                              </div>
+                              {(s.customer_type || s.company_name) && (
+                                <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                                  {s.customer_type && (
+                                    <span
+                                      style={{
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        padding: "1px 7px",
+                                        borderRadius: 10,
+                                        background: String(s.customer_type).toUpperCase() === "INSURANCE" ? "#eff6ff" : "#f1f5f9",
+                                        color: String(s.customer_type).toUpperCase() === "INSURANCE" ? "#1d4ed8" : "#475569",
+                                        border: `1px solid ${String(s.customer_type).toUpperCase() === "INSURANCE" ? "#bfdbfe" : "#cbd5e1"}`,
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {s.customer_type}
+                                    </span>
+                                  )}
+                                  {s.company_name && (
+                                    <span
+                                      style={{
+                                        fontSize: "0.68rem",
+                                        fontWeight: 600,
+                                        color: "#3b82f6",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      · {s.company_name}
+                                    </span>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </Td>
@@ -4440,6 +4521,12 @@ const SurgerySchedule = () => {
                                   onConfirm={() => {
                                     const target = popoverData || s;
                                     openConfirmModal(target);
+                                    setOpenPopover(null);
+                                    setPopoverData(null);
+                                  }}
+                                  onRevertConfirm={() => {
+                                    const target = popoverData || s;
+                                    handleRevertConfirm(target);
                                     setOpenPopover(null);
                                     setPopoverData(null);
                                   }}
@@ -4890,6 +4977,15 @@ const SurgerySchedule = () => {
                                         uhid: req.uhid,
                                         ipNumber: req.ipNumber,
                                         patient_name: req.patientName,
+                                        age: req.age || "",
+                                        gender: req.gender || "",
+                                        admittingDoctor: req.doctorName || "",
+                                        roomNo: req.wardName || "",
+                                        customerType: req.customerType || "",
+                                        customer_type: req.customerType || "",
+                                        companyName: req.companyName || "",
+                                        company_name: req.companyName || "",
+                                        company_code: req.company_code || "",
                                       },
                                     },
                                   })

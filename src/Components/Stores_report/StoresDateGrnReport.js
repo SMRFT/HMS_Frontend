@@ -433,7 +433,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                                 <thead>
                                     <Tr>
                                         <Th style={{ width: '40px' }}></Th>
-                                        <Th>Invoice Date & Day</Th>
+                                        <Th>GRN Date & Day</Th>
                                         <Th style={{ textAlign: 'center' }}>Total GRNs</Th>
                                         <Th style={{ textAlign: 'center' }}>Suppliers</Th>
                                         <Th style={{ textAlign: 'right' }}>Total Purchases</Th>
@@ -503,7 +503,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
                                                             <Td colSpan={9} style={{ background: '#f8fafc', padding: '16px 24px' }}>
                                                                 {/* GRN Invoices Sub-table */}
                                                                 <div style={{ marginBottom: '10px', fontWeight: '700', color: colors.primary, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                    <FileText size={16} /> Invoices Dated {dayjs(d.date).isValid() ? dayjs(d.date).format('DD-MMM-YYYY') : d.date} ({d.grns?.length || 0} Invoices)
+                                                                    <FileText size={16} /> GRN Dated {dayjs(d.date).isValid() ? dayjs(d.date).format('DD-MMM-YYYY') : d.date} ({d.grns?.length || 0} GRNs)
                                                                 </div>
                                                                 <div style={{ background: '#ffffff', borderRadius: '8px', border: `1px solid ${colors.border}`, overflow: 'hidden', marginBottom: returnCount > 0 ? '16px' : '0' }}>
                                                                     <Table>

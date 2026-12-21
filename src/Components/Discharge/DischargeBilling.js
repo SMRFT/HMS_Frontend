@@ -618,7 +618,7 @@ const BASE = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
 const EMPTY_FORM = {
-  advance_amount: "", sales_return: "", medicines: "", implant_amount: "", taxable: "", non_tax: "",
+  advance_amount: "", sales_return: "", medicines: "", implant_amount: "", package_amount: "", lab_amount: "", taxable: "", non_tax: "",
   gst_amount: "", room_tax: "",
   discount_percent: "", discount_amount: "", disc_reason: "", remarks: "",
   next_visit_date: "",
@@ -669,6 +669,7 @@ const calcTotals = (items, f) => {
   const itemsTotal = items.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
   const medicines = parseFloat(f.medicines) || 0;
   const implantAmount = parseFloat(f.implant_amount) || 0;
+  const packageAmount = parseFloat(f.package_amount) || 0;
   const gstAmount = parseFloat(f.gst_amount) || 0;
   const roomTax = parseFloat(f.room_tax) || 0;
   const taxable = parseFloat(f.taxable) || 0;
@@ -682,8 +683,16 @@ const calcTotals = (items, f) => {
   );
   const effectiveMeds = hasMedItem ? 0 : medicines;
 
-  // Gross Bill Total = Items + Medicines (if not in items table) + Implants + GST + Room Tax + Taxable
-  const grossTotal = itemsTotal + effectiveMeds + implantAmount + gstAmount + roomTax + taxable;
+  // Check if package_amount is already represented in items table (by name, package_name, or matching amount)
+  const hasPkgItem = packageAmount > 0 && items.some(it =>
+    Math.abs((parseFloat(it.amount) || 0) - packageAmount) < 0.01 ||
+    Boolean(String(it.package_name || "").trim()) ||
+    String(it.itemName || it.name || "").trim().toUpperCase().includes("PACKAGE")
+  );
+  const effectivePkg = hasPkgItem ? 0 : packageAmount;
+
+  // Gross Bill Total = Items + Medicines (if not in items table) + Implants + Package (if not in items table) + GST + Room Tax + Taxable
+  const grossTotal = itemsTotal + effectiveMeds + implantAmount + effectivePkg + gstAmount + roomTax + taxable;
 
   const discPct = parseFloat(f.discount_percent) || 0;
   const discAmt = parseFloat(f.discount_amount) || (itemsTotal * discPct / 100);
@@ -691,13 +700,13 @@ const calcTotals = (items, f) => {
 
   const advanceAmount = parseFloat(f.advance_amount) || 0;
   const salesReturn = parseFloat(f.sales_return) || 0;
+  const effectiveSalesReturn = packageAmount > 0 ? 0 : salesReturn;
 
   // Total Charges after discount = grossTotal - totalDisc
   const totalCharges = grossTotal - totalDisc;
 
-  // Net Amount = Total Charges - Advance Amount - Sales Return
-  // (If advance > totalCharges, netAmount will be negative -> Net Amount(Refund))
-  const netAmount = totalCharges - advanceAmount - salesReturn;
+  // Net Amount = Total Charges - Advance Amount - Sales Return (when no package_amount)
+  const netAmount = totalCharges - advanceAmount - effectiveSalesReturn;
 
   return { itemsTotal, totalAmount: grossTotal, grossTotal, discAmt, totalDisc, netAmount, totalCharges };
 };
@@ -733,6 +742,8 @@ const buildPayload = (items, f, totals, status, patient, editReason = "", insura
     sales_return: parseFloat(f.sales_return) || 0,
     medicines_amount: parseFloat(f.medicines) || 0,
     implant_amount: parseFloat(f.implant_amount) || 0,
+    package_amount: parseFloat(f.package_amount) || 0,
+    lab_amount: parseFloat(f.lab_amount) || 0,
     taxable_amount: parseFloat(f.taxable) || 0,
     non_tax_amount: parseFloat(f.non_tax) || totals.totalAmount,
     gst_amount: parseFloat(f.gst_amount) || 0,
@@ -903,6 +914,8 @@ const estToForm = e => ({
   sales_return: String(parseFloat(e.sales_return) || ""),
   medicines: String(parseFloat(e.medicines_amount) || ""),
   implant_amount: String(parseFloat(e.implant_amount) || ""),
+  package_amount: String(parseFloat(e.package_amount) || ""),
+  lab_amount: String(parseFloat(e.lab_amount) || ""),
   taxable: String(parseFloat(e.taxable_amount) || ""),
   non_tax: String(parseFloat(e.non_tax_amount) || ""),
   gst_amount: String(parseFloat(e.gst_amount) || ""),
@@ -1265,6 +1278,24 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           />
         </FinRow>
         <FinRow>
+          <FinLbl title="Package amount (if > 0, print bill displays only package amount)">Package Amount</FinLbl>
+          <Rupee>₹</Rupee>
+          <FinIn
+            value={f.package_amount}
+            onChange={e => onChange("package_amount", e.target.value)}
+            placeholder="0.00"
+          />
+        </FinRow>
+        <FinRow>
+          <FinLbl title="Lab investigation amount">Lab Amount</FinLbl>
+          <Rupee>₹</Rupee>
+          <FinIn
+            value={f.lab_amount}
+            onChange={e => onChange("lab_amount", e.target.value)}
+            placeholder="0.00"
+          />
+        </FinRow>
+        <FinRow>
           <FinLbl title="Advance amount received from patient to be subtracted (-)">
             Advance Amount (-) <span style={{ cursor: "help", fontSize: "0.75rem" }}>ℹ️</span>
           </FinLbl>
@@ -1372,12 +1403,26 @@ const FinancialGrid = ({ f, onChange, totals }) => {
           />
         </FinRow>
         <FinRow>
-          <FinLbl>Disc Reason</FinLbl>
+          <FinLbl>
+            Disc Reason{" "}
+            {((parseFloat(f.discount_percent) || 0) > 0 || (parseFloat(f.discount_amount) || 0) > 0) && (
+              <span style={{ color: "#dc2626", fontWeight: 700 }}>*</span>
+            )}
+          </FinLbl>
           <FinIn
             $align="left"
             value={f.disc_reason}
             onChange={e => onChange("disc_reason", e.target.value)}
-            placeholder="Reason for discount…"
+            placeholder={
+              ((parseFloat(f.discount_percent) || 0) > 0 || (parseFloat(f.discount_amount) || 0) > 0)
+                ? "Reason for discount (required)…"
+                : "Reason for discount…"
+            }
+            style={
+              (((parseFloat(f.discount_percent) || 0) > 0 || (parseFloat(f.discount_amount) || 0) > 0) && !String(f.disc_reason || "").trim())
+                ? { borderColor: "#dc2626" }
+                : undefined
+            }
           />
         </FinRow>
         <FinRow>
@@ -1655,6 +1700,18 @@ const ItemsSection = ({
             <tr><td colSpan={12}><EmptyRow>{disabled ? "Search a patient to load items." : "No items yet — add above."}</EmptyRow></td></tr>
           ) : items.map((item, idx) => {
             const isSelected = selectedKeys.includes(item._key);
+            const upperName = String(item.itemName || item.name || "").trim().toUpperCase();
+            const isLockedChargeRow =
+              upperName === "LAB CHARGES" ||
+              upperName === "LABORATORY CHARGES" ||
+              upperName === "LAB INVESTIGATIONS" ||
+              upperName === "MEDICINE CHARGES" ||
+              upperName === "PHARMACY CHARGES" ||
+              item.billTypeNo === "PHARM01" ||
+              item.source === "hospital_pharmacybilling";
+            const lockedStyle = isLockedChargeRow
+              ? { background: "#f8fafc", color: "#475569", cursor: "not-allowed" }
+              : {};
             return (
               <ITR key={item._key} style={{ background: isSelected ? "#f0fdfa" : "inherit" }}>
                 <ITD $align="center">
@@ -1670,12 +1727,15 @@ const ItemsSection = ({
                   <TInput
                     value={item.itemName}
                     onChange={e => onEdit(item._key, "itemName", e.target.value)}
-                    style={{ fontWeight: 600 }}
+                    readOnly={isLockedChargeRow}
+                    disabled={isLockedChargeRow}
+                    style={{ fontWeight: 600, ...lockedStyle }}
+                    title={isLockedChargeRow ? "Lab/Medicine charges are not editable" : ""}
                   />
                 </ITD>
-                <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} /></ITD>
-                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", e.target.value)} /></ITD>
-                <ITD><TInput $align="right" value={item.discount} onChange={e => onEdit(item._key, "discount", e.target.value)} /></ITD>
+                <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
+                <ITD><TInput $align="right" value={item.rate} onChange={e => onEdit(item._key, "rate", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
+                <ITD><TInput $align="right" value={item.discount} onChange={e => onEdit(item._key, "discount", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD $align="right" style={{ fontWeight: 700, fontSize: "0.8rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>₹{fmt(item.amount)}</ITD>
                 <ITD>
                   <SearchSelect
@@ -1687,14 +1747,18 @@ const ItemsSection = ({
                     onChange={e => onEdit(item._key, "doctor", e.target.value)}
                     placeholder="— Doctor —"
                     height="29px"
+                    disabled={isLockedChargeRow}
                     style={{ width: "100%", minWidth: 0 }}
                   />
                 </ITD>
-                <ITD><TInput $align="right" value={item.doctor_fee || ""} onChange={e => onEdit(item._key, "doctor_fee", e.target.value)} /></ITD>
+                <ITD><TInput $align="right" value={item.doctor_fee || ""} onChange={e => onEdit(item._key, "doctor_fee", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>
                 <ITD>
                   <TInput
                     value={(item.item_description && item.item_description !== item.billTypeNo && item.item_description !== "DIS01" && !String(item.item_description).startsWith("DIS0")) ? item.item_description : ""}
                     onChange={e => onEdit(item._key, "item_description", e.target.value)}
+                    readOnly={isLockedChargeRow}
+                    disabled={isLockedChargeRow}
+                    style={lockedStyle}
                     placeholder="Description…"
                   />
                 </ITD>
@@ -1820,6 +1884,10 @@ const DischargeBilling = () => {
     }
     if (!isInsurancePatient) {
       showToast("Convert to Insurance Bill is only available for Insurance patients", true);
+      return;
+    }
+    if (((parseFloat(form.discount_percent) || 0) > 0 || (parseFloat(form.discount_amount) || 0) > 0) && !String(form.disc_reason || "").trim()) {
+      showToast("Discount reason is mandatory when Discount (%) or Discount (₹) is entered", true);
       return;
     }
     if (!items.length) { showToast("Add at least one item", true); return; }
@@ -2309,6 +2377,16 @@ const DischargeBilling = () => {
         if (norm.implant_amount != null && norm.implant_amount !== "") {
           setForm("implant_amount", String(norm.implant_amount));
         }
+        if (norm.package_amount != null && norm.package_amount !== "") {
+          setForm("package_amount", String(norm.package_amount));
+        }
+        const rawLabArr = Array.isArray(norm.lab_investigations) ? norm.lab_investigations : [];
+        const computedLabAmt = rawLabArr.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0);
+        if (norm.lab_amount != null && norm.lab_amount !== "" && parseFloat(norm.lab_amount) > 0) {
+          setForm("lab_amount", String(norm.lab_amount));
+        } else if (computedLabAmt > 0) {
+          setForm("lab_amount", String(Number(computedLabAmt.toFixed(2))));
+        }
         let baseInvestItems = Array.isArray(res.invest_items) ? [...res.invest_items] : [];
         const medAmt = parseFloat(norm.medicines_amount) || 0;
         const hasMedInRaw = baseInvestItems.some(it => String(it.itemName || it.name || "").trim().toUpperCase() === "MEDICINE CHARGES");
@@ -2375,6 +2453,10 @@ const DischargeBilling = () => {
         : (item.category || p.item_description || "");
       const itemCode = item.code || item.item_code || (item.test_id != null ? String(item.test_id) : "") || (item.sl_no != null ? String(item.sl_no) : "");
       const nabhCode = item.nabh_code || item.nabhCode || "";
+      const resolvedBtNo = item.billTypeNo || (selectedBT.bill_type !== "INSURANCE_PACKAGES" && selectedBT.billTypeNo ? selectedBT.billTypeNo : "DIS01");
+      const resolvedBtType = (item.bill_type != null && item.bill_type !== "" && item.bill_type !== "INSURANCE_PACKAGES")
+        ? item.bill_type
+        : (selectedBT.bill_type != null && selectedBT.bill_type !== "" && selectedBT.bill_type !== "INSURANCE_PACKAGES" ? selectedBT.bill_type : 2);
       return {
         ...p,
         itemName,
@@ -2387,6 +2469,8 @@ const DischargeBilling = () => {
         _baseRate: baseRate,
         rate,
         amount,
+        billTypeNo: resolvedBtNo,
+        bill_type: resolvedBtType,
         package_name: item.package_name || (selectedBT.isInsurance ? selectedBT.bill_name : p.package_name || ""),
         item_description: desc || p.item_description,
       };
@@ -2395,7 +2479,14 @@ const DischargeBilling = () => {
 
   const handleAddItem = () => {
     if (!newItem.itemName.trim()) { showToast("Enter item name first", true); return; }
-    const added = applyWardToItem(newItem, patientWard);
+    const btFallbackNo = (selectedBT.bill_type !== "INSURANCE_PACKAGES" && selectedBT.billTypeNo) ? selectedBT.billTypeNo : "DIS01";
+    const btFallbackType = (selectedBT.bill_type != null && selectedBT.bill_type !== "" && selectedBT.bill_type !== "INSURANCE_PACKAGES") ? selectedBT.bill_type : 2;
+    const withBt = {
+      ...newItem,
+      billTypeNo: newItem.billTypeNo && newItem.billTypeNo !== "DIS01" ? newItem.billTypeNo : btFallbackNo,
+      bill_type: (newItem.bill_type != null && newItem.bill_type !== "" && newItem.bill_type !== 2) ? newItem.bill_type : btFallbackType,
+    };
+    const added = applyWardToItem(withBt, patientWard);
     const rawName = String(added.itemName || "").trim().toUpperCase();
     const rateVal = parseFloat(added.rate) || 0;
     const isAccom = Boolean(
@@ -2704,9 +2795,14 @@ const DischargeBilling = () => {
 
         // Other pending investigations / procedures / laundry / kits / consultations
         const invBillNo = String(inv.invest_bill_no || "").trim();
+        const invDoc = String(inv.doctor || "").trim().toUpperCase();
         const exists = next.some(it => {
           const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
           if (itNameU !== invNameU) return false;
+          if (inv.source === "hospital_surgeryschedule_doctor") {
+            const itDoc = String(it.doctor || "").trim().toUpperCase();
+            if (itDoc !== invDoc) return false;
+          }
           const itBillNo = String(it.invest_bill_no || "").trim();
           if (invBillNo && itBillNo && invBillNo === itBillNo) return true;
           return Math.abs((parseFloat(it.amount) || 0) - invAmt) < 0.01;
@@ -2764,11 +2860,21 @@ const DischargeBilling = () => {
     String(patient?.billing_status || "").trim().toLowerCase() === "billed"
   );
 
+  const validateDiscountReason = () => {
+    const hasDiscount = (parseFloat(form.discount_percent) || 0) > 0 || (parseFloat(form.discount_amount) || 0) > 0;
+    if (hasDiscount && !String(form.disc_reason || "").trim()) {
+      showToast("Discount reason is mandatory when Discount (%) or Discount (₹) is entered", true);
+      return false;
+    }
+    return true;
+  };
+
   // ── Save / Update Estimate ─────────────────────────────────────────────────
   const handleSaveEstimate = () => {
     if (!patient) { showToast("Search a patient first", true); return; }
     if (isAlreadyBilled) { showToast("Cannot save as Estimate once already Billed", true); return; }
     if (!items.length) { showToast("Add at least one item", true); return; }
+    if (!validateDiscountReason()) return;
     executeSave("estimate", "");
   };
 
@@ -2784,6 +2890,7 @@ const DischargeBilling = () => {
       return;
     }
     if (!items.length) { showToast("Add at least one item", true); return; }
+    if (!validateDiscountReason()) return;
     if (String(editingEst?.status || "").trim().toLowerCase() === "paid") {
       showToast("Paid bills cannot be edited", true);
       return;

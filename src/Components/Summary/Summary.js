@@ -1654,6 +1654,12 @@ const Summary = () => {
   const canDelete = allowedActions.includes("HMS-P-SUMD-RW");
   const canPrelimApprove = allowedActions.includes("HMS-P-SUMPA-RW");
   const canApprove = allowedActions.includes("HMS-P-SUMA-RW");
+  const canRevertApproval = allowedActions.includes("HMS-P-SUMRA-RW");
+
+  const [revertApprovalTarget, setRevertApprovalTarget] = useState(null);
+  const [revertFinalChecked, setRevertFinalChecked] = useState(false);
+  const [revertPrelimChecked, setRevertPrelimChecked] = useState(false);
+  const [revertingApproval, setRevertingApproval] = useState(false);
 
   const [noteFields, setNoteFields] = useState([]);
   const [sidebarSearch, setSidebarSearch] = useState("");
@@ -3961,6 +3967,60 @@ const Summary = () => {
       });
     } else {
       Swal.fire("Error", "Error approving summary: " + (r.error || "Unknown error"), "error");
+    }
+  };
+
+  const openRevertApprovalModal = (summary) => {
+    if (!summary) return;
+    const hasFinal = Boolean(summary.approve);
+    const hasPrelim = Boolean(summary.preliminary_approve);
+    setRevertApprovalTarget(summary);
+    if (hasFinal && hasPrelim) {
+      setRevertFinalChecked(false);
+      setRevertPrelimChecked(false);
+    } else {
+      setRevertFinalChecked(hasFinal);
+      setRevertPrelimChecked(!hasFinal && hasPrelim);
+    }
+  };
+
+  const handleRevertApprovalSubmit = async () => {
+    if (!revertApprovalTarget) return;
+    const ipNo = revertApprovalTarget.ipNo;
+    const hasFinal = Boolean(revertApprovalTarget.approve);
+
+    if (!revertFinalChecked && !revertPrelimChecked) {
+      Swal.fire("Selection Required", "Please select at least one approval to revert.", "warning");
+      return;
+    }
+    if (revertPrelimChecked && hasFinal && !revertFinalChecked) {
+      Swal.fire(
+        "Validation Error",
+        "Please revert Final Approval before or together with Preliminary Approval.",
+        "warning"
+      );
+      return;
+    }
+
+    setRevertingApproval(true);
+    const r = await apiRequest(
+      `${HMSURL}revert-approval-summary/${encodeURIComponent(ipNo)}/`,
+      "PATCH",
+      {
+        revert_final: revertFinalChecked,
+        revert_preliminary: revertPrelimChecked,
+      }
+    );
+    setRevertingApproval(false);
+
+    if (r.success) {
+      setRevertApprovalTarget(null);
+      setRevertFinalChecked(false);
+      setRevertPrelimChecked(false);
+      Swal.fire("Reverted!", r.data?.message || "Approval reverted successfully!", "success");
+      await refreshSummaries();
+    } else {
+      Swal.fire("Error", r.error || "Failed to revert approval", "error");
     }
   };
 
@@ -6750,6 +6810,77 @@ const Summary = () => {
                       );
                     })()}
 
+                    {/* 3b. Revert Approval */}
+                    {canRevertApproval && (() => {
+                      const s = actionsModalSummary;
+                      const isDeleted = s.is_active === false;
+                      const hasFinal = Boolean(s.approve);
+                      const hasPrelim = Boolean(s.preliminary_approve);
+                      const hasAnyApproval = hasFinal || hasPrelim;
+                      const locked = isDeleted || !hasAnyApproval;
+                      return (
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => {
+                            setActionsModalSummary(null);
+                            openRevertApprovalModal(s);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 12,
+                            padding: "14px 16px",
+                            borderRadius: 10,
+                            border: `1.5px solid ${locked ? "#e2e8f0" : "#fed7aa"}`,
+                            background: locked ? "#f8fafc" : "#fff7ed",
+                            color: locked ? "#94a3b8" : "#c2410c",
+                            cursor: locked ? "not-allowed" : "pointer",
+                            opacity: locked ? 0.6 : 1,
+                            transition: "all 0.15s ease",
+                            textAlign: "left",
+                          }}
+                          title={
+                            isDeleted
+                              ? "Deleted summaries cannot revert approval"
+                              : !hasAnyApproval
+                                ? "No approvals to revert"
+                                : "Revert Final and/or Preliminary Approval"
+                          }
+                        >
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 8,
+                              background: locked ? "#e2e8f0" : "rgba(234, 88, 12, 0.15)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              color: locked ? "#94a3b8" : "#ea580c",
+                              flexShrink: 0,
+                            }}
+                          >
+                            <RotateCcw size={18} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Revert Approval</div>
+                            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                              {isDeleted
+                                ? "Locked (Deleted)"
+                                : !hasAnyApproval
+                                  ? "Not approved yet"
+                                  : hasFinal && hasPrelim
+                                    ? "Revert final / prelim approval"
+                                    : hasFinal
+                                      ? "Revert final approval"
+                                      : "Revert preliminary approval"}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })()}
+
                     {/* 4. Delete / Revert */}
                     {canDelete && (
                       actionsModalSummary.is_active === false ? (
@@ -6858,6 +6989,236 @@ const Summary = () => {
                   onClick={() => setActionsModalSummary(null)}
                 >
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── REVERT APPROVAL MODAL (Multiselect Final & Preliminary Approval) ── */}
+        {revertApprovalTarget && (
+          <div
+            style={S.overlay}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !revertingApproval) {
+                setRevertApprovalTarget(null);
+              }
+            }}
+          >
+            <div style={{ ...S.modalBox, width: "min(540px, 94vw)", borderRadius: 14 }}>
+              <div style={S.modalHead}>
+                <span style={S.modalTitle}>
+                  <RotateCcw size={17} /> Revert Approval
+                </span>
+                <button
+                  type="button"
+                  style={S.modalClose}
+                  disabled={revertingApproval}
+                  onClick={() => setRevertApprovalTarget(null)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: 16 }}>
+                {/* Summary Info */}
+                <div
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 10,
+                    padding: "12px 14px",
+                    fontSize: 12.5,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <span style={{ color: "#64748b", fontWeight: 600 }}>Patient: </span>
+                    <strong style={{ color: "#0f172a" }}>{revertApprovalTarget.patient || "—"}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b", fontWeight: 600 }}>IP No: </span>
+                    <strong style={{ color: "#0f766e" }}>{revertApprovalTarget.ipNo}</strong>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 12.5, color: "#475569", lineHeight: 1.45 }}>
+                  {revertApprovalTarget.approve && revertApprovalTarget.preliminary_approve
+                    ? "Both Final Approval and Preliminary Approval are active. Select Final Approval alone, or select both to revert together. Once Final Approval is reverted, Preliminary Approval can also be reverted separately."
+                    : "Select the approval to revert for this summary:"}
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {revertApprovalTarget.approve && (() => {
+                    const approverName =
+                      resolveEmpName(revertApprovalTarget.approved_by, revertApprovalTarget.approved_by_name) ||
+                      "System";
+                    return (
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 12,
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          border: `1.5px solid ${revertFinalChecked ? "#ea580c" : "#cbd5e1"}`,
+                          background: revertFinalChecked ? "#fff7ed" : "#ffffff",
+                          cursor: "pointer",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={revertFinalChecked}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setRevertFinalChecked(checked);
+                            if (!checked && revertApprovalTarget.approve) {
+                              setRevertPrelimChecked(false);
+                            }
+                          }}
+                          style={{
+                            marginTop: 3,
+                            width: 16,
+                            height: 16,
+                            accentColor: "#ea580c",
+                            cursor: "pointer",
+                          }}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                            <span style={{ fontWeight: 700, fontSize: 13.5, color: "#0f172a" }}>
+                              Final Approval
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: "#15803d",
+                                background: "#dcfce7",
+                                padding: "2px 8px",
+                                borderRadius: 12,
+                              }}
+                            >
+                              Approved
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: "#334155", marginTop: 4 }}>
+                            Approved By: <strong style={{ color: "#0f766e" }}>{approverName}</strong>
+                          </div>
+                          {revertApprovalTarget.approve_time && (
+                            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                              {fmtDateTime(revertApprovalTarget.approve_time)}
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })()}
+
+                  {revertApprovalTarget.preliminary_approve && (() => {
+                    const prelimName =
+                      resolveEmpName(
+                        revertApprovalTarget.preliminary_approved_by,
+                        revertApprovalTarget.preliminary_approved_by_name
+                      ) || "—";
+                    const prelimBlocked = Boolean(revertApprovalTarget.approve) && !revertFinalChecked;
+                    return (
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 12,
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          border: `1.5px solid ${revertPrelimChecked ? "#4f46e5" : "#cbd5e1"}`,
+                          background: prelimBlocked
+                            ? "#f8fafc"
+                            : revertPrelimChecked
+                              ? "#eef2ff"
+                              : "#ffffff",
+                          opacity: prelimBlocked ? 0.65 : 1,
+                          cursor: prelimBlocked ? "not-allowed" : "pointer",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={revertPrelimChecked}
+                          disabled={prelimBlocked}
+                          onChange={(e) => setRevertPrelimChecked(e.target.checked)}
+                          style={{
+                            marginTop: 3,
+                            width: 16,
+                            height: 16,
+                            accentColor: "#4f46e5",
+                            cursor: prelimBlocked ? "not-allowed" : "pointer",
+                          }}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                            <span style={{ fontWeight: 700, fontSize: 13.5, color: "#0f172a" }}>
+                              Preliminary Approval
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: "#4338ca",
+                                background: "#e0e7ff",
+                                padding: "2px 8px",
+                                borderRadius: 12,
+                              }}
+                            >
+                              Prelim. Approved
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: "#334155", marginTop: 4 }}>
+                            Prelim. Approved By: <strong style={{ color: "#4338ca" }}>{prelimName}</strong>
+                          </div>
+                          {revertApprovalTarget.preliminary_approve_time && (
+                            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                              {fmtDateTime(revertApprovalTarget.preliminary_approve_time)}
+                            </div>
+                          )}
+                          {prelimBlocked && (
+                            <div style={{ fontSize: 11, color: "#c2410c", fontWeight: 600, marginTop: 4 }}>
+                              Select Final Approval above to revert first or together
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div style={S.modalFoot}>
+                <button
+                  type="button"
+                  style={S.btn("secondary")}
+                  disabled={revertingApproval}
+                  onClick={() => setRevertApprovalTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={revertingApproval || (!revertFinalChecked && !revertPrelimChecked)}
+                  onClick={handleRevertApprovalSubmit}
+                  style={{
+                    ...S.btn("danger"),
+                    background: "#ea580c",
+                    borderColor: "#ea580c",
+                    opacity: revertingApproval || (!revertFinalChecked && !revertPrelimChecked) ? 0.55 : 1,
+                    cursor: revertingApproval || (!revertFinalChecked && !revertPrelimChecked) ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <RotateCcw size={14} />
+                  {revertingApproval ? "Reverting..." : "Revert Selected"}
                 </button>
               </div>
             </div>

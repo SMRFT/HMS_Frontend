@@ -14,6 +14,7 @@ import {
   X,
   AlertCircle,
   ChevronDown,
+  Calendar,
 } from "lucide-react";
 import apiRequest from "../../Auth/apiRequest";
 import PatientSearchModal from "../Common/PatientSearchModal";
@@ -21,17 +22,28 @@ import PatientSearchModal from "../Common/PatientSearchModal";
 const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-const MODULE_OPTIONS = [
+const IP_MODULE_OPTIONS = [
   { value: "Advance", label: "IP Advance", dataKey: "advances" },
   { value: "Pharmacy Billing", label: "Pharmacy Billing", dataKey: "pharmacy_bills" },
   { value: "Investigation Billing", label: "Investigation Billing", dataKey: "investigation_bills" },
   { value: "Discharge Billing", label: "Discharge Billing", dataKey: "discharge_bills" },
 ];
 
-const MODULE_LABEL_MAP = MODULE_OPTIONS.reduce((acc, opt) => {
+const OP_MODULE_OPTIONS = [
+  { value: "OP Consultation", label: "OP Consultation", dataKey: "op_consultation_bills" },
+  { value: "Pharmacy Billing", label: "Pharmacy Billing", dataKey: "pharmacy_bills" },
+  { value: "Investigation Billing", label: "Investigation Billing", dataKey: "investigation_bills" },
+];
+
+const MODULE_LABEL_MAP = [...IP_MODULE_OPTIONS, ...OP_MODULE_OPTIONS].reduce((acc, opt) => {
   acc[opt.value] = opt.label;
   return acc;
 }, {});
+
+const fmtDateDisplay = (ymd) => {
+  const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd || "";
+};
 
 const cleanNum = (val) => {
   const n = Number(val);
@@ -50,6 +62,16 @@ const escapeHtml = (str) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+
+const getVisibleBillItems = (b) => {
+  const raw = Array.isArray(b?.items) ? b.items : [];
+  if (b?.module === "Investigation Billing" && !b?.is_cancelled) {
+    return raw.filter(
+      (it) => String(it?.status || "").trim().toLowerCase() !== "cancelled",
+    );
+  }
+  return raw;
+};
 
 const getStatusBadgeStyle = (statusVal, isCancelled) => {
   if (isCancelled || String(statusVal || "").toLowerCase() === "cancelled") {
@@ -170,6 +192,101 @@ const SearchRow = styled.form`
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+`;
+
+const ModeRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+`;
+
+const ModeTabs = styled.div`
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+
+  button {
+    border: none;
+    background: transparent;
+    padding: 5px 14px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &.active {
+      background: #0f766e;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15);
+    }
+
+    &:hover:not(.active) {
+      color: #0f172a;
+    }
+  }
+`;
+
+const CashOnlyTag = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #15803d;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+`;
+
+const DateFieldGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+
+  .date-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 9px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+
+    &:focus-within {
+      border-color: #0f766e;
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+    }
+
+    span.dt-lbl {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    input[type="date"] {
+      border: none;
+      outline: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #0f172a;
+      background: transparent;
+      cursor: pointer;
+    }
+  }
 `;
 
 const IpInputBox = styled.div`
@@ -552,7 +669,10 @@ const EmptyBox = styled.div`
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function ConsolidatedBillAnalysis() {
   const location = useLocation();
+  const [searchMode, setSearchMode] = useState("ip"); // "ip" | "op"
   const [ipInput, setIpInput] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [data, setData] = useState(null);
@@ -564,7 +684,12 @@ export default function ConsolidatedBillAnalysis() {
   const [categoryFilter, setCategoryFilter] = useState("all"); // all | Cash | Credit
   const [statusFilter, setStatusFilter] = useState("all");
   const [quickSearch, setQuickSearch] = useState("");
-  const [showIpModal, setShowIpModal] = useState(false);
+  const [showPatientModal, setShowPatientModal] = useState(false);
+
+  const activeModuleOptions = useMemo(() => {
+    const activeMode = data?.search_mode || searchMode;
+    return activeMode === "op" ? OP_MODULE_OPTIONS : IP_MODULE_OPTIONS;
+  }, [data, searchMode]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -579,66 +704,157 @@ export default function ConsolidatedBillAnalysis() {
   const toggleModuleOption = (modVal) => {
     setSelectedModules((prev) => {
       const next = prev.includes(modVal) ? prev.filter((m) => m !== modVal) : [...prev, modVal];
-      return next.length === MODULE_OPTIONS.length ? [] : next;
+      return next.length === activeModuleOptions.length ? [] : next;
     });
   };
 
-  const fetchConsolidatedBills = useCallback(async (ipVal) => {
-    const cleanIp = String(ipVal || "").trim();
-    if (!cleanIp) {
-      toast.warning("Please enter an IP Number.");
-      return;
-    }
+  const searchStateRef = useRef({ searchMode, fromDate, toDate });
+  searchStateRef.current = { searchMode, fromDate, toDate };
 
-    setLoading(true);
-    setErrorMsg("");
-    try {
-      const res = await apiRequest(
-        `${HmsBaseUrl}consolidated-bill-analysis/?ip_number=${encodeURIComponent(cleanIp)}`,
-        "GET"
-      );
-      if (res.success && res.data?.success) {
-        setData(res.data);
-        setIpInput(res.data.ip_number || cleanIp);
-      } else {
-        const msg = res.data?.error || res.error || "No records found for this IP Number.";
-        setData(null);
-        setErrorMsg(msg);
+  const fetchConsolidatedBills = useCallback(
+    async (val, overrideMode, overrideFrom, overrideTo) => {
+      const modeToUse = overrideMode || searchStateRef.current.searchMode;
+      const fDate = overrideFrom !== undefined ? overrideFrom : searchStateRef.current.fromDate;
+      const tDate = overrideTo !== undefined ? overrideTo : searchStateRef.current.toDate;
+      const cleanVal = String(val || "").trim();
+
+      if (!cleanVal) {
+        toast.warning(modeToUse === "op" ? "Please enter an OP / UHID Number." : "Please enter an IP Number.");
+        return;
       }
-    } catch (err) {
-      console.error("Consolidated bill analysis fetch error:", err);
-      setData(null);
-      setErrorMsg("Network error while fetching consolidated bills.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      if (fDate && tDate && fDate > tDate) {
+        toast.warning("From Date cannot be later than To Date.");
+        return;
+      }
+
+      setLoading(true);
+      setErrorMsg("");
+      try {
+        const params = new URLSearchParams();
+        params.set("search_type", modeToUse);
+        if (modeToUse === "op") {
+          params.set("uhid", cleanVal);
+          if (fDate) params.set("from_date", fDate);
+          if (tDate) params.set("to_date", tDate);
+        } else {
+          params.set("ip_number", cleanVal);
+        }
+
+        const res = await apiRequest(
+          `${HmsBaseUrl}consolidated-bill-analysis/?${params.toString()}`,
+          "GET"
+        );
+        if (res.success && res.data?.success) {
+          setData(res.data);
+          if (modeToUse === "op") {
+            setIpInput(res.data.uhid || cleanVal);
+            setCategoryFilter("all");
+          } else {
+            setIpInput(res.data.ip_number || cleanVal);
+          }
+          setSelectedModules([]);
+        } else {
+          const msg =
+            res.data?.error ||
+            res.error ||
+            (modeToUse === "op" ? "No records found for this OP / UHID Number." : "No records found for this IP Number.");
+          setData(null);
+          setErrorMsg(msg);
+        }
+      } catch (err) {
+        console.error("Consolidated bill analysis fetch error:", err);
+        setData(null);
+        setErrorMsg("Network error while fetching consolidated bills.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const urlIp = params.get("ip") || params.get("ipNumber") || params.get("ip_number");
-    if (urlIp && urlIp.trim()) {
+    const urlOp = params.get("uhid") || params.get("op") || params.get("opNumber") || params.get("op_number");
+    const urlFrom = params.get("from_date") || params.get("fromDate") || "";
+    const urlTo = params.get("to_date") || params.get("toDate") || "";
+
+    if (urlOp && urlOp.trim()) {
+      setSearchMode("op");
+      setIpInput(urlOp.trim());
+      if (urlFrom) setFromDate(urlFrom);
+      if (urlTo) setToDate(urlTo);
+      fetchConsolidatedBills(urlOp.trim(), "op", urlFrom, urlTo);
+    } else if (urlIp && urlIp.trim()) {
+      setSearchMode("ip");
       setIpInput(urlIp.trim());
-      fetchConsolidatedBills(urlIp.trim());
+      fetchConsolidatedBills(urlIp.trim(), "ip", "", "");
     }
   }, [location.search, fetchConsolidatedBills]);
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    fetchConsolidatedBills(ipInput);
+  const handleModeSwitch = (nextMode) => {
+    if (nextMode === searchMode) return;
+    setSearchMode(nextMode);
+    setIpInput("");
+    setData(null);
+    setErrorMsg("");
+    setSelectedModules([]);
+    setCategoryFilter("all");
+    setStatusFilter("all");
+    setQuickSearch("");
+    setModuleMenuOpen(false);
   };
 
-  const handleIpSelect = (patientObj) => {
-    const pickedIp = patientObj?.ipNumber || patientObj?.ip_number || "";
-    setShowIpModal(false);
-    if (pickedIp) {
-      setIpInput(pickedIp);
-      fetchConsolidatedBills(pickedIp);
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    fetchConsolidatedBills(ipInput, searchMode, fromDate, toDate);
+  };
+
+  const handlePatientSelect = (patientObj) => {
+    setShowPatientModal(false);
+    if (searchMode === "op") {
+      const pickedUhid = patientObj?.uhid || "";
+      if (pickedUhid) {
+        setIpInput(pickedUhid);
+        fetchConsolidatedBills(pickedUhid, "op", fromDate, toDate);
+      }
+    } else {
+      const pickedIp = patientObj?.ipNumber || patientObj?.ip_number || "";
+      if (pickedIp) {
+        setIpInput(pickedIp);
+        fetchConsolidatedBills(pickedIp, "ip", "", "");
+      }
     }
   };
 
-  const allBills = useMemo(() => data?.bills || [], [data]);
+  const allBills = useMemo(() => {
+    if (!data) return [];
+    const seen = new Set();
+    const merged = [];
+    const addList = (arr, defaultModule) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((b, idx) => {
+        if (!b || typeof b !== "object") return;
+        const normalized =
+          defaultModule && !b.module ? { ...b, module: defaultModule } : b;
+        const key =
+          normalized.id ||
+          `${normalized.module || ""}_${normalized.bill_no || ""}_${normalized.date_time || ""}_${idx}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        merged.push(normalized);
+      });
+    };
+    addList(data.bills);
+    addList(data.advances, "Advance");
+    addList(data.op_consultation_bills, "OP Consultation");
+    addList(data.pharmacy_bills, "Pharmacy Billing");
+    addList(data.investigation_bills, "Investigation Billing");
+    addList(data.discharge_bills, "Discharge Billing");
+    return merged;
+  }, [data]);
   const patient = data?.patient || null;
+  const isOpResult = data?.search_mode === "op";
 
   const statusOptions = useMemo(() => {
     const s = new Set();
@@ -662,7 +878,7 @@ export default function ConsolidatedBillAnalysis() {
     if (quickSearch.trim()) {
       const q = quickSearch.trim().toLowerCase();
       list = list.filter((b) => {
-        const itemText = (b.items || []).map((it) => it.name || "").join(" ").toLowerCase();
+        const itemText = getVisibleBillItems(b).map((it) => it.name || "").join(" ").toLowerCase();
         return (
           String(b.bill_no || "").toLowerCase().includes(q) ||
           String(b.module || "").toLowerCase().includes(q) ||
@@ -707,7 +923,7 @@ export default function ConsolidatedBillAnalysis() {
   // ─── One-Click Portrait A4 Print (Repeating Header + Patient Info on Every Page) ───
   const handleOneClickPrint = () => {
     if (!data || !patient) {
-      toast.info("Search an IP number first to print.");
+      toast.info(searchMode === "op" ? "Search an OP / UHID number first to print." : "Search an IP number first to print.");
       return;
     }
 
@@ -729,24 +945,33 @@ export default function ConsolidatedBillAnalysis() {
         ? `Discharged${patient.discharge_bill_no ? ` (${patient.discharge_bill_no})` : ""}`
         : "Admitted";
 
+    const periodLabel =
+      data?.from_date || data?.to_date
+        ? `Period: ${data.from_date ? fmtDateDisplay(data.from_date) : "Start"} to ${data.to_date ? fmtDateDisplay(data.to_date) : "Today"}`
+        : "";
+
     const filterLabelParts = [];
+    if (isOpResult) filterLabelParts.push("OP Cash Bills Only");
+    if (periodLabel) filterLabelParts.push(periodLabel);
     if (selectedModules.length > 0) {
       filterLabelParts.push(
         `Modules: ${selectedModules.map((m) => MODULE_LABEL_MAP[m] || m).join(", ")}`
       );
     }
-    if (categoryFilter !== "all") filterLabelParts.push(`Type: ${categoryFilter} Bills`);
+    if (!isOpResult && categoryFilter !== "all") filterLabelParts.push(`Type: ${categoryFilter} Bills`);
     if (statusFilter !== "all") filterLabelParts.push(`Status: ${statusFilter}`);
     const filterSubline = filterLabelParts.length
-      ? `Filtered View — ${filterLabelParts.join(" | ")}`
-      : "Consolidated IP Statement (Advance • Pharmacy • Investigation • Discharge)";
+      ? `${isOpResult ? "OP Statement" : "Filtered View"} — ${filterLabelParts.join(" | ")}`
+      : isOpResult
+        ? "OP Consultation • Pharmacy • Investigation (Cash Bills Only)"
+        : "Consolidated IP Statement (Advance • Pharmacy • Investigation • Discharge)";
 
     const bodyRowsHtml =
       dateGroupedBills.length === 0
         ? `<tr><td colspan="6" style="text-align:center;padding:24px;">No bills match the selected filters.</td></tr>`
         : dateGroupedBills
-            .map((grp) => {
-              const dateBanner = `
+          .map((grp) => {
+            const dateBanner = `
                 <tr class="date-banner">
                   <td colspan="6">
                     DATE : ${escapeHtml(grp.dateStr)}
@@ -756,14 +981,14 @@ export default function ConsolidatedBillAnalysis() {
                   </td>
                 </tr>`;
 
-              const billsHtml = grp.bills
-                .map((b) => {
-                  const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
-                  const catLabel = b.bill_category === "Credit" ? "CREDIT BILL" : "CASH BILL";
-                  const catBg = b.bill_category === "Credit" ? "#dbeafe" : "#dcfce7";
-                  const catCol = b.bill_category === "Credit" ? "#1d4ed8" : "#15803d";
+            const billsHtml = grp.bills
+              .map((b) => {
+                const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
+                const catLabel = b.bill_category === "Credit" ? "CREDIT BILL" : "CASH BILL";
+                const catBg = b.bill_category === "Credit" ? "#dbeafe" : "#dcfce7";
+                const catCol = b.bill_category === "Credit" ? "#1d4ed8" : "#15803d";
 
-                  const billHeader = `
+                const billHeader = `
                     <tr class="bill-header">
                       <td colspan="6">
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -782,12 +1007,12 @@ export default function ConsolidatedBillAnalysis() {
                       </td>
                     </tr>`;
 
-                  const items = Array.isArray(b.items) ? b.items : [];
-                  const itemsHtml =
-                    items.length > 0
-                      ? items
-                          .map(
-                            (it, i) => `
+                const items = getVisibleBillItems(b);
+                const itemsHtml =
+                  items.length > 0
+                    ? items
+                      .map(
+                        (it, i) => `
                         <tr class="${b.is_cancelled ? "cancelled-item" : ""}">
                           <td class="center">${i + 1}</td>
                           <td>
@@ -799,14 +1024,14 @@ export default function ConsolidatedBillAnalysis() {
                           <td class="num">${fmtAmt(it.discount)}</td>
                           <td class="num"><strong>${fmtAmt(it.amount)}</strong></td>
                         </tr>`
-                          )
-                          .join("")
-                      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No itemized particulars</td></tr>`;
+                      )
+                      .join("")
+                    : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No itemized particulars</td></tr>`;
 
-                  const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
-                  const returnsHtml = refunds
-                    .map(
-                      (rf) => `
+                const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
+                const returnsHtml = refunds
+                  .map(
+                    (rf) => `
                       <tr class="return-row">
                         <td class="center">—</td>
                         <td colspan="4">
@@ -814,10 +1039,15 @@ export default function ConsolidatedBillAnalysis() {
                         </td>
                         <td class="num">-${fmtAmt(rf.refund_amount)}</td>
                       </tr>`
-                    )
-                    .join("");
+                  )
+                  .join("");
 
-                  const billFooter = `
+                const isDisch = b.module === "Discharge Billing";
+                const dischNetBill = b.is_cancelled
+                  ? 0
+                  : Math.max(0, cleanNum(b.gross_amount) - cleanNum(b.discount_amount) - cleanNum(b.return_refund_amount));
+
+                const billFooter = `
                     <tr class="bill-footer">
                       <td colspan="6">
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -830,25 +1060,55 @@ export default function ConsolidatedBillAnalysis() {
                             &nbsp;|&nbsp; Disc: <strong>₹${fmtAmt(b.discount_amount)}</strong>
                             ${cleanNum(b.advance_adjusted) > 0 ? `&nbsp;|&nbsp; Adv Adj: <strong>-₹${fmtAmt(b.advance_adjusted)}</strong>` : ""}
                             ${cleanNum(b.return_refund_amount) > 0 ? `&nbsp;|&nbsp; Ret/Ref: <strong>-₹${fmtAmt(b.return_refund_amount)}</strong>` : ""}
-                            &nbsp;|&nbsp; Net Bill: <strong style="font-size:10pt;">₹${fmtAmt(b.effective_amount)}</strong>
+                            ${isDisch ? `&nbsp;|&nbsp; Net Bill: <strong>₹${fmtAmt(dischNetBill)}</strong>` : ""}
+                            &nbsp;|&nbsp; ${isDisch ? "Amount to be Paid" : "Net Bill"}: <strong style="font-size:10pt;">₹${fmtAmt(b.effective_amount)}</strong>
                           </span>
                         </div>
                       </td>
                     </tr>`;
 
-                  return billHeader + itemsHtml + returnsHtml + billFooter;
-                })
-                .join("");
+                return billHeader + itemsHtml + returnsHtml + billFooter;
+              })
+              .join("");
 
-              return dateBanner + billsHtml;
-            })
-            .join("");
+            return dateBanner + billsHtml;
+          })
+          .join("");
+
+    const printIdFooter = isOpResult ? `OP/UHID: ${patient.uhid}` : `IP: ${patient.ip_number}`;
+    const printTitleId = isOpResult ? patient.uhid : patient.ip_number;
+    const printStmtTitle = isOpResult ? "CONSOLIDATED OP CASH BILL STATEMENT" : "CONSOLIDATED IP BILL STATEMENT";
+    const printPatientBoxHtml = isOpResult
+      ? `
+          <div class="patient-box">
+            <div class="p-row"><span class="p-lbl">Patient Name</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.patient_name)}</span></div>
+            <div class="p-row"><span class="p-lbl">UHID / OP No</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.uhid)}</span></div>
+            <div class="p-row"><span class="p-lbl">Age / Gender</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ageGender)}</span></div>
+            <div class="p-row"><span class="p-lbl">Mobile</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.mobile || "—")}</span></div>
+            <div class="p-row"><span class="p-lbl">Doctor</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.doctor || "—")}</span></div>
+            <div class="p-row"><span class="p-lbl">Patient Type</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ptType)}</span></div>
+            <div class="p-row"><span class="p-lbl">Visit Type</span><span class="p-sep">:</span><span class="p-val">Outpatient (OP) — Cash Bills Only</span></div>
+            <div class="p-row"><span class="p-lbl">Date Range</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(periodLabel ? periodLabel.replace("Period: ", "") : "All Dates")}</span></div>
+          </div>`
+      : `
+          <div class="patient-box">
+            <div class="p-row"><span class="p-lbl">Patient Name</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.patient_name)}</span></div>
+            <div class="p-row"><span class="p-lbl">IP Number</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.ip_number)}</span></div>
+            <div class="p-row"><span class="p-lbl">UHID / OP No</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.uhid)}</span></div>
+            <div class="p-row"><span class="p-lbl">Admission Date</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.admission_date)}</span></div>
+            <div class="p-row"><span class="p-lbl">Age / Gender</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ageGender)}</span></div>
+            <div class="p-row"><span class="p-lbl">Discharge Date</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.discharge_date)}</span></div>
+            <div class="p-row"><span class="p-lbl">Doctor</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.doctor || "—")}</span></div>
+            <div class="p-row"><span class="p-lbl">Room / Bed</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(roomBed)}</span></div>
+            <div class="p-row"><span class="p-lbl">Patient Type</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ptType)}</span></div>
+            <div class="p-row"><span class="p-lbl">Status</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(admStatus)}</span></div>
+          </div>`;
 
     const printHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Consolidated Bill Analysis - ${escapeHtml(patient.ip_number)}</title>
+  <title>Consolidated Bill Analysis - ${escapeHtml(printTitleId)}</title>
   <style>
     @page {
       size: A4 portrait;
@@ -860,7 +1120,7 @@ export default function ConsolidatedBillAnalysis() {
         color: #333;
       }
       @bottom-left {
-        content: "IP: ${escapeHtml(patient.ip_number)} | Printed: ${escapeHtml(new Date().toLocaleString("en-IN"))}";
+        content: "${escapeHtml(printIdFooter)} | Printed: ${escapeHtml(new Date().toLocaleString("en-IN"))}";
         font-family: Arial, Helvetica, sans-serif;
         font-size: 8pt;
         color: #555;
@@ -978,21 +1238,10 @@ export default function ConsolidatedBillAnalysis() {
           <div class="hosp-header">
             <div class="hosp-name">SHANMUGA HOSPITAL LIMITED</div>
             <div class="hosp-sub">51/24, Saradha College Road, Salem - 636007 &nbsp;|&nbsp; CIN: L85110TZ2020PLC033974 &nbsp;|&nbsp; GST: 33ABDCS8326A1ZP</div>
-            <div class="stmt-title">CONSOLIDATED IP BILL STATEMENT</div>
+            <div class="stmt-title">${printStmtTitle}</div>
             <div class="stmt-sub">${escapeHtml(filterSubline)}</div>
           </div>
-          <div class="patient-box">
-            <div class="p-row"><span class="p-lbl">Patient Name</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.patient_name)}</span></div>
-            <div class="p-row"><span class="p-lbl">IP Number</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.ip_number)}</span></div>
-            <div class="p-row"><span class="p-lbl">UHID / OP No</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.uhid)}</span></div>
-            <div class="p-row"><span class="p-lbl">Admission Date</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.admission_date)}</span></div>
-            <div class="p-row"><span class="p-lbl">Age / Gender</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ageGender)}</span></div>
-            <div class="p-row"><span class="p-lbl">Discharge Date</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.discharge_date)}</span></div>
-            <div class="p-row"><span class="p-lbl">Doctor</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(patient.doctor || "—")}</span></div>
-            <div class="p-row"><span class="p-lbl">Room / Bed</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(roomBed)}</span></div>
-            <div class="p-row"><span class="p-lbl">Patient Type</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(ptType)}</span></div>
-            <div class="p-row"><span class="p-lbl">Status</span><span class="p-sep">:</span><span class="p-val">${escapeHtml(admStatus)}</span></div>
-          </div>
+          ${printPatientBoxHtml}
         </th>
       </tr>
       <tr class="col-headers">
@@ -1048,7 +1297,8 @@ export default function ConsolidatedBillAnalysis() {
     const itemRows = [];
     dateGroupedBills.forEach((grp) => {
       grp.bills.forEach((b) => {
-        const items = Array.isArray(b.items) && b.items.length > 0 ? b.items : [{ name: b.bill_type, qty: 1, rate: b.gross_amount, discount: b.discount_amount, amount: b.net_amount }];
+        const visibleItems = getVisibleBillItems(b);
+        const items = visibleItems.length > 0 ? visibleItems : [{ name: b.bill_type, qty: 1, rate: b.gross_amount, discount: b.discount_amount, amount: b.net_amount }];
         items.forEach((it, idx) => {
           itemRows.push({
             Date: grp.dateStr,
@@ -1077,8 +1327,8 @@ export default function ConsolidatedBillAnalysis() {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(itemRows);
     XLSX.utils.book_append_sheet(wb, ws, "Consolidated Datewise Bills");
-    const safeIp = String(patient?.ip_number || ipInput).replace(/[^a-zA-Z0-9_-]/g, "_");
-    XLSX.writeFile(wb, `Consolidated_IP_Bills_${safeIp}.xlsx`);
+    const safeId = String((isOpResult ? patient?.uhid : patient?.ip_number) || ipInput).replace(/[^a-zA-Z0-9_-]/g, "_");
+    XLSX.writeFile(wb, `Consolidated_${isOpResult ? "OP_Cash" : "IP"}_Bills_${safeId}.xlsx`);
   };
 
   return (
@@ -1087,16 +1337,25 @@ export default function ConsolidatedBillAnalysis() {
       <ControlCard className="no-print">
         <TopBar>
           <div className="title-wrap">
-            <h1>Consolidated IP Bill Analysis</h1>
+            <h1>Consolidated Bill Analysis</h1>
             <p>
-              Date-wise itemized Cash &amp; Credit statement for IP Advance, Pharmacy, Investigation, and Discharge Billing
+              {searchMode === "op"
+                ? "Date-wise itemized OP Cash bills across OP Consultation, Pharmacy, and Investigation Billing"
+                : "Date-wise itemized Cash & Credit statement for IP Advance, Pharmacy, Investigation, and Discharge Billing"}
             </p>
           </div>
           <div className="btn-row">
             <Btn
               type="button"
-              onClick={() => fetchConsolidatedBills(patient?.ip_number || ipInput)}
-              disabled={loading || !(patient?.ip_number || ipInput.trim())}
+              onClick={() =>
+                fetchConsolidatedBills(
+                  (isOpResult ? patient?.uhid : patient?.ip_number) || ipInput,
+                  searchMode,
+                  fromDate,
+                  toDate
+                )
+              }
+              disabled={loading || !(ipInput.trim() || (isOpResult ? patient?.uhid : patient?.ip_number))}
             >
               <RefreshCw size={14} /> Refresh
             </Btn>
@@ -1118,12 +1377,38 @@ export default function ConsolidatedBillAnalysis() {
           </div>
         </TopBar>
 
+        <ModeRow>
+          <ModeTabs>
+            <button
+              type="button"
+              className={searchMode === "ip" ? "active" : ""}
+              onClick={() => handleModeSwitch("ip")}
+            >
+              IP Number Search
+            </button>
+            <button
+              type="button"
+              className={searchMode === "op" ? "active" : ""}
+              onClick={() => handleModeSwitch("op")}
+            >
+              OP / UHID Search (Cash Bills Only)
+            </button>
+          </ModeTabs>
+          {searchMode === "op" && (
+            <CashOnlyTag>Cash Bills Only</CashOnlyTag>
+          )}
+        </ModeRow>
+
         <SearchRow onSubmit={handleSearchSubmit}>
           <IpInputBox>
             <Search size={16} className="lead" />
             <input
               type="text"
-              placeholder="Enter IP Number (e.g. IP26/00123 or 123)"
+              placeholder={
+                searchMode === "op"
+                  ? "Enter OP / UHID Number (e.g. S026/00123 or 123)"
+                  : "Enter IP Number (e.g. IP26/00123 or 123)"
+              }
               value={ipInput}
               onChange={(e) => setIpInput(e.target.value)}
               autoFocus
@@ -1144,12 +1429,39 @@ export default function ConsolidatedBillAnalysis() {
             )}
           </IpInputBox>
 
+          {searchMode === "op" && (
+            <DateFieldGroup>
+              <div className="date-box">
+                <Calendar size={14} color="#0f766e" />
+                <span className="dt-lbl">From</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  max={toDate || undefined}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  aria-label="From Date"
+                />
+              </div>
+              <div className="date-box">
+                <Calendar size={14} color="#0f766e" />
+                <span className="dt-lbl">To</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  min={fromDate || undefined}
+                  onChange={(e) => setToDate(e.target.value)}
+                  aria-label="To Date"
+                />
+              </div>
+            </DateFieldGroup>
+          )}
+
           <Btn type="submit" $variant="primary" disabled={loading || !ipInput.trim()}>
             <Search size={15} /> {loading ? "Loading..." : "Get Bills"}
           </Btn>
 
-          <Btn type="button" onClick={() => setShowIpModal(true)}>
-            <Users size={15} /> Search IP Patient
+          <Btn type="button" onClick={() => setShowPatientModal(true)}>
+            <Users size={15} /> {searchMode === "op" ? "Search OP Patient" : "Search IP Patient"}
           </Btn>
         </SearchRow>
 
@@ -1188,7 +1500,7 @@ export default function ConsolidatedBillAnalysis() {
                     <span className="ms-count">({allBills.length})</span>
                   </label>
                   <div className="ms-divider" />
-                  {MODULE_OPTIONS.map((opt) => {
+                  {activeModuleOptions.map((opt) => {
                     const cnt = (data?.[opt.dataKey] || []).length;
                     const checked = selectedModules.includes(opt.value);
                     return (
@@ -1209,11 +1521,15 @@ export default function ConsolidatedBillAnalysis() {
               )}
             </MultiSelectWrap>
 
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-              <option value="all">Cash &amp; Credit (All)</option>
-              <option value="Cash">Cash Bills Only</option>
-              <option value="Credit">Credit Bills Only</option>
-            </select>
+            {!isOpResult ? (
+              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="all">Cash &amp; Credit (All)</option>
+                <option value="Cash">Cash Bills Only</option>
+                <option value="Credit">Credit Bills Only</option>
+              </select>
+            ) : (
+              <CashOnlyTag>OP Cash Bills Only</CashOnlyTag>
+            )}
 
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="all">All Payment Statuses</option>
@@ -1238,7 +1554,7 @@ export default function ConsolidatedBillAnalysis() {
         <div style={{ textAlign: "center", padding: "60px 20px" }}>
           <Spin size="large" />
           <div style={{ marginTop: 12, color: "#475569", fontWeight: 600 }}>
-            Loading consolidated bills for IP {ipInput}...
+            Loading consolidated {searchMode === "op" ? `OP Cash bills for UHID ${ipInput}` : `bills for IP ${ipInput}`}...
           </div>
         </div>
       )}
@@ -1256,10 +1572,19 @@ export default function ConsolidatedBillAnalysis() {
       {!loading && !errorMsg && !data && (
         <EmptyBox>
           <FileText size={32} color="#0f766e" />
-          <h3>Enter an IP Number</h3>
+          <h3>{searchMode === "op" ? "Enter an OP / UHID Number" : "Enter an IP Number"}</h3>
           <p>
-            Enter an IP number above (or click <strong>Search IP Patient</strong>) to view date-wise
-            itemized Advance, Pharmacy, and Investigation Cash &amp; Credit bills ready for one-click portrait print.
+            {searchMode === "op" ? (
+              <>
+                Enter an OP / UHID number (or click <strong>Search OP Patient</strong>) and optionally select{" "}
+                <strong>From / To Dates</strong> to view date-wise itemized OP <strong>Cash bills only</strong> ready for portrait print.
+              </>
+            ) : (
+              <>
+                Enter an IP number above (or click <strong>Search IP Patient</strong>) to view date-wise
+                itemized Advance, Pharmacy, Investigation, and Discharge Cash &amp; Credit bills ready for one-click portrait print.
+              </>
+            )}
           </p>
         </EmptyBox>
       )}
@@ -1274,76 +1599,132 @@ export default function ConsolidatedBillAnalysis() {
               <div className="hosp-sub">
                 51/24, Saradha College Road, Salem - 636007 &nbsp;|&nbsp; CIN: L85110TZ2020PLC033974 &nbsp;|&nbsp; GST: 33ABDCS8326A1ZP
               </div>
-              <div className="stmt-title">CONSOLIDATED IP BILL STATEMENT</div>
+              <div className="stmt-title">
+                {isOpResult ? "CONSOLIDATED OP CASH BILL STATEMENT" : "CONSOLIDATED IP BILL STATEMENT"}
+              </div>
             </div>
 
             {/* Patient Information Box */}
-            <div className="patient-box">
-              <div className="p-row">
-                <span className="p-lbl">Patient Name</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.patient_name}</span>
+            {isOpResult ? (
+              <div className="patient-box">
+                <div className="p-row">
+                  <span className="p-lbl">Patient Name</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.patient_name}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">UHID / OP No</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.uhid}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Age / Gender</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.age ? `${patient.age} ${patient.age_type || "Y"}` : "—"} / {patient?.gender || "—"}
+                  </span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Mobile</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.mobile || "—"}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Doctor</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.doctor || "—"}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Patient Type</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.customer_type || "GENERAL"}
+                    {patient?.insurance_company ? ` (${patient.insurance_company})` : ""}
+                  </span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Visit Type</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">Outpatient (OP) — Cash Bills Only</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Date Range</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {data?.from_date || data?.to_date
+                      ? `${data.from_date ? fmtDateDisplay(data.from_date) : "Start"} to ${data.to_date ? fmtDateDisplay(data.to_date) : "Today"}`
+                      : "All Dates"}
+                  </span>
+                </div>
               </div>
-              <div className="p-row">
-                <span className="p-lbl">IP Number</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.ip_number}</span>
+            ) : (
+              <div className="patient-box">
+                <div className="p-row">
+                  <span className="p-lbl">Patient Name</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.patient_name}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">IP Number</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.ip_number}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">UHID / OP No</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.uhid}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Admission Date</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.admission_date}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Age / Gender</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.age ? `${patient.age} ${patient.age_type || "Y"}` : "—"} / {patient?.gender || "—"}
+                  </span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Discharge Date</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.discharge_date}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Doctor</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">{patient?.doctor || "—"}</span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Room / Bed</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.room_no || "—"}
+                    {patient?.bed_no && patient.bed_no !== "—" ? ` / ${patient.bed_no}` : ""}
+                  </span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Patient Type</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.customer_type || "GENERAL"}
+                    {patient?.insurance_company ? ` (${patient.insurance_company})` : ""}
+                  </span>
+                </div>
+                <div className="p-row">
+                  <span className="p-lbl">Status</span>
+                  <span className="p-sep">:</span>
+                  <span className="p-val">
+                    {patient?.is_cancelled
+                      ? "Admission Cancelled"
+                      : patient?.is_discharged
+                        ? `Discharged${patient.discharge_bill_no ? ` (${patient.discharge_bill_no})` : ""}`
+                        : "Admitted"}
+                  </span>
+                </div>
               </div>
-              <div className="p-row">
-                <span className="p-lbl">UHID / OP No</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.uhid}</span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Admission Date</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.admission_date}</span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Age / Gender</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">
-                  {patient?.age ? `${patient.age} ${patient.age_type || "Y"}` : "—"} / {patient?.gender || "—"}
-                </span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Discharge Date</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.discharge_date}</span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Doctor</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">{patient?.doctor || "—"}</span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Room / Bed</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">
-                  {patient?.room_no || "—"}
-                  {patient?.bed_no && patient.bed_no !== "—" ? ` / ${patient.bed_no}` : ""}
-                </span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Patient Type</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">
-                  {patient?.customer_type || "GENERAL"}
-                  {patient?.insurance_company ? ` (${patient.insurance_company})` : ""}
-                </span>
-              </div>
-              <div className="p-row">
-                <span className="p-lbl">Status</span>
-                <span className="p-sep">:</span>
-                <span className="p-val">
-                  {patient?.is_cancelled
-                    ? "Admission Cancelled"
-                    : patient?.is_discharged
-                      ? `Discharged${patient.discharge_bill_no ? ` (${patient.discharge_bill_no})` : ""}`
-                      : "Admitted"}
-                </span>
-              </div>
-            </div>
+            )}
 
             {/* Date-wise Neat Portrait Table */}
             <table className="bill-table">
@@ -1361,7 +1742,9 @@ export default function ConsolidatedBillAnalysis() {
                 {dateGroupedBills.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: "center", padding: "28px", color: "#64748b" }}>
-                      No bills match the selected filters for IP {patient?.ip_number}.
+                      {isOpResult
+                        ? `No OP Cash bills match the selected filters/dates for UHID ${patient?.uhid}.`
+                        : `No bills match the selected filters for IP ${patient?.ip_number}.`}
                     </td>
                   </tr>
                 ) : (
@@ -1383,7 +1766,7 @@ export default function ConsolidatedBillAnalysis() {
                       {grp.bills.map((b) => {
                         const stStyle = getStatusBadgeStyle(b.bill_status, b.is_cancelled);
                         const isCredit = b.bill_category === "Credit";
-                        const items = Array.isArray(b.items) ? b.items : [];
+                        const items = getVisibleBillItems(b);
                         const refunds = Array.isArray(b.refunds_returns) ? b.refunds_returns : [];
 
                         return (
@@ -1479,7 +1862,10 @@ export default function ConsolidatedBillAnalysis() {
                                     {cleanNum(b.return_refund_amount) > 0 && (
                                       <> &nbsp;|&nbsp; Ret/Ref: <strong>-₹{fmtAmt(b.return_refund_amount)}</strong></>
                                     )}
-                                    &nbsp;|&nbsp; Net Bill: <strong style={{ fontSize: "12px" }}>₹{fmtAmt(b.effective_amount)}</strong>
+                                    {b.module === "Discharge Billing" && (
+                                      <> &nbsp;|&nbsp; Net Bill: <strong>₹{fmtAmt(b.is_cancelled ? 0 : Math.max(0, cleanNum(b.gross_amount) - cleanNum(b.discount_amount) - cleanNum(b.return_refund_amount)))}</strong></>
+                                    )}
+                                    &nbsp;|&nbsp; {b.module === "Discharge Billing" ? "Amount to be Paid" : "Net Bill"}: <strong style={{ fontSize: "12px" }}>₹{fmtAmt(b.effective_amount)}</strong>
                                   </span>
                                 </div>
                               </td>
@@ -1503,14 +1889,18 @@ export default function ConsolidatedBillAnalysis() {
         </>
       )}
 
-      {/* IP Patient Search Modal */}
+      {/* IP / OP Patient Search Modal */}
       <PatientSearchModal
-        isOpen={showIpModal}
-        onClose={() => setShowIpModal(false)}
-        onSelect={handleIpSelect}
+        isOpen={showPatientModal}
+        onClose={() => setShowPatientModal(false)}
+        onSelect={handlePatientSelect}
         initialQuery={ipInput}
-        mode="ip"
-        title="Select IP Number for Consolidated Bill Analysis"
+        mode={searchMode === "op" ? "uhid" : "ip"}
+        title={
+          searchMode === "op"
+            ? "Select OP / UHID Patient for Cash Bill Analysis"
+            : "Select IP Number for Consolidated Bill Analysis"
+        }
       />
     </PageContainer>
   );
