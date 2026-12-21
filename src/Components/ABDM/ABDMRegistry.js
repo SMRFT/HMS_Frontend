@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import styled, { keyframes } from "styled-components";
 import { toast } from "react-toastify";
+import ABDMNavShell from "./ABDMNavShell";
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(8px); }
@@ -84,14 +85,20 @@ const PillTabs = styled.div`
 `;
 
 const PillTab = styled.button`
-  padding: 8px 18px;
-  border-radius: 9px;
+  padding: 9px 18px;
+  border-radius: 10px;
   border: none;
-  background: ${(p) => (p.$active ? "#ffffff" : "transparent")};
-  color: ${(p) => (p.$active ? "#0f766e" : "#475569")};
+  background: ${(p) => (p.$active ? "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)" : "transparent")};
+  color: ${(p) => (p.$active ? "#ffffff" : "#475569")};
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   cursor: pointer;
+  box-shadow: ${(p) => (p.$active ? "0 6px 14px -5px rgba(13, 148, 136, 0.45)" : "none")};
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  &:hover {
+    color: ${(p) => (p.$active ? "#ffffff" : "#0f766e")};
+    transform: translateY(-1px);
+  }
 `;
 
 const Card = styled.div`
@@ -144,11 +151,12 @@ const Button = styled.button`
   border: none;
   background: ${(p) =>
     p.$variant === "ghost"
-      ? "rgba(255,255,255,0.2)"
+      ? "#f8fafc"
       : p.$variant === "secondary"
       ? "#334155"
       : "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)"};
-  color: #ffffff;
+  color: ${(p) => (p.$variant === "ghost" ? "#0f172a" : "#ffffff")};
+  border: ${(p) => (p.$variant === "ghost" ? "1px solid #cbd5e1" : "none")};
   font-weight: 600;
   font-size: 0.88rem;
   cursor: pointer;
@@ -210,6 +218,9 @@ const ABDMRegistry = () => {
     councilName: "",
     speciality: "",
   });
+
+  const [docSearch, setDocSearch] = useState("");
+  const [specFilter, setSpecFilter] = useState("ALL");
 
   const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "/";
 
@@ -301,17 +312,57 @@ const ABDMRegistry = () => {
     }
   };
 
+  const specialities = useMemo(() => {
+    const s = new Set(doctors.map((d) => (d.speciality || "").trim()).filter(Boolean));
+    return ["ALL", ...Array.from(s).sort()];
+  }, [doctors]);
+
+  const filteredDoctors = useMemo(() => {
+    const q = docSearch.toLowerCase();
+    return doctors.filter((d) => {
+      const matchSpec = specFilter === "ALL" || (d.speciality || "").trim() === specFilter;
+      const matchQ = !q || (d.doctor_name || "").toLowerCase().includes(q) || (d.hpr_id || "").toLowerCase().includes(q) || (d.registration_number || "").toLowerCase().includes(q);
+      return matchSpec && matchQ;
+    });
+  }, [doctors, docSearch, specFilter]);
+
+  const handleLinkBridge = async () => {
+    try {
+      const res = await fetch(`${Hmsbaseurl}abdm/m4/link-bridge/`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          facilityId: hfrForm.facilityId.trim() || undefined,
+          facilityName: hfrForm.facilityName.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success("Facility linked to ABDM Bridge!");
+      } else {
+        toast.error(data.error || "Failed to link facility to bridge");
+      }
+    } catch {
+      toast.error("Error linking facility to bridge");
+    }
+  };
+
   return (
-    <Page>
-      <TopBanner>
-        <div>
-          <h2>ABDM Milestone 4 — HFR &amp; HPR Registry</h2>
-          <p>Register Hospital Facility (HFR) and link Doctor HPIDs (HPR)</p>
+    <ABDMNavShell
+      eyebrow="Milestone 4 · National Registries"
+      title="HFR Facility & HPR Doctors"
+      subtitle="Manage Hospital Facility Registration (HFR), Bridge Linkage, and HPR Healthcare Professionals"
+      actions={
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button $variant="ghost" type="button" onClick={handleLinkBridge}>
+            Link Facility to Bridge
+          </Button>
+          <Button $variant="ghost" onClick={fetchData} disabled={loading}>
+            {loading ? "Refreshing..." : "Refresh"}
+          </Button>
         </div>
-        <Button $variant="ghost" onClick={fetchData} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh"}
-        </Button>
-      </TopBanner>
+      }
+    >
 
       <StatsGrid>
         <StatCard>
@@ -480,6 +531,26 @@ const ABDMRegistry = () => {
           </Card>
 
           <Card>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}>
+              <Input
+                style={{ minWidth: 240, flex: 1 }}
+                placeholder="Search doctor name, HPR ID, or reg no..."
+                value={docSearch}
+                onChange={(e) => setDocSearch(e.target.value)}
+              />
+              <Input
+                as="select"
+                style={{ minWidth: 200 }}
+                value={specFilter}
+                onChange={(e) => setSpecFilter(e.target.value)}
+              >
+                {specialities.map((sp) => (
+                  <option key={sp} value={sp}>
+                    {sp === "ALL" ? `All Specialities (${doctors.length})` : sp}
+                  </option>
+                ))}
+              </Input>
+            </div>
             <TableWrap>
               <Table>
                 <thead>
@@ -493,14 +564,14 @@ const ABDMRegistry = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {doctors.length === 0 ? (
+                  {filteredDoctors.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: "center", color: "#64748b", padding: 26 }}>
-                        No HPR doctors linked yet.
+                        No HPR doctors match the filter.
                       </td>
                     </tr>
                   ) : (
-                    doctors.map((d) => (
+                    filteredDoctors.map((d) => (
                       <tr key={d.hpr_id}>
                         <td style={{ fontWeight: 600 }}>{d.hpr_id}</td>
                         <td>{d.doctor_name}</td>
@@ -521,7 +592,7 @@ const ABDMRegistry = () => {
           </Card>
         </>
       )}
-    </Page>
+    </ABDMNavShell>
   );
 };
 
