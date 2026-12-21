@@ -2694,18 +2694,18 @@ const DischargeBilling = () => {
 
     setFormRaw(f => ({
       ...f,
-      ...(liveMedAmt > 0 ? { medicines: String(liveMedAmt) } : {}),
+      medicines: liveMedAmt > 0 ? String(liveMedAmt) : "",
       ...(liveAdvAmt != null && !isNaN(liveAdvAmt) ? { advance_amount: String(liveAdvAmt) } : {}),
       ...(liveRetAmt != null && !isNaN(liveRetAmt) ? { sales_return: String(liveRetAmt) } : {}),
-      ...(liveImpAmt != null && liveImpAmt > 0 ? { implant_amount: String(liveImpAmt) } : {}),
+      ...(liveImpAmt != null ? { implant_amount: liveImpAmt > 0 ? String(liveImpAmt) : "" } : {}),
     }));
 
     const liveInvest = Array.isArray(res?.invest_items) ? res.invest_items : [];
     let addedCount = 0;
     let updatedCount = 0;
+    let removedCount = 0;
 
     setItems(prevItems => {
-      const next = [...prevItems];
       const isMedRow = it => {
         const n = String(it.itemName || it.name || "").trim().toUpperCase();
         return n === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling";
@@ -2714,9 +2714,80 @@ const DischargeBilling = () => {
         const n = String(it.itemName || it.name || "").trim().toUpperCase();
         return n === "LAB CHARGES" || n === "LABORATORY CHARGES";
       };
+      const ROOM_SRV_NAMES = new Set(["ROOM RENT", "JUNIOR DR FEE", "NURSING SERVICE", "MAINTENANCE FEES", "INSTRUMENTS"]);
       const isRoomSrvRow = it =>
-        it.source === "hospital_room_services" || String(it.invest_bill_no || "").startsWith("ROOM-");
+        it.source === "hospital_room_services" ||
+        String(it.invest_bill_no || "").startsWith("ROOM-") ||
+        ROOM_SRV_NAMES.has(String(it.itemName || it.name || "").trim().toUpperCase());
 
+      // Match key for non-med / non-lab-summary / non-room-service fetched items
+      const matchFetchedItem = (it, inv) => {
+        const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
+        const invNameU = String(inv.itemName || inv.name || "").trim().toUpperCase();
+        if (itNameU !== invNameU) return false;
+        if (inv.source === "hospital_surgeryschedule_doctor") {
+          return String(it.doctor || "").trim().toUpperCase() === String(inv.doctor || "").trim().toUpperCase();
+        }
+        const itBillNo = String(it.invest_bill_no || "").trim();
+        const invBillNo = String(inv.invest_bill_no || "").trim();
+        if (itBillNo && invBillNo) return itBillNo === invBillNo;
+        return true;
+      };
+
+      // 1. Remove stale _fromInvest items that were deleted/removed in backend, and deduplicate MED/LAB/Room rows
+      let seenMed = false;
+      let seenLabSummary = false;
+      const seenRoomNames = new Set();
+      const next = [];
+      for (const it of prevItems) {
+        if (isMedRow(it)) {
+          const liveMed = liveInvest.find(isMedRow);
+          const liveMedItemAmt = parseFloat(liveMed?.amount) || 0;
+          if (!liveMed || liveMedItemAmt <= 0 || seenMed) {
+            removedCount++;
+            continue;
+          }
+          seenMed = true;
+          next.push(it);
+          continue;
+        }
+        if (isLabSummaryRow(it)) {
+          const liveLab = liveInvest.find(isLabSummaryRow);
+          const liveLabItemAmt = parseFloat(liveLab?.amount) || 0;
+          if (!liveLab || liveLabItemAmt <= 0 || seenLabSummary) {
+            removedCount++;
+            continue;
+          }
+          seenLabSummary = true;
+          next.push(it);
+          continue;
+        }
+        if (isRoomSrvRow(it)) {
+          const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
+          const stillExists = liveInvest.some(
+            inv => isRoomSrvRow(inv) && String(inv.itemName || inv.name || "").trim().toUpperCase() === itNameU
+          );
+          if (!stillExists || seenRoomNames.has(itNameU)) {
+            removedCount++;
+            continue;
+          }
+          seenRoomNames.add(itNameU);
+          next.push(it);
+          continue;
+        }
+        if (it._fromInvest) {
+          const stillExists = liveInvest.some(
+            inv => !isMedRow(inv) && !isLabSummaryRow(inv) && !isRoomSrvRow(inv) && matchFetchedItem(it, inv)
+          );
+          if (!stillExists) {
+            removedCount++;
+            continue;
+          }
+        }
+        next.push(it);
+      }
+
+      // 2. Update existing rows in place or add newly added live items
       liveInvest.forEach((inv, idx) => {
         const invNameU = String(inv.itemName || inv.name || "").trim().toUpperCase();
         const invAmt = parseFloat(inv.amount) || 0;
@@ -2729,6 +2800,7 @@ const DischargeBilling = () => {
             if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
               next[existingIdx] = {
                 ...next[existingIdx],
+                quantity: 1,
                 rate: String(invAmt),
                 price: invAmt,
                 amount: invAmt,
@@ -2749,6 +2821,7 @@ const DischargeBilling = () => {
             if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
               next[existingIdx] = {
                 ...next[existingIdx],
+                quantity: 1,
                 rate: String(invAmt),
                 price: invAmt,
                 amount: invAmt,
@@ -2794,20 +2867,28 @@ const DischargeBilling = () => {
         }
 
         // Other pending investigations / procedures / laundry / kits / consultations
-        const invBillNo = String(inv.invest_bill_no || "").trim();
-        const invDoc = String(inv.doctor || "").trim().toUpperCase();
-        const exists = next.some(it => {
-          const itNameU = String(it.itemName || it.name || "").trim().toUpperCase();
-          if (itNameU !== invNameU) return false;
-          if (inv.source === "hospital_surgeryschedule_doctor") {
-            const itDoc = String(it.doctor || "").trim().toUpperCase();
-            if (itDoc !== invDoc) return false;
+        const existingIdx = next.findIndex(it => matchFetchedItem(it, inv));
+        if (existingIdx >= 0) {
+          const cur = next[existingIdx];
+          if (
+            Math.abs((parseFloat(cur.amount) || 0) - invAmt) > 0.01 ||
+            (parseFloat(cur.quantity) || 1) !== invQty ||
+            Math.abs((parseFloat(cur.rate) || 0) - invRate) > 0.01
+          ) {
+            next[existingIdx] = {
+              ...cur,
+              quantity: invQty,
+              rate: invRate,
+              price: invRate,
+              discount: parseFloat(inv.discount) || 0,
+              amount: invAmt,
+              _baseRate: invRate,
+              item_description: inv.item_description || cur.item_description || "",
+              invest_bill_no: inv.invest_bill_no || cur.invest_bill_no || "",
+            };
+            updatedCount++;
           }
-          const itBillNo = String(it.invest_bill_no || "").trim();
-          if (invBillNo && itBillNo && invBillNo === itBillNo) return true;
-          return Math.abs((parseFloat(it.amount) || 0) - invAmt) < 0.01;
-        });
-        if (!exists) {
+        } else {
           next.push(investToRow(inv, idx, patientWard));
           addedCount++;
         }
@@ -2817,10 +2898,11 @@ const DischargeBilling = () => {
     });
 
     if (!silentToast) {
-      if (addedCount > 0 || updatedCount > 0) {
+      if (addedCount > 0 || updatedCount > 0 || removedCount > 0) {
         const parts = [];
-        if (addedCount > 0) parts.push(`${addedCount} new item(s) added`);
-        if (updatedCount > 0) parts.push(`${updatedCount} item(s) updated`);
+        if (addedCount > 0) parts.push(`${addedCount} added`);
+        if (updatedCount > 0) parts.push(`${updatedCount} updated`);
+        if (removedCount > 0) parts.push(`${removedCount} removed`);
         showToast(`✓ Rechecked — ${parts.join(", ")}`);
       } else {
         showToast("✓ Rechecked — all medicines, lab, returns & room charges are up to date");
@@ -2843,7 +2925,13 @@ const DischargeBilling = () => {
       if (res?.patient) {
         mergeLivePendingData(res, { silentToast: false });
       } else {
-        showToast("Could not recheck live pending items", true);
+        const errMsg =
+          raw?.data?.message ||
+          raw?.data?.error ||
+          raw?.message ||
+          raw?.error ||
+          "Could not recheck live pending items";
+        showToast(errMsg, true);
       }
     } catch {
       showToast("Recheck failed — check network", true);

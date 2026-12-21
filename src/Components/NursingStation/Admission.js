@@ -2943,9 +2943,10 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
     const { roomNo, bedNo, roomCategory } = getActiveRoom(adm);
   const isPrivate = isPrivateRoom(roomNo, roomCategory || adm.room_category || adm.roomCategory);
     const dobStr = adm.dob || "";
-    const calcAge = calculateAgeFromDob(dobStr);
-    const currentAge = calcAge.age !== "" ? calcAge.age : (adm.age || "");
-    const currentAgeType = calcAge.age_type || adm.age_type || "Y";
+    const hasStoredAge = adm.age !== undefined && adm.age !== null && String(adm.age).trim() !== "";
+    const calcAge = hasStoredAge ? { age: "", age_type: "" } : calculateAgeFromDob(dobStr);
+    const currentAge = hasStoredAge ? adm.age : (calcAge.age !== "" ? calcAge.age : "");
+    const currentAgeType = hasStoredAge ? (adm.age_type || "Y") : (calcAge.age_type || adm.age_type || "Y");
     setPendingEditReason("");
     setForm({
       ...EMPTY,
@@ -3398,7 +3399,7 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
     setSaving(true);
     let saveAge = form.age;
     let saveAgeType = form.age_type || "Y";
-    if (form.dob) {
+    if ((!editingId || saveAge === undefined || saveAge === null || saveAge === "") && form.dob) {
       const c = calculateAgeFromDob(form.dob);
       if (c && c.age !== "") {
         saveAge = c.age;
@@ -4382,6 +4383,9 @@ export default function Admission({ patient: propPatient, uhid: propUhid, ipNumb
                   <Lbl>Age (calculated)</Lbl>
                   <Inp
                     value={(() => {
+                      if (editingId && form.age !== undefined && form.age !== null && String(form.age).trim() !== "") {
+                        return `${form.age} ${form.age_type || "Y"}`;
+                      }
                       if (form.dob) {
                         const c = calculateAgeFromDob(form.dob);
                         if (c && c.age !== "") return `${c.age} ${c.age_type || "Y"}`;
