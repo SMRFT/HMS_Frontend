@@ -6,6 +6,7 @@ import {
   TODAY,
   buildDefaultAdvice,
 } from "./Dischargeconstants";
+import { PrintReport, SUMMARY_PREVIEW_CSS } from "./PrintDialysisDischargeSummary";
 
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
@@ -663,6 +664,7 @@ export default function DialysisDischargeSummary() {
     "HD Sessions",
     "Complications",
     "Discharge",
+    "View",
   ];
 
   return (
@@ -1685,6 +1687,29 @@ export default function DialysisDischargeSummary() {
               </div>
             </div>
 
+          </div>
+        )}
+
+        {/* ── SECTION 6: VIEW PREVIEW BEFORE SAVE ── */}
+        {activeSection === 5 && (
+          <div>
+            <style>{SUMMARY_PREVIEW_CSS}</style>
+            <div style={{
+              background: "#d6dce5",
+              padding: "20px 12px",
+              borderRadius: 12,
+              overflowX: "auto",
+              border: "1px solid #cbd5e1",
+            }}>
+              <div className="dds-sp-preview-page" style={{ margin: "0 auto" }}>
+                <PrintReport
+                  record={{
+                    ...form,
+                    lab_reports: form.blood_investigations,
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
 
