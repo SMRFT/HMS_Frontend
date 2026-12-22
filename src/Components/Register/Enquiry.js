@@ -1706,12 +1706,7 @@ const Enquiry = () => {
                           </strong>
                         </MTd>
                         <MTd>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <MiniAvatar $isIp={pt.isAdmitted}>
-                              {(pt.name || "P").charAt(0).toUpperCase()}
-                            </MiniAvatar>
-                            <strong>{pt.name}</strong>
-                          </div>
+                          <strong>{pt.name}</strong>
                         </MTd>
                         <MTd>{pt.age ? `${pt.age} ${pt.age_type || "Y"}` : "—"} / {pt.gender || "—"}</MTd>
                         <MTd>{pt.mobilePhone || "—"}</MTd>
