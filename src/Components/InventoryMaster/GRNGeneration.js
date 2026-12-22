@@ -20,7 +20,7 @@ const PageHeader = styled.div`
   color: white; padding: 14px 20px; border-radius: 8px 8px 0 0;
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
 `
-const PageTitle    = styled.h1`margin: 0; font-size: 1.1rem; font-weight: 700;`
+const PageTitle = styled.h1`margin: 0; font-size: 1.1rem; font-weight: 700;`
 const PageSubtitle = styled.p`margin: 2px 0 0; font-size: 0.75rem; opacity: 0.8;`
 const Card = styled.div`
   background: white; border: 1px solid ${colors.border}; border-radius: 8px;
@@ -64,9 +64,9 @@ const PanelTitle = styled.div`
   letter-spacing: 0.4px; color: ${colors.primary}; margin-bottom: 8px;
   padding-bottom: 4px; border-bottom: 1px solid ${colors.border};
 `
-const TaxBox   = styled.div`background:#f0f9ff;border:1px solid #bae6fd;border-radius:5px;padding:9px;margin-top:7px;`
+const TaxBox = styled.div`background:#f0f9ff;border:1px solid #bae6fd;border-radius:5px;padding:9px;margin-top:7px;`
 const GreenBox = styled.div`background:#f0fdf4;border:1px solid #bbf7d0;border-radius:5px;padding:9px;margin-top:7px;`
-const CostBar  = styled.div`
+const CostBar = styled.div`
   margin-top: 7px; padding: 6px 10px; background: #e0f2fe; border-radius: 5px;
   font-size: 0.8rem; color: #0369a1; font-weight: 600;
   display: flex; justify-content: space-between; align-items: center;
@@ -78,9 +78,9 @@ const SummaryStrip = styled.div`
   @media(max-width: 900px){ grid-template-columns: repeat(3, 1fr); }
   @media(max-width: 600px){ grid-template-columns: repeat(2, 1fr); }
 `
-const SumCard  = styled.div`display:flex;flex-direction:column;gap:2px;`
+const SumCard = styled.div`display:flex;flex-direction:column;gap:2px;`
 const SumLabel = styled.span`font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:${colors.textMuted};`
-const SumValue = styled.span`font-size:0.9rem;font-weight:700;color:${p=>p.primary?colors.primary:colors.textMain};`
+const SumValue = styled.span`font-size:0.9rem;font-weight:700;color:${p => p.primary ? colors.primary : colors.textMain};`
 const ActionBtn = styled.button`
   padding: 3px 9px; border: none; border-radius: 4px; font-size: 0.75rem;
   font-weight: 600; cursor: pointer;
@@ -89,8 +89,8 @@ const ActionBtn = styled.button`
   &:hover { background: ${p => p.danger ? "#fecaca" : "#b2dfdb"}; }
   &:disabled { opacity: 0.4; cursor: not-allowed; }
 `
-const DraftBadge  = styled.span`background:#fef9c3;color:#854d0e;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:20px;`
-const GrnBadge    = styled.span`background:#dcfce7;color:#166534;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:20px;`
+const DraftBadge = styled.span`background:#fef9c3;color:#854d0e;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:20px;`
+const GrnBadge = styled.span`background:#dcfce7;color:#166534;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:20px;`
 const PendingText = styled.span`color:#94a3b8;font-size:0.7rem;font-style:italic;`
 const StatusBadge = styled.span`
   background: ${p => p.status === "Received" ? "#d1fae5" : p.status === "Verified" ? "#dcfce7" : p.status === "Draft" || p.status === "Pending" ? "#fef9c3" : "#e0f2fe"};
@@ -193,7 +193,7 @@ const PB = styled.button`
   }
 `;
 const MrpValue = styled.div`font-size: 0.88rem; font-weight: 700; color: ${colors.textMain};`
-const LastLine  = styled.div`font-size: 0.62rem; color: ${colors.primary}; font-weight: 600; margin-top: 2px;`
+const LastLine = styled.div`font-size: 0.62rem; color: ${colors.primary}; font-weight: 600; margin-top: 2px;`
 
 /* ─── OCR-specific styled components ───────────────────────────────────── */
 const OcrHeaderBtn = styled.button`
@@ -425,18 +425,18 @@ const ADD_MED_EMPTY = {
   reorder_level: "",
   IP_available: true, IP_shelf_no: "", IP_rack_no: "",
   OP_available: true, OP_shelf_no: "", OP_rack_no: "",
-  G_available: true,  G_shelf_no: "", G_rack_no: "",
+  G_available: true, G_shelf_no: "", G_rack_no: "",
   is_blocked: false, blocked_reason: "",
 }
 
 const AddMedicineModal = ({ onClose, onAdded }) => {
-  const [form, setForm]       = useState(ADD_MED_EMPTY)
-  const [errors, setErrors]   = useState({})
-  const [saving, setSaving]   = useState(false)
+  const [form, setForm] = useState(ADD_MED_EMPTY)
+  const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
   const [categories, setCategories] = useState([])
   const [compositions, setCompositions] = useState([])
   const [compQuery, setCompQuery] = useState("")
-  const [compOpen, setCompOpen]   = useState(false)
+  const [compOpen, setCompOpen] = useState(false)
   const compRef = useRef(null)
 
   // Load categories & compositions once
@@ -455,7 +455,7 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
           .sort((a, b) => a.category_name.localeCompare(b.category_name)))
         setCompositions(toList(compRes).map(c => ({ ...c, composition_name: (c.composition_name || "").toUpperCase() }))
           .sort((a, b) => a.composition_name.localeCompare(b.composition_name)))
-      } catch {}
+      } catch { }
     }
     load()
   }, [])
@@ -500,11 +500,11 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
         category: form.category ? Number(form.category) : null,
         chemical_composition: form.chemical_composition || null,
         IP_shelf_no: form.IP_available ? form.IP_shelf_no : "",
-        IP_rack_no:  form.IP_available ? form.IP_rack_no  : "",
+        IP_rack_no: form.IP_available ? form.IP_rack_no : "",
         OP_shelf_no: form.OP_available ? form.OP_shelf_no : "",
-        OP_rack_no:  form.OP_available ? form.OP_rack_no  : "",
-        G_shelf_no:  form.G_available  ? form.G_shelf_no  : "",
-        G_rack_no:   form.G_available  ? form.G_rack_no   : "",
+        OP_rack_no: form.OP_available ? form.OP_rack_no : "",
+        G_shelf_no: form.G_available ? form.G_shelf_no : "",
+        G_rack_no: form.G_available ? form.G_rack_no : "",
         blocked_reason: form.is_blocked ? form.blocked_reason : "",
       }
       const r = await apiRequest(`${baseUrl}pharmacy_items/`, "POST", payload)
@@ -548,9 +548,11 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
           <div>
             <Lbl>Category <span style={{ color: "#dc2626" }}>*</span></Lbl>
             <select name="category" value={form.category} onChange={handleChange}
-              style={{ width: "100%", height: 34, fontSize: "0.82rem", padding: "0 8px",
+              style={{
+                width: "100%", height: 34, fontSize: "0.82rem", padding: "0 8px",
                 border: `1px solid ${errors.category ? "#dc2626" : "#cbd5e1"}`, borderRadius: 6,
-                background: "white", outline: "none", cursor: "pointer" }}>
+                background: "white", outline: "none", cursor: "pointer"
+              }}>
               <option value="">-- Select Category --</option>
               {categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}
             </select>
@@ -567,16 +569,20 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
               style={{ fontSize: "0.82rem" }}
             />
             {compOpen && (
-              <div style={{ position: "absolute", zIndex: 2000, top: "100%", left: 0, right: 0,
+              <div style={{
+                position: "absolute", zIndex: 2000, top: "100%", left: 0, right: 0,
                 maxHeight: 180, overflowY: "auto", background: "#fff",
-                border: "1px solid #0d9488", borderRadius: 6, boxShadow: "0 6px 20px rgba(0,0,0,0.1)" }}>
+                border: "1px solid #0d9488", borderRadius: 6, boxShadow: "0 6px 20px rgba(0,0,0,0.1)"
+              }}>
                 {filteredComps.length === 0
                   ? <div style={{ padding: "8px 12px", fontSize: "0.78rem", color: "#94a3b8" }}>No matches</div>
                   : filteredComps.map(c => (
                     <div key={c.composition_id}
                       onMouseDown={() => { setForm(p => ({ ...p, chemical_composition: String(c.composition_id) })); setCompQuery(""); setCompOpen(false) }}
-                      style={{ padding: "7px 12px", fontSize: "0.8rem", cursor: "pointer",
-                        background: String(c.composition_id) === String(form.chemical_composition) ? "#f0fdfa" : "white" }}
+                      style={{
+                        padding: "7px 12px", fontSize: "0.8rem", cursor: "pointer",
+                        background: String(c.composition_id) === String(form.chemical_composition) ? "#f0fdfa" : "white"
+                      }}
                       onMouseEnter={e => { e.currentTarget.style.background = "#f0fdfa" }}
                       onMouseLeave={e => { e.currentTarget.style.background = String(c.composition_id) === String(form.chemical_composition) ? "#f0fdfa" : "white" }}
                     >{c.composition_name}</div>
@@ -607,7 +613,7 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
           {[
             { key: "IP", label: "IP Pharmacy" },
             { key: "OP", label: "OP Pharmacy" },
-            { key: "G",  label: "General Store" },
+            { key: "G", label: "General Store" },
           ].map(({ key, label }) => (
             <AddMedOutletCard key={key} active={form[`${key}_available`]}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: form[`${key}_available`] ? 8 : 0 }}>
@@ -667,13 +673,17 @@ const AddMedicineModal = ({ onClose, onAdded }) => {
 
         {/* Footer Buttons */}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16, paddingTop: 14, borderTop: "1px solid #e2e8f0" }}>
-          <button onClick={onClose} style={{ padding: "8px 20px", borderRadius: 7,
-            border: "1.5px solid #d1d5db", background: "white", cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
+          <button onClick={onClose} style={{
+            padding: "8px 20px", borderRadius: 7,
+            border: "1.5px solid #d1d5db", background: "white", cursor: "pointer", fontSize: "0.84rem", fontWeight: 600
+          }}>
             Cancel
           </button>
-          <button onClick={handleSave} disabled={saving} style={{ padding: "8px 24px", borderRadius: 7, border: "none",
+          <button onClick={handleSave} disabled={saving} style={{
+            padding: "8px 24px", borderRadius: 7, border: "none",
             background: saving ? "#94a3b8" : "#0d9488", color: "white",
-            cursor: saving ? "not-allowed" : "pointer", fontSize: "0.84rem", fontWeight: 700 }}>
+            cursor: saving ? "not-allowed" : "pointer", fontSize: "0.84rem", fontWeight: 700
+          }}>
             {saving ? "Saving…" : "💾 Save Medicine"}
           </button>
         </div>
@@ -709,8 +719,10 @@ const SaveSuccessModal = ({ draftNo, onClose }) => {
           )}
         </div>
         <ModalBtns style={{ justifyContent: "center" }}>
-          <button onClick={onClose} style={{ padding: "10px 32px", borderRadius: 7, border: "none",
-            background: "#0d9488", color: "white", cursor: "pointer", fontSize: "0.9rem", fontWeight: 700 }}>
+          <button onClick={onClose} style={{
+            padding: "10px 32px", borderRadius: 7, border: "none",
+            background: "#0d9488", color: "white", cursor: "pointer", fontSize: "0.9rem", fontWeight: 700
+          }}>
             OK — Start New GRN
           </button>
         </ModalBtns>
@@ -721,8 +733,8 @@ const SaveSuccessModal = ({ draftNo, onClose }) => {
 
 /* ─── Edit Reason Modal Component ───────────────────────────────────────── */
 const EditReasonModal = ({ draftNumber, onConfirm, onCancel }) => {
-  const [reason, setReason]     = useState("")
-  const [touched, setTouched]   = useState(false)
+  const [reason, setReason] = useState("")
+  const [touched, setTouched] = useState(false)
 
   const handleSave = () => {
     setTouched(true)
@@ -1000,14 +1012,14 @@ const GstConfirmModal = ({ info, onConfirm, onCancel }) => {
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 const baseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL
 
-const PAYMENT_MODES = ["CHEQUE","CASH","DD"]
+const PAYMENT_MODES = ["CHEQUE", "CASH", "DD"]
 const TAX_RATES = [
-  { label: "EXEMPTED GST", rate: 0  },
-  { label: "RATE OF 5%",   rate: 5  },
-  { label: "RATE OF 12%",  rate: 12 },
-  { label: "RATE OF 18%",  rate: 18 },
-  { label: "RATE OF 28%",  rate: 28 },
-  { label: "RATE OF 40%",  rate: 40 },
+  { label: "EXEMPTED GST", rate: 0 },
+  { label: "RATE OF 5%", rate: 5 },
+  { label: "RATE OF 12%", rate: 12 },
+  { label: "RATE OF 18%", rate: 18 },
+  { label: "RATE OF 28%", rate: 28 },
+  { label: "RATE OF 40%", rate: 40 },
 ]
 const MONTHS = [
   { value: "01", label: "01 - Jan" }, { value: "02", label: "02 - Feb" },
@@ -1017,54 +1029,54 @@ const MONTHS = [
   { value: "09", label: "09 - Sep" }, { value: "10", label: "10 - Oct" },
   { value: "11", label: "11 - Nov" }, { value: "12", label: "12 - Dec" },
 ]
-const getYears = () => { const y = new Date().getFullYear(); return Array.from({length:10},(_,i)=>String(y+i)) }
+const getYears = () => { const y = new Date().getFullYear(); return Array.from({ length: 10 }, (_, i) => String(y + i)) }
 const todayStr = () => new Date().toISOString().split("T")[0]
 
 // Outlets loaded dynamically from get_active_outlets
 
 const EMPTY_GRN = {
-  purchase_category:"",vendor_id:"",date:todayStr(),
-  invoice_no:"",invoice_date:todayStr(),payment_mode:"CHEQUE",
-  grn_type:"INVOICE",remarks:"",
-  taxable_amount:"0.00",non_taxable_amount:"0.00",
-  cgst:"0.00",sgst:"0.00",igst:"0.00",
-  tax_paid_to_supplier:"0.00",total_discount:"0.00",
-  round_amount:"0.00",total_amount:"0.00",net_invoice_amount:"0.00",
+  purchase_category: "", vendor_id: "", date: todayStr(),
+  invoice_no: "", invoice_date: todayStr(), payment_mode: "CHEQUE",
+  grn_type: "INVOICE", remarks: "",
+  taxable_amount: "0.00", non_taxable_amount: "0.00",
+  cgst: "0.00", sgst: "0.00", igst: "0.00",
+  tax_paid_to_supplier: "0.00", total_discount: "0.00",
+  round_amount: "0.00", total_amount: "0.00", net_invoice_amount: "0.00",
   // edit audit fields (read-only, shown in UI when populated)
-  edited_by:"", edited_date:"", edited_reason:"",
+  edited_by: "", edited_date: "", edited_reason: "",
 }
 
 const EMPTY_ITEM = {
-  name:"",item_id:"",hsn:"",batch:"",
-  expiry_month:"",expiry_year:"",expiry:"",
-  packing:"",unit:"",quantity:"0",free_pack:"",free:"0",free_qty:"0",total_stock:"0",
-  item_value:"0.00",packing_price:"",unit_price:"0.00",_priceSource:"packing_price",
-  purchase_tax_label:"RATE OF 5%",purchase_tax_rate:"5",
-  cgst_percent:"2.50",sgst_percent:"2.50",
-  cgst_amt:"0.00",sgst_amt:"0.00",
-  purchase_discount:"0",purchase_discount_amt:"0.00",
+  name: "", item_id: "", hsn: "", batch: "",
+  expiry_month: "", expiry_year: "", expiry: "",
+  packing: "", unit: "", quantity: "0", free_pack: "", free: "0", free_qty: "0", total_stock: "0",
+  item_value: "0.00", packing_price: "", unit_price: "0.00", _priceSource: "packing_price",
+  purchase_tax_label: "RATE OF 5%", purchase_tax_rate: "5",
+  cgst_percent: "2.50", sgst_percent: "2.50",
+  cgst_amt: "0.00", sgst_amt: "0.00",
+  purchase_discount: "0", purchase_discount_amt: "0.00",
   deduct_discount_for_tax: true,
-  purchase_cost:"0.00",
-  total_mrp:"",
-  pack_mrp:"",
-  mrp:"",
-  unit_mrp:"",
-  max_packing_mrp:"0.00",
-  selling_discount:"0",
-  selling_price:"0.00",
+  purchase_cost: "0.00",
+  total_mrp: "",
+  pack_mrp: "",
+  mrp: "",
+  unit_mrp: "",
+  max_packing_mrp: "0.00",
+  selling_discount: "0",
+  selling_price: "0.00",
   tax_inclusive: true,
-  selling_tax_label:"RATE OF 5%",selling_tax_rate:"5",
-  selling_cgst_percent:"2.50",selling_sgst_percent:"2.50",
-  selling_cgst_amt:"0.00",selling_sgst_amt:"0.00",
+  selling_tax_label: "RATE OF 5%", selling_tax_rate: "5",
+  selling_cgst_percent: "2.50", selling_sgst_percent: "2.50",
+  selling_cgst_amt: "0.00", selling_sgst_amt: "0.00",
 }
 
 /* ─── Recalc helper ────────────────────────────────────────────────────── */
 function recalcItem(item, editedField = null) {
-  const packing      = parseFloat(item.packing)          || 0
-  const unit         = parseFloat(item.unit)             || 0
-  const taxRate      = parseFloat(item.purchase_tax_rate)|| 0
-  const discount     = parseFloat(item.purchase_discount)|| 0
-  const deductDisc   = item.deduct_discount_for_tax !== false
+  const packing = parseFloat(item.packing) || 0
+  const unit = parseFloat(item.unit) || 0
+  const taxRate = parseFloat(item.purchase_tax_rate) || 0
+  const discount = parseFloat(item.purchase_discount) || 0
+  const deductDisc = item.deduct_discount_for_tax !== false
 
   const priceSource =
     editedField === "item_value" || editedField === "packing_price" || editedField === "unit_price"
@@ -1102,10 +1114,10 @@ function recalcItem(item, editedField = null) {
     finalUnitPrice = unitPrice.toFixed(4)
   }
 
-  const disc_amt     = Number((item_value * (discount / 100)).toFixed(2))
+  const disc_amt = Number((item_value * (discount / 100)).toFixed(2))
   const taxable_base = deductDisc ? (item_value - disc_amt) : item_value
 
-  const cgst_pct         = taxRate / 2
+  const cgst_pct = taxRate / 2
   const cgst_amt_display = quantity > 0
     ? Number(((taxable_base / quantity) * (cgst_pct / 100)).toFixed(4))
     : Number((taxable_base * (cgst_pct / 100)).toFixed(4))
@@ -1116,13 +1128,13 @@ function recalcItem(item, editedField = null) {
     : Number(cgst_amt_display.toFixed(2))
   const sgst_amt_total = cgst_amt_total
 
-  const purchase_cost_total   = Number((taxable_base + cgst_amt_total + sgst_amt_total).toFixed(2))
+  const purchase_cost_total = Number((taxable_base + cgst_amt_total + sgst_amt_total).toFixed(2))
   const purchase_cost_display = quantity > 0 ? purchase_cost_total / quantity : purchase_cost_total
 
-  const sellingTaxRate  = parseFloat(item.selling_tax_rate) || 0
-  const sellingCgstPct  = sellingTaxRate / 2
-  const taxInclusive    = item.tax_inclusive !== false
-  const sellingDisc     = parseFloat(item.selling_discount) || 0
+  const sellingTaxRate = parseFloat(item.selling_tax_rate) || 0
+  const sellingCgstPct = sellingTaxRate / 2
+  const taxInclusive = item.tax_inclusive !== false
+  const sellingDisc = parseFloat(item.selling_discount) || 0
 
   // ── MRP splitting based on packing and units: user enters total_mrp or pack_mrp, derived to single med MRP ──
   let unitMrp = parseFloat(item.mrp) || 0
@@ -1199,36 +1211,36 @@ function recalcItem(item, editedField = null) {
 
   return {
     ...item,
-    _priceSource:          priceSource,
-    quantity:              String(quantity),
-    free_pack:             item.free_pack !== undefined ? String(item.free_pack) : "",
-    free:                  freeFinal,
-    free_qty:              freeFinal,
-    total_stock:           String(totalStock),
-    packing_price:         finalPackingPrice,
-    item_value:            finalItemValue,
-    unit_price:            finalUnitPrice,
-    cgst_percent:          cgst_pct.toFixed(2),
-    sgst_percent:          cgst_pct.toFixed(2),
-    cgst_amt:              cgst_amt_total.toFixed(2),
-    sgst_amt:              sgst_amt_total.toFixed(2),
-    cgst_amt_display:      cgst_amt_display.toFixed(3),
-    sgst_amt_display:      sgst_amt_display.toFixed(3),
+    _priceSource: priceSource,
+    quantity: String(quantity),
+    free_pack: item.free_pack !== undefined ? String(item.free_pack) : "",
+    free: freeFinal,
+    free_qty: freeFinal,
+    total_stock: String(totalStock),
+    packing_price: finalPackingPrice,
+    item_value: finalItemValue,
+    unit_price: finalUnitPrice,
+    cgst_percent: cgst_pct.toFixed(2),
+    sgst_percent: cgst_pct.toFixed(2),
+    cgst_amt: cgst_amt_total.toFixed(2),
+    sgst_amt: sgst_amt_total.toFixed(2),
+    cgst_amt_display: cgst_amt_display.toFixed(3),
+    sgst_amt_display: sgst_amt_display.toFixed(3),
     purchase_discount_amt: disc_amt.toFixed(2),
-    purchase_cost:         purchase_cost_total.toFixed(3),
+    purchase_cost: purchase_cost_total.toFixed(3),
     purchase_cost_display: purchase_cost_display.toFixed(3),
-    selling_tax_label:     item.selling_tax_label || item.purchase_tax_label,
-    selling_tax_rate:      item.selling_tax_rate  || item.purchase_tax_rate,
-    selling_cgst_percent:  sellingCgstPct.toFixed(2),
-    selling_sgst_percent:  sellingCgstPct.toFixed(2),
-    selling_price:         selling_price.toFixed(2),
-    selling_cgst_amt:      selling_cgst_amt.toFixed(4),
-    selling_sgst_amt:      selling_sgst_amt.toFixed(4),
+    selling_tax_label: item.selling_tax_label || item.purchase_tax_label,
+    selling_tax_rate: item.selling_tax_rate || item.purchase_tax_rate,
+    selling_cgst_percent: sellingCgstPct.toFixed(2),
+    selling_sgst_percent: sellingCgstPct.toFixed(2),
+    selling_price: selling_price.toFixed(2),
+    selling_cgst_amt: selling_cgst_amt.toFixed(4),
+    selling_sgst_amt: selling_sgst_amt.toFixed(4),
     // MRP fields
-    total_mrp:             editedField === "total_mrp" ? (item.total_mrp ?? "") : (finalTotalMrp ? Number(finalTotalMrp).toString() : ""),
-    pack_mrp:              editedField === "pack_mrp" ? (item.pack_mrp ?? "") : (finalPackMrp ? Number(parseFloat(finalPackMrp).toFixed(2)).toString() : ""),
-    unit_mrp:              unitMrp > 0 ? Number(unitMrp.toFixed(4)).toString() : "",
-    mrp:                   unitMrp > 0 ? Number(unitMrp.toFixed(4)).toString() : "",
+    total_mrp: editedField === "total_mrp" ? (item.total_mrp ?? "") : (finalTotalMrp ? Number(finalTotalMrp).toString() : ""),
+    pack_mrp: editedField === "pack_mrp" ? (item.pack_mrp ?? "") : (finalPackMrp ? Number(parseFloat(finalPackMrp).toFixed(2)).toString() : ""),
+    unit_mrp: unitMrp > 0 ? Number(unitMrp.toFixed(4)).toString() : "",
+    mrp: unitMrp > 0 ? Number(unitMrp.toFixed(4)).toString() : "",
   }
 }
 
@@ -1242,22 +1254,22 @@ function isExpiryTooShort(month, year) {
 
 /* ─── OCR Modal Component ────────────────────────────────────────────────── */
 const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabled }) => {
-  const [ocrMode,    setOcrMode]    = useState(initialMode || "upload")
-  const [dragging,   setDragging]   = useState(false)
+  const [ocrMode, setOcrMode] = useState(initialMode || "upload")
+  const [dragging, setDragging] = useState(false)
   const [previewSrc, setPreviewSrc] = useState(null)
-  const [ocrFile,    setOcrFile]    = useState(null)
-  const [scanning,   setScanning]   = useState(false)
-  const [camActive,  setCamActive]  = useState(false)
-  const [camError,   setCamError]   = useState("")
-  const [captured,   setCaptured]   = useState(null)
-  const [ocrStatus,  setOcrStatus]  = useState(null)
-  const [ocrMsg,     setOcrMsg]     = useState("")
-  const [warnings,   setWarnings]   = useState([])
+  const [ocrFile, setOcrFile] = useState(null)
+  const [scanning, setScanning] = useState(false)
+  const [camActive, setCamActive] = useState(false)
+  const [camError, setCamError] = useState("")
+  const [captured, setCaptured] = useState(null)
+  const [ocrStatus, setOcrStatus] = useState(null)
+  const [ocrMsg, setOcrMsg] = useState("")
+  const [warnings, setWarnings] = useState([])
 
-  const fileInputRef  = useRef(null)
-  const videoRef      = useRef(null)
-  const canvasRef     = useRef(null)
-  const streamRef     = useRef(null)
+  const fileInputRef = useRef(null)
+  const videoRef = useRef(null)
+  const canvasRef = useRef(null)
+  const streamRef = useRef(null)
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -1321,11 +1333,11 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
   }, [stopCamera, onClose])
 
   const captureFrame = useCallback(() => {
-    const video  = videoRef.current
+    const video = videoRef.current
     const canvas = canvasRef.current
     if (!video || !canvas) return
 
-    canvas.width  = video.videoWidth  || 640
+    canvas.width = video.videoWidth || 640
     canvas.height = video.videoHeight || 480
     const ctx = canvas.getContext("2d")
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
@@ -1352,7 +1364,7 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
 
   const handleFileSelect = (file) => {
     if (!file) return
-    const allowed = ["image/jpeg","image/png","image/jpg","image/webp","application/pdf"]
+    const allowed = ["image/jpeg", "image/png", "image/jpg", "image/webp", "application/pdf"]
     if (!allowed.includes(file.type)) {
       toast.error("Unsupported file type. Use JPG, PNG, WEBP or PDF.")
       return
@@ -1448,14 +1460,14 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
             onClick={() => { setOcrMode("upload"); resetOcr(); }}
             type="button"
           >
-            <Upload size={14}/> Upload Document
+            <Upload size={14} /> Upload Document
           </OcrMethodBtn>
           <OcrMethodBtn
             active={ocrMode === "camera"}
             onClick={() => { setOcrMode("camera"); resetOcr(); }}
             type="button"
           >
-            <Camera size={14}/> Use Camera
+            <Camera size={14} /> Use Camera
           </OcrMethodBtn>
         </OcrMethodRow>
 
@@ -1471,20 +1483,20 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
               >
                 <Upload size={32} color={dragging ? colors.primary : "#94a3b8"} />
                 <DropZoneText>
-                  <strong>Click to upload</strong> or drag &amp; drop<br/>
-                  <span style={{fontSize:"0.75rem"}}>JPG, PNG, WEBP, PDF — max 15 MB</span>
+                  <strong>Click to upload</strong> or drag &amp; drop<br />
+                  <span style={{ fontSize: "0.75rem" }}>JPG, PNG, WEBP, PDF — max 15 MB</span>
                 </DropZoneText>
               </DropZone>
             ) : (
               <div>
                 {previewSrc && (
-                  <div style={{marginBottom:8, textAlign:"center"}}>
+                  <div style={{ marginBottom: 8, textAlign: "center" }}>
                     <PreviewImg src={previewSrc} alt="Invoice preview" />
                   </div>
                 )}
                 {!previewSrc && ocrFile && (
-                  <div style={{padding:"12px", background:"#f8fafc", borderRadius:6, border:"1px solid #e2e8f0", fontSize:"0.84rem", color:"#334155"}}>
-                    📄 <strong>{ocrFile.name}</strong> ({(ocrFile.size/1024).toFixed(0)} KB)
+                  <div style={{ padding: "12px", background: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0", fontSize: "0.84rem", color: "#334155" }}>
+                    📄 <strong>{ocrFile.name}</strong> ({(ocrFile.size / 1024).toFixed(0)} KB)
                   </div>
                 )}
               </div>
@@ -1492,7 +1504,7 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
             <input
               ref={fileInputRef} type="file"
               accept="image/jpeg,image/png,image/jpg,image/webp,application/pdf"
-              style={{display:"none"}}
+              style={{ display: "none" }}
               onChange={e => handleFileSelect(e.target.files?.[0])}
             />
           </div>
@@ -1501,30 +1513,30 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
         {ocrMode === "camera" && (
           <div>
             {camError && (
-              <OcrWarnBox style={{marginBottom:8}}>
-                <AlertCircle size={13} style={{verticalAlign:"middle",marginRight:4}}/>{camError}
+              <OcrWarnBox style={{ marginBottom: 8 }}>
+                <AlertCircle size={13} style={{ verticalAlign: "middle", marginRight: 4 }} />{camError}
               </OcrWarnBox>
             )}
             {!captured && (
               <CameraBox>
                 <CameraVideo ref={videoRef} autoPlay playsInline muted />
                 <div style={{
-                  position:"absolute",bottom:0,left:0,right:0,
-                  background:"rgba(0,0,0,0.5)",padding:"8px",
-                  display:"flex",justifyContent:"center",gap:8
+                  position: "absolute", bottom: 0, left: 0, right: 0,
+                  background: "rgba(0,0,0,0.5)", padding: "8px",
+                  display: "flex", justifyContent: "center", gap: 8
                 }}>
                   {camActive ? (
                     <Button
                       onClick={captureFrame}
-                      style={{fontSize:"0.8rem",padding:"6px 16px",background:"white",color:colors.primary}}
+                      style={{ fontSize: "0.8rem", padding: "6px 16px", background: "white", color: colors.primary }}
                       type="button"
                     >
-                      <Camera size={13}/>&nbsp;Capture Photo
+                      <Camera size={13} />&nbsp;Capture Photo
                     </Button>
                   ) : (
                     <Button
                       onClick={startCamera}
-                      style={{fontSize:"0.8rem",padding:"6px 16px"}}
+                      style={{ fontSize: "0.8rem", padding: "6px 16px" }}
                       type="button"
                     >
                       Start Camera
@@ -1536,9 +1548,9 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
             {captured && previewSrc && (
               <div>
                 <PreviewImg src={previewSrc} alt="Captured invoice" />
-                <div style={{marginTop:8,display:"flex",gap:6}}>
-                  <Button secondary onClick={retakePhoto} style={{fontSize:"0.78rem",padding:"5px 12px"}} type="button">
-                    <RefreshCw size={12}/>&nbsp;Retake Photo
+                <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+                  <Button secondary onClick={retakePhoto} style={{ fontSize: "0.78rem", padding: "5px 12px" }} type="button">
+                    <RefreshCw size={12} />&nbsp;Retake Photo
                   </Button>
                 </div>
               </div>
@@ -1548,42 +1560,42 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
         )}
 
         {ocrStatus === "success" && (
-          <OcrSuccessBox style={{marginTop:10}}>
-            <CheckCircle size={15} style={{marginTop:1,flexShrink:0}}/>
+          <OcrSuccessBox style={{ marginTop: 10 }}>
+            <CheckCircle size={15} style={{ marginTop: 1, flexShrink: 0 }} />
             <span>{ocrMsg}</span>
           </OcrSuccessBox>
         )}
         {ocrStatus === "error" && (
-          <OcrWarnBox style={{marginTop:10}}>
-            <AlertCircle size={14} style={{verticalAlign:"middle",marginRight:4}}/>{ocrMsg}
+          <OcrWarnBox style={{ marginTop: 10 }}>
+            <AlertCircle size={14} style={{ verticalAlign: "middle", marginRight: 4 }} />{ocrMsg}
           </OcrWarnBox>
         )}
         {warnings.length > 0 && (
-          <OcrWarnBox style={{marginTop:10}}>
+          <OcrWarnBox style={{ marginTop: 10 }}>
             <strong>⚠️ Warnings:</strong>
-            <ul style={{margin:"4px 0 0 16px",padding:0,fontSize:"0.73rem"}}>
-              {warnings.map((w,i) => <li key={i}>{w}</li>)}
+            <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: "0.73rem" }}>
+              {warnings.map((w, i) => <li key={i}>{w}</li>)}
             </ul>
           </OcrWarnBox>
         )}
 
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginTop:16,paddingTop:12,borderTop:"1px solid #e2e8f0",flexWrap:"wrap"}}>
-          <div style={{display:"flex",gap:8}}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 16, paddingTop: 12, borderTop: "1px solid #e2e8f0", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8 }}>
             {ocrFile && (
               <Button
                 onClick={runOcr}
                 disabled={scanning}
-                style={{fontSize:"0.82rem",padding:"8px 18px",background:colors.primary,color:"white"}}
+                style={{ fontSize: "0.82rem", padding: "8px 18px", background: colors.primary, color: "white" }}
                 type="button"
               >
                 {scanning
-                  ? <><SpinnerSpan/>&nbsp; Scanning Invoice…</>
-                  : <><ScanLine size={14}/>&nbsp; Scan &amp; Auto-Fill</>}
+                  ? <><SpinnerSpan />&nbsp; Scanning Invoice…</>
+                  : <><ScanLine size={14} />&nbsp; Scan &amp; Auto-Fill</>}
               </Button>
             )}
             {(ocrFile || ocrStatus) && !scanning && (
-              <Button secondary onClick={resetOcr} style={{fontSize:"0.8rem",padding:"7px 14px"}} type="button">
-                <X size={13}/>&nbsp;Clear
+              <Button secondary onClick={resetOcr} style={{ fontSize: "0.8rem", padding: "7px 14px" }} type="button">
+                <X size={13} />&nbsp;Clear
               </Button>
             )}
           </div>
@@ -1591,14 +1603,14 @@ const OcrModal = ({ isOpen, initialMode = "upload", onClose, onOcrResult, disabl
           <Button
             secondary
             onClick={handleClose}
-            style={{fontSize:"0.8rem",padding:"7px 16px",marginLeft:"auto"}}
+            style={{ fontSize: "0.8rem", padding: "7px 16px", marginLeft: "auto" }}
             type="button"
           >
             Cancel
           </Button>
         </div>
 
-        <div style={{marginTop:10,fontSize:"0.71rem",color:colors.textMuted}}>
+        <div style={{ marginTop: 10, fontSize: "0.71rem", color: colors.textMuted }}>
           💡 After scanning, all fields are populated and fully editable. Review before saving.
         </div>
       </OcrModalBox>
@@ -1613,24 +1625,24 @@ const GRNGeneration = () => {
   const { openId: menuOpenId, menuPos, openMenu, closeMenu } = useInvDropMenu();
   const medSearchInputRef = useRef(null);
   const batchInputRef = useRef(null);
-  const [vendors,     setVendors]     = useState([])
-  const [medicines,   setMedicines]   = useState([])
-  const [grnList,     setGrnList]     = useState([])
-  const [outlets,     setOutlets]     = useState([])
-  const [grnData,     setGrnData]     = useState(EMPTY_GRN)
-  const [vendorInfo,  setVendorInfo]  = useState(null)
-  const [items,       setItems]       = useState([])
-  const [curItem,     setCurItem]     = useState(EMPTY_ITEM)
-  const [lastStock,   setLastStock]   = useState(null)
-  const [activeTab,   setActiveTab]   = useState("create")
+  const [vendors, setVendors] = useState([])
+  const [medicines, setMedicines] = useState([])
+  const [grnList, setGrnList] = useState([])
+  const [outlets, setOutlets] = useState([])
+  const [grnData, setGrnData] = useState(EMPTY_GRN)
+  const [vendorInfo, setVendorInfo] = useState(null)
+  const [items, setItems] = useState([])
+  const [curItem, setCurItem] = useState(EMPTY_ITEM)
+  const [lastStock, setLastStock] = useState(null)
+  const [activeTab, setActiveTab] = useState("create")
   const [editDraftNo, setEditDraftNo] = useState("")
-  const [editStatus,  setEditStatus]  = useState("")
-  const [search,      setSearch]      = useState("")
-  const [fromDate,    setFromDate]    = useState(getTodayDateString())
-  const [toDate,      setToDate]      = useState(getTodayDateString())
-  const [loading,     setLoading]     = useState(false)
-  const [ocrApplied,     setOcrApplied]     = useState(false)
-  const [ocrModalOpen,   setOcrModalOpen]   = useState(false)
+  const [editStatus, setEditStatus] = useState("")
+  const [search, setSearch] = useState("")
+  const [fromDate, setFromDate] = useState(getTodayDateString())
+  const [toDate, setToDate] = useState(getTodayDateString())
+  const [loading, setLoading] = useState(false)
+  const [ocrApplied, setOcrApplied] = useState(false)
+  const [ocrModalOpen, setOcrModalOpen] = useState(false)
   const [ocrInitialMode, setOcrInitialMode] = useState("upload")
 
   const [listPage, setListPage] = useState(1);
@@ -1639,33 +1651,33 @@ const GRNGeneration = () => {
   const [listTotalPages, setListTotalPages] = useState(1);
 
   // ── modal states ──────────────────────────────────────────────────────────
-  const [editingItemId,        setEditingItemId]        = useState(null)
-  const [showItemModal,        setShowItemModal]        = useState(false)
-  const [showMrpAlert,         setShowMrpAlert]         = useState(false)
-  const [gstConfirmInfo,       setGstConfirmInfo]       = useState(null)
+  const [editingItemId, setEditingItemId] = useState(null)
+  const [showItemModal, setShowItemModal] = useState(false)
+  const [showMrpAlert, setShowMrpAlert] = useState(false)
+  const [gstConfirmInfo, setGstConfirmInfo] = useState(null)
   const [duplicateInvoiceInfo, setDuplicateInvoiceInfo] = useState(null)
-  const [showEditReasonModal,  setShowEditReasonModal]  = useState(false)
-  const [showAddMedModal,      setShowAddMedModal]      = useState(false)
-  const [savedDraftInfo,       setSavedDraftInfo]       = useState(null)   // { draftNo }
+  const [showEditReasonModal, setShowEditReasonModal] = useState(false)
+  const [showAddMedModal, setShowAddMedModal] = useState(false)
+  const [savedDraftInfo, setSavedDraftInfo] = useState(null)   // { draftNo }
   // pendingPayload holds the ready-to-send payload while awaiting the reason
   const pendingPayloadRef = useRef(null)
 
   /* ── Fetchers ── */
-  const fetchVendors   = useCallback(async () => {
+  const fetchVendors = useCallback(async () => {
     try {
-      const r = await apiRequest(`${baseUrl}vendors/`,"GET");
+      const r = await apiRequest(`${baseUrl}vendors/`, "GET");
       const payload = r?.data;
       const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload?.results) ? payload.results : []));
       const sorted = (Array.isArray(list) ? list : []).map(v => ({
         ...v,
         name: v.name ? String(v.name).toUpperCase() : v.name
       })).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
-      if(r?.success) setVendors(sorted)
-    } catch {}
-  },[])
+      if (r?.success) setVendors(sorted)
+    } catch { }
+  }, [])
   const fetchMedicines = useCallback(async () => {
     try {
-      const r = await apiRequest(`${baseUrl}pharmacy_items/?page=all&unlimited=true`,"GET");
+      const r = await apiRequest(`${baseUrl}pharmacy_items/?page=all&unlimited=true`, "GET");
       const payload = r?.data;
       const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload?.results) ? payload.results : []));
       const sorted = (Array.isArray(list) ? list : []).map(m => ({
@@ -1673,10 +1685,10 @@ const GRNGeneration = () => {
         item_name: m.item_name ? String(m.item_name).toUpperCase() : m.item_name,
         item_last_name: m.item_last_name ? String(m.item_last_name).toUpperCase() : m.item_last_name
       })).sort((a, b) => String(a.item_name || "").localeCompare(String(b.item_name || ""), undefined, { sensitivity: "base" }));
-      if(r?.success) setMedicines(sorted)
-    } catch {}
-  },[])
-  const fetchGRNList   = useCallback(async (p = listPage, size = listPageSize, q = search, from = fromDate, to = toDate) => {
+      if (r?.success) setMedicines(sorted)
+    } catch { }
+  }, [])
+  const fetchGRNList = useCallback(async (p = listPage, size = listPageSize, q = search, from = fromDate, to = toDate) => {
     try {
       const query = new URLSearchParams({
         page: p,
@@ -1684,7 +1696,7 @@ const GRNGeneration = () => {
       });
       if (q && q.trim()) query.append("search", q.trim());
       if (from) query.append("from_date", from);
-      if (to)   query.append("to_date", to);
+      if (to) query.append("to_date", to);
       const r = await apiRequest(`${baseUrl}grn/?${query.toString()}`, "GET");
       if (r && r.success) {
         const payload = r.data;
@@ -1696,7 +1708,7 @@ const GRNGeneration = () => {
         setListTotalPages(pages);
         setListPage(payload?.current_page || p);
       }
-    } catch {}
+    } catch { }
   }, [listPage, listPageSize, search, fromDate, toDate])
 
   const fetchOutlets = useCallback(async () => {
@@ -1731,7 +1743,7 @@ const GRNGeneration = () => {
     try {
       const r = await apiRequest(`${baseUrl}pharmacy_stock_history/?item_id=${item_id}`, "GET")
       const list = Array.isArray(r?.data?.data) ? r.data.data
-                 : Array.isArray(r?.data)        ? r.data : []
+        : Array.isArray(r?.data) ? r.data : []
       setLastStock(list.length > 0 ? list[0] : null)
     } catch {
       setLastStock(null)
@@ -1739,8 +1751,8 @@ const GRNGeneration = () => {
   }, [])
 
   /* ── Derived ── */
-  const isEdit           = !!editDraftNo
-  const isVerified       = editStatus === "Verified"
+  const isEdit = !!editDraftNo
+  const isVerified = editStatus === "Verified"
   const isItemEntryEnabled =
     !!grnData.invoice_no?.trim() &&
     !!grnData.purchase_category?.trim() &&
@@ -1759,42 +1771,44 @@ const GRNGeneration = () => {
   const expiryTooShort = isExpiryTooShort(curItem.expiry_month, curItem.expiry_year)
 
   /* ── GRN totals recalc ── */
-  useEffect(()=>{
-    if(items.length===0){
-      setGrnData(p=>({...p,taxable_amount:"0.00",non_taxable_amount:"0.00",cgst:"0.00",sgst:"0.00",
-        tax_paid_to_supplier:"0.00",total_discount:"0.00",round_amount:"0.00",total_amount:"0.00",net_invoice_amount:"0.00"}))
+  useEffect(() => {
+    if (items.length === 0) {
+      setGrnData(p => ({
+        ...p, taxable_amount: "0.00", non_taxable_amount: "0.00", cgst: "0.00", sgst: "0.00",
+        tax_paid_to_supplier: "0.00", total_discount: "0.00", round_amount: "0.00", total_amount: "0.00", net_invoice_amount: "0.00"
+      }))
       return
     }
-    const t = items.reduce((a,i)=>{
-      a.tax  += parseFloat(i.item_value)||0
-      a.cgst += parseFloat(i.cgst_amt)||0
-      a.sgst += parseFloat(i.sgst_amt)||0
-      a.disc += parseFloat(i.purchase_discount_amt)||0
-      a.tot  += parseFloat(i.purchase_cost)||0
+    const t = items.reduce((a, i) => {
+      a.tax += parseFloat(i.item_value) || 0
+      a.cgst += parseFloat(i.cgst_amt) || 0
+      a.sgst += parseFloat(i.sgst_amt) || 0
+      a.disc += parseFloat(i.purchase_discount_amt) || 0
+      a.tot += parseFloat(i.purchase_cost) || 0
       return a
-    },{tax:0,cgst:0,sgst:0,disc:0,tot:0})
+    }, { tax: 0, cgst: 0, sgst: 0, disc: 0, tot: 0 })
     const totRounded = Number(t.tot.toFixed(2))
     setGrnData(p => {
       const userRound = parseFloat(p.round_amount) || 0
       return {
         ...p,
-        taxable_amount:      t.tax.toFixed(2),
-        non_taxable_amount:  t.tax.toFixed(2),
-        cgst:                t.cgst.toFixed(2),
-        sgst:                t.sgst.toFixed(2),
-        tax_paid_to_supplier:(t.cgst+t.sgst).toFixed(2),
-        total_discount:      t.disc.toFixed(2),
-        total_amount:        totRounded.toFixed(2),
-        net_invoice_amount:  (totRounded + userRound).toFixed(2),
+        taxable_amount: t.tax.toFixed(2),
+        non_taxable_amount: t.tax.toFixed(2),
+        cgst: t.cgst.toFixed(2),
+        sgst: t.sgst.toFixed(2),
+        tax_paid_to_supplier: (t.cgst + t.sgst).toFixed(2),
+        total_discount: t.disc.toFixed(2),
+        total_amount: totRounded.toFixed(2),
+        net_invoice_amount: (totRounded + userRound).toFixed(2),
       }
     })
-  },[items])
+  }, [items])
 
-  useEffect(()=>{
-    const tot   = parseFloat(grnData.total_amount)||0
-    const round = parseFloat(grnData.round_amount)||0
-    setGrnData(p=>({...p, net_invoice_amount:(tot+round).toFixed(2)}))
-  },[grnData.round_amount]) // eslint-disable-line
+  useEffect(() => {
+    const tot = parseFloat(grnData.total_amount) || 0
+    const round = parseFloat(grnData.round_amount) || 0
+    setGrnData(p => ({ ...p, net_invoice_amount: (tot + round).toFixed(2) }))
+  }, [grnData.round_amount]) // eslint-disable-line
 
   /* ── OCR result handler ── */
   const handleOcrResult = useCallback((data) => {
@@ -1802,19 +1816,19 @@ const GRNGeneration = () => {
 
     setGrnData(prev => {
       const updated = { ...prev }
-      if (data.invoice_no)       updated.invoice_no       = data.invoice_no
-      if (data.invoice_date)     updated.invoice_date     = data.invoice_date.split("T")[0]
-      if (data.payment_mode)     updated.payment_mode     = data.payment_mode
+      if (data.invoice_no) updated.invoice_no = data.invoice_no
+      if (data.invoice_date) updated.invoice_date = data.invoice_date.split("T")[0]
+      if (data.payment_mode) updated.payment_mode = data.payment_mode
       if (data.taxable_amount && parseFloat(data.taxable_amount) > 0)
-        updated.taxable_amount   = parseFloat(data.taxable_amount).toFixed(2)
+        updated.taxable_amount = parseFloat(data.taxable_amount).toFixed(2)
       if (data.cgst && parseFloat(data.cgst) > 0)
-        updated.cgst             = parseFloat(data.cgst).toFixed(2)
+        updated.cgst = parseFloat(data.cgst).toFixed(2)
       if (data.sgst && parseFloat(data.sgst) > 0)
-        updated.sgst             = parseFloat(data.sgst).toFixed(2)
+        updated.sgst = parseFloat(data.sgst).toFixed(2)
       if (data.total_discount && parseFloat(data.total_discount) > 0)
-        updated.total_discount   = parseFloat(data.total_discount).toFixed(2)
+        updated.total_discount = parseFloat(data.total_discount).toFixed(2)
       if (data.total_amount && parseFloat(data.total_amount) > 0)
-        updated.total_amount     = parseFloat(data.total_amount).toFixed(2)
+        updated.total_amount = parseFloat(data.total_amount).toFixed(2)
       if (data.net_invoice_amount && parseFloat(data.net_invoice_amount) > 0)
         updated.net_invoice_amount = parseFloat(data.net_invoice_amount).toFixed(2)
       return updated
@@ -1839,17 +1853,17 @@ const GRNGeneration = () => {
       const ocrItems = data.items.map(it => {
         const nameLower = (it.name || "").toLowerCase()
         const matched = medicines.find(m =>
-          `${m.item_name} ${m.item_last_name||""}`.toLowerCase().includes(nameLower) ||
+          `${m.item_name} ${m.item_last_name || ""}`.toLowerCase().includes(nameLower) ||
           nameLower.includes(m.item_name?.toLowerCase() || "")
         )
         const resolved = matched
-          ? { ...it, item_id: matched.item_id, name: `${matched.item_name} ${matched.item_last_name||""}`.trim(), hsn: matched.hsn || it.hsn }
+          ? { ...it, item_id: matched.item_id, name: `${matched.item_name} ${matched.item_last_name || ""}`.trim(), hsn: matched.hsn || it.hsn }
           : it
 
         const withPacking = {
           ...resolved,
           packing: resolved.packing || "1",
-          unit:    resolved.unit    || resolved.quantity || "1",
+          unit: resolved.unit || resolved.quantity || "1",
         }
         return recalcItem({ ...EMPTY_ITEM, ...withPacking, id: Date.now() + Math.random(), _fromOcr: true })
       })
@@ -1863,7 +1877,7 @@ const GRNGeneration = () => {
 
   /* ── Handlers ── */
   const handleVendorChange = (e) => {
-    if(isVerified) return
+    if (isVerified) return
     const raw = e.target.value
     const v = vendors.find(x => String(x.vendor_id) === String(raw)) || null
     setVendorInfo(v)
@@ -1871,8 +1885,8 @@ const GRNGeneration = () => {
   }
 
   const handleGrnChange = (e) => {
-    if(isVerified) return
-    const {name,value} = e.target
+    if (isVerified) return
+    const { name, value } = e.target
     setGrnData(p => {
       const next = { ...p, [name]: value }
       if (name === "purchase_category" && String(value || "").trim().toUpperCase() !== "DRUG PURCHASE") {
@@ -1899,10 +1913,10 @@ const GRNGeneration = () => {
   }, [medicines, curItem.item_id, curItem.name, curItem.hsn])
 
   const selectMedicine = (med) => {
-    if(isVerified) return
-    const fullName = `${med.item_name} ${med.item_last_name||""}`.trim()
+    if (isVerified) return
+    const fullName = `${med.item_name} ${med.item_last_name || ""}`.trim()
     // Reset MRP fields when switching medicine so user enters fresh pack_mrp
-    setCurItem(p => recalcItem({...p, name:fullName, item_id:med.item_id, hsn:med.hsn||"", pack_mrp:"", mrp:"", unit_mrp:""}))
+    setCurItem(p => recalcItem({ ...p, name: fullName, item_id: med.item_id, hsn: med.hsn || "", pack_mrp: "", mrp: "", unit_mrp: "" }))
     fetchLastStock(med.item_id)
     setTimeout(() => {
       batchInputRef.current?.focus()
@@ -1924,27 +1938,27 @@ const GRNGeneration = () => {
   }
 
   const handleItemChange = (e) => {
-    if(isVerified) return
-    const {name, value, type, checked} = e.target
-    let u = {...curItem, [name]: type === "checkbox" ? checked : value}
-    if(name==="purchase_tax_label"){
-      const f = TAX_RATES.find(t=>t.label===value)
+    if (isVerified) return
+    const { name, value, type, checked } = e.target
+    let u = { ...curItem, [name]: type === "checkbox" ? checked : value }
+    if (name === "purchase_tax_label") {
+      const f = TAX_RATES.find(t => t.label === value)
       const rateVal = f ? f.rate : 0
       u.purchase_tax_rate = String(rateVal)
       if (rateVal !== 5) {
         setGstConfirmInfo({ field: "purchase_tax_label", rateField: "purchase_tax_rate", label: value, rate: rateVal, taxType: "Purchase Tax" })
       }
     }
-    if(name==="selling_tax_label"){
-      const f = TAX_RATES.find(t=>t.label===value)
+    if (name === "selling_tax_label") {
+      const f = TAX_RATES.find(t => t.label === value)
       const rateVal = f ? f.rate : 0
       u.selling_tax_rate = String(rateVal)
       if (rateVal !== 5) {
         setGstConfirmInfo({ field: "selling_tax_label", rateField: "selling_tax_rate", label: value, rate: rateVal, taxType: "Selling Tax" })
       }
     }
-    if(name==="expiry_month"){ u.expiry = value && u.expiry_year ? `${value}/${u.expiry_year}` : "" }
-    if(name==="expiry_year"){  u.expiry = u.expiry_month && value ? `${u.expiry_month}/${value}` : "" }
+    if (name === "expiry_month") { u.expiry = value && u.expiry_year ? `${value}/${u.expiry_year}` : "" }
+    if (name === "expiry_year") { u.expiry = u.expiry_month && value ? `${u.expiry_month}/${value}` : "" }
     setCurItem(recalcItem(u, name))
   }
 
@@ -1981,14 +1995,14 @@ const GRNGeneration = () => {
   }
 
   const validateCurItem = () => {
-    if(!curItem.name){ toast.error("Select a medicine"); return false }
-    if(!curItem.batch?.trim()){ toast.error("Batch number is required"); return false }
-    if(!curItem.expiry_month || !curItem.expiry_year){ toast.error("Expiry Month and Year are mandatory"); return false }
-    if(expiryTooShort){ toast.error("Expiry is too short — items expiring within 6 months cannot be added"); return false }
-    if(!curItem.packing || parseFloat(curItem.packing)<=0){ toast.error("Packing is mandatory and must be greater than 0"); return false }
-    if(!curItem.unit || parseFloat(curItem.unit)<=0){ toast.error("No. of Units is mandatory and must be greater than 0"); return false }
-    if(!curItem.packing_price || parseFloat(curItem.packing_price)<=0){ toast.error("Packing Price is mandatory and must be greater than 0"); return false }
-    if((!curItem.pack_mrp || parseFloat(curItem.pack_mrp)<=0) && (!curItem.total_mrp || parseFloat(curItem.total_mrp)<=0) && (!curItem.mrp || parseFloat(curItem.mrp)<=0)){
+    if (!curItem.name) { toast.error("Select a medicine"); return false }
+    if (!curItem.batch?.trim()) { toast.error("Batch number is required"); return false }
+    if (!curItem.expiry_month || !curItem.expiry_year) { toast.error("Expiry Month and Year are mandatory"); return false }
+    if (expiryTooShort) { toast.error("Expiry is too short — items expiring within 6 months cannot be added"); return false }
+    if (!curItem.packing || parseFloat(curItem.packing) <= 0) { toast.error("Packing is mandatory and must be greater than 0"); return false }
+    if (!curItem.unit || parseFloat(curItem.unit) <= 0) { toast.error("No. of Units is mandatory and must be greater than 0"); return false }
+    if (!curItem.packing_price || parseFloat(curItem.packing_price) <= 0) { toast.error("Packing Price is mandatory and must be greater than 0"); return false }
+    if ((!curItem.pack_mrp || parseFloat(curItem.pack_mrp) <= 0) && (!curItem.total_mrp || parseFloat(curItem.total_mrp) <= 0) && (!curItem.mrp || parseFloat(curItem.mrp) <= 0)) {
       toast.error("MRP is mandatory and must be greater than 0"); return false
     }
     const unitMrp = parseFloat(curItem.mrp || curItem.unit_mrp || 0)
@@ -2001,9 +2015,9 @@ const GRNGeneration = () => {
   }
 
   const addItem = () => {
-    if(isVerified) return
-    if(!validateCurItem()) return
-    setItems(p=>[...p,{...curItem,id:Date.now() + Math.random()}])
+    if (isVerified) return
+    if (!validateCurItem()) return
+    setItems(p => [...p, { ...curItem, id: Date.now() + Math.random() }])
     toast.success(`Item "${curItem.name}" added to GRN`)
     setCurItem(EMPTY_ITEM); setLastStock(null); setTimeout(() => medSearchInputRef.current?.querySelector("input")?.focus(), 50);
   }
@@ -2088,14 +2102,14 @@ const GRNGeneration = () => {
     const toDateTime = (d) => d ? (d.includes("T") ? d : `${d}T00:00:00`) : d
     return {
       ...grnData,
-      vendor_name:  vendorInfo?.name || grnData.vendor_name || "",
-      grn_type:     "INVOICE",
-      status:       "Draft",
-      date:         toDateTime(grnData.date),
+      vendor_name: vendorInfo?.name || grnData.vendor_name || "",
+      grn_type: "INVOICE",
+      status: "Draft",
+      date: toDateTime(grnData.date),
       invoice_date: toDateTime(grnData.invoice_date),
-      grn_number:   "",
+      grn_number: "",
       draft_number: isEdit ? editDraftNo : undefined,
-      items:        JSON.stringify(items.map(({ _useUnitPrice, _priceSource, ...rest }) => rest)),
+      items: JSON.stringify(items.map(({ _useUnitPrice, _priceSource, ...rest }) => rest)),
       payment_status: JSON.stringify([{
         status: "Not Paid", amount_paid: 0.0,
         pending_amount: parseFloat(grnData.net_invoice_amount),
@@ -2106,24 +2120,24 @@ const GRNGeneration = () => {
 
   /* ─── Actual API call (used both on first save and after reason confirmed) ─── */
   const submitGRN = async (payload) => {
-    const url    = isEdit ? `${baseUrl}grn/${editDraftNo}/` : `${baseUrl}grn/`
+    const url = isEdit ? `${baseUrl}grn/${editDraftNo}/` : `${baseUrl}grn/`
     const method = isEdit ? "PUT" : "POST"
 
     setLoading(true)
     try {
       const r = await apiRequest(url, method, payload)
-      if(r.success){
+      if (r.success) {
         const resData = r.data?.data || r.data || {}
         const draftNo = resData.draft_number || resData.draftNo || r.data?.draft_number || editDraftNo || ""
-        if(!isEdit){
+        if (!isEdit) {
           // New draft saved — show success modal; form will reset when modal is closed
           setSavedDraftInfo({ draftNo })
           toast.success(`Draft saved: ${draftNo}`)
         } else {
           toast.success(`GRN updated (${draftNo})`)
           // Refresh edit audit fields from the response
-          if (resData.edited_by)     setGrnData(p => ({ ...p, edited_by:     resData.edited_by }))
-          if (resData.edited_date)   setGrnData(p => ({ ...p, edited_date:   resData.edited_date }))
+          if (resData.edited_by) setGrnData(p => ({ ...p, edited_by: resData.edited_by }))
+          if (resData.edited_date) setGrnData(p => ({ ...p, edited_date: resData.edited_date }))
           if (resData.edited_reason) setGrnData(p => ({ ...p, edited_reason: resData.edited_reason }))
         }
         fetchGRNList()
@@ -2154,12 +2168,12 @@ const GRNGeneration = () => {
 
   /* ── Save / Update Draft ── */
   const saveGRN = async (forced = false) => {
-    if(isVerified){ toast.warn("Verified GRN cannot be edited."); return }
-    if(!grnData.purchase_category){ toast.error("Purchase Category required"); return }
-    if(!grnData.vendor_id){ toast.error("Vendor required"); return }
-    if(!grnData.invoice_no || !String(grnData.invoice_no).trim()){ toast.error("Invoice No required"); return }
-    if(isRemarksMandatory && (!grnData.remarks || !String(grnData.remarks).trim())){ toast.error("Remarks is mandatory for Drug Purchase with Opening Stock"); return }
-    if(items.length===0){ toast.error("Add at least one item"); return }
+    if (isVerified) { toast.warn("Verified GRN cannot be edited."); return }
+    if (!grnData.purchase_category) { toast.error("Purchase Category required"); return }
+    if (!grnData.vendor_id) { toast.error("Vendor required"); return }
+    if (!grnData.invoice_no || !String(grnData.invoice_no).trim()) { toast.error("Invoice No required"); return }
+    if (isRemarksMandatory && (!grnData.remarks || !String(grnData.remarks).trim())) { toast.error("Remarks is mandatory for Drug Purchase with Opening Stock"); return }
+    if (items.length === 0) { toast.error("Add at least one item"); return }
 
     // Check if invoice number is already in DB
     if (!forced && !isEdit) {
@@ -2203,37 +2217,37 @@ const GRNGeneration = () => {
   /* ── Load GRN for edit / view ── */
   const handleEdit = (grn) => {
     setGrnData({
-      purchase_category:    grn.purchase_category||"",
-      vendor_id:            grn.vendor_id||"",
-      date:                 grn.date?.split("T")[0]||todayStr(),
-      invoice_no:           grn.invoice_no||"",
-      invoice_date:         grn.invoice_date?.split("T")[0]||todayStr(),
-      payment_mode:         grn.payment_mode||"CHEQUE",
-      grn_type:             "INVOICE",
-      remarks:              grn.remarks||"",
-      taxable_amount:       grn.taxable_amount||"0.00",
-      non_taxable_amount:   grn.non_taxable_amount||"0.00",
-      cgst:                 grn.cgst||"0.00",
-      sgst:                 grn.sgst||"0.00",
-      igst:                 grn.igst||"0.00",
-      tax_paid_to_supplier: grn.tax_paid_to_supplier||"0.00",
-      total_discount:       grn.total_discount||"0.00",
-      round_amount:         grn.round_amount||"0.00",
-      total_amount:         grn.total_amount||"0.00",
-      net_invoice_amount:   grn.net_invoice_amount||"0.00",
-      grn_number:           grn.grn_number||"",
+      purchase_category: grn.purchase_category || "",
+      vendor_id: grn.vendor_id || "",
+      date: grn.date?.split("T")[0] || todayStr(),
+      invoice_no: grn.invoice_no || "",
+      invoice_date: grn.invoice_date?.split("T")[0] || todayStr(),
+      payment_mode: grn.payment_mode || "CHEQUE",
+      grn_type: "INVOICE",
+      remarks: grn.remarks || "",
+      taxable_amount: grn.taxable_amount || "0.00",
+      non_taxable_amount: grn.non_taxable_amount || "0.00",
+      cgst: grn.cgst || "0.00",
+      sgst: grn.sgst || "0.00",
+      igst: grn.igst || "0.00",
+      tax_paid_to_supplier: grn.tax_paid_to_supplier || "0.00",
+      total_discount: grn.total_discount || "0.00",
+      round_amount: grn.round_amount || "0.00",
+      total_amount: grn.total_amount || "0.00",
+      net_invoice_amount: grn.net_invoice_amount || "0.00",
+      grn_number: grn.grn_number || "",
       // ── edit audit fields ──
-      edited_by:     grn.edited_by_name || grn.edited_by || "",
-      edited_date:   grn.edited_date   || "",
+      edited_by: grn.edited_by_name || grn.edited_by || "",
+      edited_date: grn.edited_date || "",
       edited_reason: grn.edited_reason || "",
     })
     setVendorInfo(vendors.find(x => String(x.vendor_id) === String(grn.vendor_id)) || null)
     setItems(parseItems(grn.items))
-    setEditDraftNo(grn.draft_number||"")
-    setEditStatus(grn.status||"Draft")
+    setEditDraftNo(grn.draft_number || "")
+    setEditStatus(grn.status || "Draft")
     setOcrApplied(false)
     setActiveTab("create")
-    window.scrollTo({top:0,behavior:"smooth"})
+    window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
   const resetForm = () => {
@@ -2252,7 +2266,7 @@ const GRNGeneration = () => {
     setShowAddMedModal(false)
     await fetchMedicines()
     if (newMed?.item_id) {
-      const fullName = `${newMed.item_name||""} ${newMed.item_last_name||""}`.trim()
+      const fullName = `${newMed.item_name || ""} ${newMed.item_last_name || ""}`.trim()
       setCurItem(p => recalcItem({ ...p, name: fullName, item_id: newMed.item_id, hsn: newMed.hsn || "" }))
       fetchLastStock(newMed.item_id)
       toast.success(`Medicine "${fullName}" added and selected!`)
@@ -2264,12 +2278,12 @@ const GRNGeneration = () => {
     const v = vendors.find(x => String(x.vendor_id) === String(id))
     return v ? v.name : String(id || "")
   }
-  const filtered = grnList.filter(g=>{
+  const filtered = grnList.filter(g => {
     const q = search.toLowerCase()
     return g.draft_number?.toLowerCase().includes(q) ||
-           g.grn_number?.toLowerCase().includes(q)   ||
-           getVendorName(g.vendor_id)?.toLowerCase().includes(q) ||
-           g.invoice_no?.toLowerCase().includes(q)
+      g.grn_number?.toLowerCase().includes(q) ||
+      getVendorName(g.vendor_id)?.toLowerCase().includes(q) ||
+      g.invoice_no?.toLowerCase().includes(q)
   })
   const getVendorAddress = (v) => {
     if (!v) return ""
@@ -2286,45 +2300,45 @@ const GRNGeneration = () => {
     } catch { return d }
   }
 
-  const lastPurchasePrice = lastStock ? `₹ ${parseFloat(lastStock.packing_price||0).toFixed(2)}` : "—"
-  const lastPurchaseCost  = lastStock
-    ? `₹ ${(parseFloat(lastStock.CGST_Amt||0) + parseFloat(lastStock.SGST_Amt||0) + parseFloat(lastStock.packing_price||lastStock.mrp||0)).toFixed(2)}`
+  const lastPurchasePrice = lastStock ? `₹ ${parseFloat(lastStock.packing_price || 0).toFixed(2)}` : "—"
+  const lastPurchaseCost = lastStock
+    ? `₹ ${(parseFloat(lastStock.CGST_Amt || 0) + parseFloat(lastStock.SGST_Amt || 0) + parseFloat(lastStock.packing_price || lastStock.mrp || 0)).toFixed(2)}`
     : "—"
   // lastStock.mrp is unit MRP; show it as unit MRP hint
-  const lastMRP           = lastStock ? `₹ ${parseFloat(lastStock.mrp||0).toFixed(2)} /unit` : "—"
-  const lastSellingPrice  = lastStock
+  const lastMRP = lastStock ? `₹ ${parseFloat(lastStock.mrp || 0).toFixed(2)} /unit` : "—"
+  const lastSellingPrice = lastStock
     ? `₹ ${parseFloat(lastStock.selling_price || lastStock.mrp || 0).toFixed(2)}`
     : "—"
 
   /* ─────────────────────────────────────────────────────── RENDER ── */
   return (
     <PageWrapper>
-      <Container style={{maxWidth:"100%", padding:"0 8px", overflowX:"hidden", boxSizing:"border-box", width:"100%"}}>
+      <Container style={{ maxWidth: "100%", padding: "0 8px", overflowX: "hidden", boxSizing: "border-box", width: "100%" }}>
         <PageHeader>
           <div>
             <PageTitle>🧾 GRN Generation</PageTitle>
             <PageSubtitle>Goods Receipt Note — Pharmacy Purchase</PageSubtitle>
           </div>
-          <div style={{display:"flex",gap:6}}>
-            {["create","list"].map(tab=>(
-              <Button key={tab} onClick={()=>setActiveTab(tab)}
-                style={activeTab===tab
-                  ?{background:"white",color:colors.primary,padding:"6px 12px",fontSize:"0.8rem"}
-                  :{background:"rgba(255,255,255,0.18)",color:"white",border:"1px solid rgba(255,255,255,0.35)",padding:"6px 12px",fontSize:"0.8rem"}}>
-                {tab==="create"?"+ Create GRN":"📋 GRN List"}
+          <div style={{ display: "flex", gap: 6 }}>
+            {["create", "list"].map(tab => (
+              <Button key={tab} onClick={() => setActiveTab(tab)}
+                style={activeTab === tab
+                  ? { background: "white", color: colors.primary, padding: "6px 12px", fontSize: "0.8rem" }
+                  : { background: "rgba(255,255,255,0.18)", color: "white", border: "1px solid rgba(255,255,255,0.35)", padding: "6px 12px", fontSize: "0.8rem" }}>
+                {tab === "create" ? "+ Create GRN" : "📋 GRN List"}
               </Button>
             ))}
           </div>
         </PageHeader>
 
-        <FormContent style={{padding:"10px 0", width:"100%", boxSizing:"border-box"}}>
-          {activeTab==="create" && (
+        <FormContent style={{ padding: "10px 0", width: "100%", boxSizing: "border-box" }}>
+          {activeTab === "create" && (
             <>
               {isVerified && (
                 <VerifiedBanner>
-                  <Lock size={15}/>
+                  <Lock size={15} />
                   This GRN is <strong>Verified</strong> — editing is not allowed.
-                  {grnData.grn_number && <GrnBadge style={{marginLeft:6}}>GRN: {grnData.grn_number}</GrnBadge>}
+                  {grnData.grn_number && <GrnBadge style={{ marginLeft: 6 }}>GRN: {grnData.grn_number}</GrnBadge>}
                 </VerifiedBanner>
               )}
 
@@ -2334,7 +2348,7 @@ const GRNGeneration = () => {
                   <div>
                     <strong>Last Edited By:</strong> {grnData.edited_by_name || grnData.edited_by}
                     {grnData.edited_date && (
-                      <span style={{marginLeft:10,fontWeight:400}}>
+                      <span style={{ marginLeft: 10, fontWeight: 400 }}>
                         on {fmtDateTime(grnData.edited_date)}
                       </span>
                     )}
@@ -2346,8 +2360,8 @@ const GRNGeneration = () => {
               )}
 
               {ocrApplied && !isVerified && (
-                <OcrSuccessBox style={{marginBottom:12}}>
-                  <CheckCircle size={14} style={{marginTop:1,flexShrink:0}}/>
+                <OcrSuccessBox style={{ marginBottom: 12 }}>
+                  <CheckCircle size={14} style={{ marginTop: 1, flexShrink: 0 }} />
                   <span>
                     Fields have been pre-filled from OCR scan.
                     <strong> Review and correct all values before saving.</strong>
@@ -2371,9 +2385,9 @@ const GRNGeneration = () => {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     📋 Inward Details
                     <span style={{ fontSize: "0.72rem", color: "#64748b", background: "#f1f5f9", border: "1px solid #e2e8f0", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>Type: Invoice</span>
-                    {ocrApplied && <OcrBadge><ScanLine size={10}/>OCR Auto-filled</OcrBadge>}
+                    {ocrApplied && <OcrBadge><ScanLine size={10} />OCR Auto-filled</OcrBadge>}
                     {isEdit && (
-                      <span style={{display:"flex",alignItems:"center",gap:5}}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
                         <DraftBadge>Draft: {editDraftNo}</DraftBadge>
                         {grnData.grn_number && <GrnBadge>GRN: {grnData.grn_number}</GrnBadge>}
                         {editStatus && <StatusBadge status={editStatus}>{editStatus}</StatusBadge>}
@@ -2402,14 +2416,14 @@ const GRNGeneration = () => {
                 <CardBody>
                   {/* Row 1: 4 fields — Purchase Category, Invoice Date, Invoice No, Vendor Selection */}
                   <GridRow cols="repeat(4,1fr)">
-                    <InputWrapper style={{margin:0}}>
-                      <Lbl>Purchase Category <span style={{color:"#dc2626"}}>*</span></Lbl>
+                    <InputWrapper style={{ margin: 0 }}>
+                      <Lbl>Purchase Category <span style={{ color: "#dc2626" }}>*</span></Lbl>
                       <Select
                         name="purchase_category"
                         value={grnData.purchase_category}
                         onChange={handleGrnChange}
                         disabled={isVerified}
-                        style={{fontSize:"0.8rem"}}
+                        style={{ fontSize: "0.8rem" }}
                       >
                         <option value="">-- Select Category --</option>
                         {outlets.map((o, i) => (
@@ -2420,7 +2434,7 @@ const GRNGeneration = () => {
                       </Select>
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>
                         Invoice Date
                         {ocrApplied && grnData.invoice_date && <OcrFieldBadge>OCR</OcrFieldBadge>}
@@ -2428,44 +2442,44 @@ const GRNGeneration = () => {
                       <Input
                         type="date" name="invoice_date" value={grnData.invoice_date}
                         onChange={handleGrnChange}
-                        disabled={isVerified} style={{fontSize:"0.8rem"}}
+                        disabled={isVerified} style={{ fontSize: "0.8rem" }}
                       />
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>
-                        Invoice No <span style={{color:"#dc2626"}}>*</span>
+                        Invoice No <span style={{ color: "#dc2626" }}>*</span>
                         {ocrApplied && grnData.invoice_no && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Input name="invoice_no" value={grnData.invoice_no} onChange={handleGrnChange}
                         onBlur={handleInvoiceBlur}
-                        disabled={isVerified} placeholder="e.g. INV-52412" style={{fontSize:"0.8rem"}} />
+                        disabled={isVerified} placeholder="e.g. INV-52412" style={{ fontSize: "0.8rem" }} />
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>
-                        Vendor <span style={{color:"#dc2626"}}>*</span>
+                        Vendor <span style={{ color: "#dc2626" }}>*</span>
                         {ocrApplied && grnData.vendor_id && <OcrFieldBadge>OCR</OcrFieldBadge>}
                       </Lbl>
                       <Select name="vendor_id" value={grnData.vendor_id} onChange={handleVendorChange}
-                        disabled={isVerified} style={{fontSize:"0.8rem"}}>
+                        disabled={isVerified} style={{ fontSize: "0.8rem" }}>
                         <option value="">-- Select Vendor --</option>
-                        {vendors.map(v=><option key={v.vendor_id} value={String(v.vendor_id)}>{String(v.name || "").toUpperCase()}</option>)}
+                        {vendors.map(v => <option key={v.vendor_id} value={String(v.vendor_id)}>{String(v.name || "").toUpperCase()}</option>)}
                       </Select>
                     </InputWrapper>
                   </GridRow>
 
                   {/* Row 2: Others — Date, Payment Mode, Supplier Address, Contact Person, Phone */}
-                  <GridRow cols="repeat(5,1fr)" style={{marginBottom:0}}>
-                    <InputWrapper style={{margin:0}}>
+                  <GridRow cols="repeat(5,1fr)" style={{ marginBottom: 0 }}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>Date</Lbl>
                       <ReadOnlyInput
                         type="date" name="date" value={grnData.date}
-                        readOnly disabled style={{fontSize:"0.8rem", background:"#f1f5f9", cursor:"not-allowed"}}
+                        readOnly disabled style={{ fontSize: "0.8rem", background: "#f1f5f9", cursor: "not-allowed" }}
                       />
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>
                         Payment Mode
                         {ocrApplied && <OcrFieldBadge>OCR</OcrFieldBadge>}
@@ -2486,19 +2500,19 @@ const GRNGeneration = () => {
                       </Select>
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>Supplier Address</Lbl>
-                      <ReadOnlyInput value={getVendorAddress(vendorInfo)} readOnly placeholder="Auto-filled from vendor" style={{fontSize:"0.8rem"}} />
+                      <ReadOnlyInput value={getVendorAddress(vendorInfo)} readOnly placeholder="Auto-filled from vendor" style={{ fontSize: "0.8rem" }} />
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>Contact Person</Lbl>
-                      <ReadOnlyInput value={vendorInfo?.contact_person || ""} readOnly placeholder="Auto-filled" style={{fontSize:"0.8rem"}} />
+                      <ReadOnlyInput value={vendorInfo?.contact_person || ""} readOnly placeholder="Auto-filled" style={{ fontSize: "0.8rem" }} />
                     </InputWrapper>
 
-                    <InputWrapper style={{margin:0}}>
+                    <InputWrapper style={{ margin: 0 }}>
                       <Lbl>Phone</Lbl>
-                      <ReadOnlyInput value={vendorInfo?.phone || ""} readOnly placeholder="Auto-filled" style={{fontSize:"0.8rem"}} />
+                      <ReadOnlyInput value={vendorInfo?.phone || ""} readOnly placeholder="Auto-filled" style={{ fontSize: "0.8rem" }} />
                     </InputWrapper>
                   </GridRow>
 
@@ -2600,9 +2614,9 @@ const GRNGeneration = () => {
                         <Panel>
                           <PanelTitle>Item &amp; Cost Details</PanelTitle>
 
-                          <GridRow cols="2fr 1fr" style={{marginBottom:7}}>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Medicine Name <span style={{color:"#dc2626"}}>*</span></Lbl>
+                          <GridRow cols="2fr 1fr" style={{ marginBottom: 7 }}>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Medicine Name <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
                                 <div ref={medSearchInputRef} style={{ flex: 1, minWidth: 0 }}>
                                   <Select
@@ -2612,7 +2626,7 @@ const GRNGeneration = () => {
                                     options={medicineOptions}
                                     placeholder={curItem.name || "Search medicine…"}
                                     disabled={isVerified}
-                                    style={{fontSize:"0.8rem"}}
+                                    style={{ fontSize: "0.8rem" }}
                                   />
                                 </div>
                                 <button
@@ -2633,46 +2647,46 @@ const GRNGeneration = () => {
                                 </button>
                               </div>
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>HSN Code</Lbl>
                               <CalcInput value={curItem.hsn} readOnly placeholder="Auto-filled" />
                             </InputWrapper>
                           </GridRow>
 
-                          <GridRow cols="1fr 1fr 1fr" style={{marginBottom:7}}>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Batch No. <span style={{color:"#dc2626"}}>*</span></Lbl>
+                          <GridRow cols="1fr 1fr 1fr" style={{ marginBottom: 7 }}>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Batch No. <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Input
                                 ref={batchInputRef}
                                 name="batch" value={curItem.batch} onChange={handleItemChange}
-                                placeholder="Required" style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.batch ? "#dc2626" : undefined}}
+                                placeholder="Required" style={{ fontSize: "0.8rem", borderColor: curItem.name && !curItem.batch ? "#dc2626" : undefined }}
                               />
                               {curItem.name && !curItem.batch && (
                                 <ExpiryWarn>Batch is required</ExpiryWarn>
                               )}
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Month <span style={{color:"#dc2626"}}>*</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Exp Month <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Select name="expiry_month" value={curItem.expiry_month}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_month ? "#fca5a5" : undefined}}>
+                                onChange={handleItemChange} style={{ fontSize: "0.8rem", borderColor: curItem.name && !curItem.expiry_month ? "#fca5a5" : undefined }}>
                                 <option value="">MM</option>
-                                {MONTHS.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}
+                                {MONTHS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                               </Select>
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Exp Year <span style={{color:"#dc2626"}}>*</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Exp Year <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Select name="expiry_year" value={curItem.expiry_year}
-                                onChange={handleItemChange} style={{fontSize:"0.8rem", borderColor: curItem.name && !curItem.expiry_year ? "#fca5a5" : undefined}}>
+                                onChange={handleItemChange} style={{ fontSize: "0.8rem", borderColor: curItem.name && !curItem.expiry_year ? "#fca5a5" : undefined }}>
                                 <option value="">YYYY</option>
-                                {getYears().map(y=><option key={y} value={y}>{y}</option>)}
+                                {getYears().map(y => <option key={y} value={y}>{y}</option>)}
                               </Select>
                             </InputWrapper>
                           </GridRow>
 
                           {(curItem.expiry_month || curItem.expiry_year) && (
-                            <div style={{marginBottom:6,marginTop:-4}}>
-                              <div style={{fontSize:"0.72rem",color:colors.primary}}>
-                                Expiry: <strong>{curItem.expiry_month||"MM"}/{curItem.expiry_year||"YYYY"}</strong>
+                            <div style={{ marginBottom: 6, marginTop: -4 }}>
+                              <div style={{ fontSize: "0.72rem", color: colors.primary }}>
+                                Expiry: <strong>{curItem.expiry_month || "MM"}/{curItem.expiry_year || "YYYY"}</strong>
                               </div>
                               {expiryTooShort && (
                                 <ExpiryWarn>⚠️ Expiry is too short (within 6 months) — cannot add this item</ExpiryWarn>
@@ -2680,29 +2694,29 @@ const GRNGeneration = () => {
                             </div>
                           )}
 
-                          <GridRow cols="repeat(5,1fr)" style={{marginBottom:7}}>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Packing <span style={{color:"#dc2626"}}>*</span></Lbl>
+                          <GridRow cols="repeat(5,1fr)" style={{ marginBottom: 7 }}>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Packing <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Input name="packing" value={curItem.packing}
                                 onChange={handleItemChange} placeholder="0"
-                                style={{fontSize:"0.8rem", borderColor: curItem.name && !(parseFloat(curItem.packing) > 0) ? "#fca5a5" : undefined}} />
+                                style={{ fontSize: "0.8rem", borderColor: curItem.name && !(parseFloat(curItem.packing) > 0) ? "#fca5a5" : undefined }} />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>No. of Units <span style={{color:"#dc2626"}}>*</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>No. of Units <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Input name="unit" value={curItem.unit}
                                 onChange={handleItemChange} placeholder="0"
-                                style={{fontSize:"0.8rem", borderColor: curItem.name && !(parseFloat(curItem.unit) > 0) ? "#fca5a5" : undefined}} />
+                                style={{ fontSize: "0.8rem", borderColor: curItem.name && !(parseFloat(curItem.unit) > 0) ? "#fca5a5" : undefined }} />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Qty (auto)</Lbl>
                               <CalcInput value={curItem.quantity} readOnly />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Free (Pack)</Lbl>
                               <Input name="free_pack" value={curItem.free_pack || ""}
-                                onChange={handleItemChange} placeholder="0" style={{fontSize:"0.8rem"}} />
+                                onChange={handleItemChange} placeholder="0" style={{ fontSize: "0.8rem" }} />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Free (auto)</Lbl>
                               <CalcInput value={curItem.free} readOnly />
                               {parseFloat(curItem.free || 0) > 0 && (
@@ -2713,52 +2727,52 @@ const GRNGeneration = () => {
                             </InputWrapper>
                           </GridRow>
 
-                          <GridRow cols="repeat(3,1fr)" style={{marginBottom:0}}>
-                            <InputWrapper style={{margin:0}}>
+                          <GridRow cols="repeat(3,1fr)" style={{ marginBottom: 0 }}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Item Value ₹</Lbl>
                               <Input name="item_value" value={curItem.item_value}
-                                onChange={handleItemChange} placeholder="0.0000" style={{fontSize:"0.8rem"}} />
+                                onChange={handleItemChange} placeholder="0.0000" style={{ fontSize: "0.8rem" }} />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Packing Price ₹ <span style={{color:"#dc2626"}}>*</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Packing Price ₹ <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Input name="packing_price" value={curItem.packing_price}
                                 onChange={handleItemChange} placeholder="0.0000"
-                                style={{fontSize:"0.8rem", borderColor: curItem.name && !(parseFloat(curItem.packing_price) > 0) ? "#fca5a5" : undefined}} />
+                                style={{ fontSize: "0.8rem", borderColor: curItem.name && !(parseFloat(curItem.packing_price) > 0) ? "#fca5a5" : undefined }} />
                               <LastHint>Last Purchase: {lastPurchasePrice}</LastHint>
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Unit Price ₹</Lbl>
                               <Input name="unit_price" value={curItem.unit_price}
-                                onChange={handleItemChange} placeholder="0.0000" style={{fontSize:"0.8rem"}} />
+                                onChange={handleItemChange} placeholder="0.0000" style={{ fontSize: "0.8rem" }} />
                             </InputWrapper>
                           </GridRow>
 
                           <TaxBox>
-                            <div style={{fontSize:"0.68rem",fontWeight:700,color:"#0369a1",marginBottom:7}}>PURCHASE TAX</div>
-                            <GridRow cols="1.4fr 1fr 1fr" style={{marginBottom:7}}>
-                              <InputWrapper style={{margin:0}}>
+                            <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#0369a1", marginBottom: 7 }}>PURCHASE TAX</div>
+                            <GridRow cols="1.4fr 1fr 1fr" style={{ marginBottom: 7 }}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Tax Rate</Lbl>
                                 <Select name="purchase_tax_label" value={curItem.purchase_tax_label}
-                                  onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
-                                  {TAX_RATES.map(t=><option key={t.label} value={t.label}>{t.label}</option>)}
+                                  onChange={handleItemChange} style={{ fontSize: "0.8rem" }}>
+                                  {TAX_RATES.map(t => <option key={t.label} value={t.label}>{t.label}</option>)}
                                 </Select>
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>CGST ({curItem.cgst_percent}%)</Lbl>
                                 <CalcInput value={`₹ ${curItem.cgst_amt_display || curItem.cgst_amt}`} readOnly />
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>SGST ({curItem.sgst_percent}%)</Lbl>
                                 <CalcInput value={`₹ ${curItem.sgst_amt_display || curItem.sgst_amt}`} readOnly />
                               </InputWrapper>
                             </GridRow>
-                            <GridRow cols="1fr 1fr" style={{marginBottom:4}}>
-                              <InputWrapper style={{margin:0}}>
+                            <GridRow cols="1fr 1fr" style={{ marginBottom: 4 }}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Purchase Discount (%)</Lbl>
                                 <Input name="purchase_discount" value={curItem.purchase_discount}
-                                  onChange={handleItemChange} placeholder="0" style={{fontSize:"0.8rem"}} />
+                                  onChange={handleItemChange} placeholder="0" style={{ fontSize: "0.8rem" }} />
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Discount Amt (auto)</Lbl>
                                 <CalcInput value={`₹ ${curItem.purchase_discount_amt}`} readOnly />
                               </InputWrapper>
@@ -2774,45 +2788,45 @@ const GRNGeneration = () => {
                             </CheckRow>
                             <CostBar>
                               <span>Purchase Cost</span>
-                              <strong style={{fontSize:"0.9rem"}}>
+                              <strong style={{ fontSize: "0.9rem" }}>
                                 ₹ {curItem.purchase_cost_display || curItem.purchase_cost}
                               </strong>
                             </CostBar>
-                            <LastHint style={{marginTop:4}}>Last Purchase Cost: {lastPurchaseCost}</LastHint>
+                            <LastHint style={{ marginTop: 4 }}>Last Purchase Cost: {lastPurchaseCost}</LastHint>
                           </TaxBox>
                         </Panel>
 
                         {/* ── RIGHT: Tax & Selling Details ── */}
                         <Panel>
                           <PanelTitle>Tax &amp; Selling Details</PanelTitle>
-                          <GridRow cols="repeat(3,1fr)" style={{marginBottom:7}}>
-                            <InputWrapper style={{margin:0}}>
+                          <GridRow cols="repeat(3,1fr)" style={{ marginBottom: 7 }}>
+                            <InputWrapper style={{ margin: 0 }}>
                               <Lbl>Total MRP ₹</Lbl>
                               <Input name="total_mrp" value={curItem.total_mrp || ""}
                                 onChange={handleItemChange}
                                 onBlur={handleMrpBlur}
                                 placeholder="0.00"
-                                style={{fontSize:"0.8rem"}} />
+                                style={{ fontSize: "0.8rem" }} />
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Pack MRP ₹ <span style={{color:"#dc2626"}}>*</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Pack MRP ₹ <span style={{ color: "#dc2626" }}>*</span></Lbl>
                               <Input name="pack_mrp" value={curItem.pack_mrp || ""}
                                 onChange={handleItemChange}
                                 onBlur={handleMrpBlur}
                                 placeholder="0.00"
-                                style={{fontSize:"0.8rem", borderColor: curItem.name && !(parseFloat(curItem.pack_mrp) > 0 || parseFloat(curItem.mrp) > 0) ? "#fca5a5" : undefined}} />
+                                style={{ fontSize: "0.8rem", borderColor: curItem.name && !(parseFloat(curItem.pack_mrp) > 0 || parseFloat(curItem.mrp) > 0) ? "#fca5a5" : undefined }} />
                               <LastHint>Last MRP: {lastMRP}</LastHint>
                             </InputWrapper>
-                            <InputWrapper style={{margin:0}}>
-                              <Lbl>Unit MRP ₹ <span style={{fontSize:"0.65rem",color:"#059669"}}>(Single Med)</span></Lbl>
+                            <InputWrapper style={{ margin: 0 }}>
+                              <Lbl>Unit MRP ₹ <span style={{ fontSize: "0.65rem", color: "#059669" }}>(Single Med)</span></Lbl>
                               <CalcInput
                                 value={parseFloat(curItem.mrp || 0) > 0 ? `₹ ${parseFloat(curItem.mrp).toFixed(2)}` : "—"}
                                 readOnly
-                                style={{fontWeight:700, color:"#0f766e"}}
+                                style={{ fontWeight: 700, color: "#0f766e" }}
                                 title={`MRP for single medicine unit (${curItem.pack_mrp || 0} ÷ ${curItem.packing || 1})`}
                               />
                               {parseFloat(curItem.packing || 0) > 1 && parseFloat(curItem.pack_mrp || 0) > 0 && (
-                                <LastHint style={{color:"#0369a1"}}>
+                                <LastHint style={{ color: "#0369a1" }}>
                                   {curItem.pack_mrp} ÷ {curItem.packing} = ₹{parseFloat(curItem.mrp || 0).toFixed(2)}/unit
                                 </LastHint>
                               )}
@@ -2820,27 +2834,27 @@ const GRNGeneration = () => {
                           </GridRow>
 
                           <GreenBox>
-                            <div style={{fontSize:"0.68rem",fontWeight:700,color:"#15803d",marginBottom:7}}>
+                            <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#15803d", marginBottom: 7 }}>
                               SELLING TAX
                             </div>
-                            <GridRow cols="1.4fr 1fr 1fr" style={{marginBottom:4}}>
-                              <InputWrapper style={{margin:0}}>
+                            <GridRow cols="1.4fr 1fr 1fr" style={{ marginBottom: 4 }}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Tax Rate</Lbl>
                                 <Select name="selling_tax_label" value={curItem.selling_tax_label}
-                                  onChange={handleItemChange} style={{fontSize:"0.8rem"}}>
-                                  {TAX_RATES.map(t=><option key={t.label} value={t.label}>{t.label}</option>)}
+                                  onChange={handleItemChange} style={{ fontSize: "0.8rem" }}>
+                                  {TAX_RATES.map(t => <option key={t.label} value={t.label}>{t.label}</option>)}
                                 </Select>
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
-                                <Lbl>CGST ({curItem.selling_cgst_percent||"2.50"}%)</Lbl>
-                                <CalcInput value={`₹ ${parseFloat(curItem.selling_cgst_amt||0).toFixed(4)}`} readOnly />
+                              <InputWrapper style={{ margin: 0 }}>
+                                <Lbl>CGST ({curItem.selling_cgst_percent || "2.50"}%)</Lbl>
+                                <CalcInput value={`₹ ${parseFloat(curItem.selling_cgst_amt || 0).toFixed(4)}`} readOnly />
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
-                                <Lbl>SGST ({curItem.selling_sgst_percent||"2.50"}%)</Lbl>
-                                <CalcInput value={`₹ ${parseFloat(curItem.selling_sgst_amt||0).toFixed(4)}`} readOnly />
+                              <InputWrapper style={{ margin: 0 }}>
+                                <Lbl>SGST ({curItem.selling_sgst_percent || "2.50"}%)</Lbl>
+                                <CalcInput value={`₹ ${parseFloat(curItem.selling_sgst_amt || 0).toFixed(4)}`} readOnly />
                               </InputWrapper>
                             </GridRow>
-                            <CheckRow style={{marginBottom:6}}>
+                            <CheckRow style={{ marginBottom: 6 }}>
                               <input
                                 type="checkbox"
                                 name="tax_inclusive"
@@ -2849,13 +2863,13 @@ const GRNGeneration = () => {
                               />
                               Tax Inclusive
                             </CheckRow>
-                            <GridRow cols="1fr 1fr 1fr" style={{marginBottom:0}}>
-                              <InputWrapper style={{margin:0}}>
+                            <GridRow cols="1fr 1fr 1fr" style={{ marginBottom: 0 }}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Selling Discount (%)</Lbl>
                                 <Input name="selling_discount" value={curItem.selling_discount}
-                                  onChange={handleItemChange} placeholder="0" style={{fontSize:"0.8rem"}} />
+                                  onChange={handleItemChange} placeholder="0" style={{ fontSize: "0.8rem" }} />
                               </InputWrapper>
-                              <InputWrapper style={{margin:0}}>
+                              <InputWrapper style={{ margin: 0 }}>
                                 <Lbl>Price (auto)</Lbl>
                                 <CalcInput value={`₹ ${curItem.selling_price}`} readOnly />
                                 <LastHint>Last Selling Price: {lastSellingPrice}</LastHint>
@@ -2863,63 +2877,63 @@ const GRNGeneration = () => {
                             </GridRow>
                           </GreenBox>
 
-                          <div style={{marginTop:16}}>
+                          <div style={{ marginTop: 16 }}>
                             {editingItemId ? (
-                              <div style={{display:"flex", gap:8}}>
+                              <div style={{ display: "flex", gap: 8 }}>
                                 <Button
                                   type="button"
                                   onClick={saveEditItem}
                                   disabled={!isItemFormValid}
                                   style={{
                                     flex: 1,
-                                    fontSize:"0.82rem",
-                                    padding:"9px",
+                                    fontSize: "0.82rem",
+                                    padding: "9px",
                                     background: "#0284c7",
                                     opacity: !isItemFormValid ? 0.5 : 1,
                                     cursor: !isItemFormValid ? "not-allowed" : "pointer"
                                   }}
                                 >
-                                  <Check size={14}/> &nbsp; Update Item
+                                  <Check size={14} /> &nbsp; Update Item
                                 </Button>
                                 <Button
                                   type="button"
                                   secondary
                                   onClick={cancelEditItem}
                                   style={{
-                                    fontSize:"0.82rem",
-                                    padding:"9px 16px",
+                                    fontSize: "0.82rem",
+                                    padding: "9px 16px",
                                     background: "#f1f5f9",
                                     color: "#475569"
                                   }}
                                 >
-                                  <X size={14}/> Cancel
+                                  <X size={14} /> Cancel
                                 </Button>
                               </div>
                             ) : (
-                              <div style={{display:"flex", gap:8}}>
+                              <div style={{ display: "flex", gap: 8 }}>
                                 <Button
                                   type="button"
                                   onClick={addItem}
                                   disabled={!isItemFormValid}
                                   style={{
                                     flex: 1,
-                                    fontSize:"0.82rem",
-                                    padding:"9px",
+                                    fontSize: "0.82rem",
+                                    padding: "9px",
                                     background: colors.primary,
                                     opacity: !isItemFormValid ? 0.5 : 1,
                                     cursor: !isItemFormValid ? "not-allowed" : "pointer"
                                   }}
                                   title={!isItemFormValid ? "Fill all required fields and ensure MRP > Purchase Cost" : "Add item to list"}
                                 >
-                                  <Plus size={14}/> &nbsp; Add Item
+                                  <Plus size={14} /> &nbsp; Add Item
                                 </Button>
                                 <Button
                                   type="button"
                                   secondary
                                   onClick={() => setShowItemModal(false)}
                                   style={{
-                                    fontSize:"0.82rem",
-                                    padding:"9px 16px",
+                                    fontSize: "0.82rem",
+                                    padding: "9px 16px",
                                     background: "#f1f5f9",
                                     color: "#475569"
                                   }}
@@ -2929,12 +2943,12 @@ const GRNGeneration = () => {
                               </div>
                             )}
                             {expiryTooShort && (
-                              <ExpiryWarn style={{textAlign:"center",marginTop:6}}>
+                              <ExpiryWarn style={{ textAlign: "center", marginTop: 6 }}>
                                 ⚠️ Cannot add — expiry within 6 months
                               </ExpiryWarn>
                             )}
                             {!isItemFormValid && !expiryTooShort && (
-                              <div style={{fontSize:"0.72rem",color:"#64748b",textAlign:"center",marginTop:6}}>
+                              <div style={{ fontSize: "0.72rem", color: "#64748b", textAlign: "center", marginTop: 6 }}>
                                 Fill required fields (Medicine, Batch, Expiry, Packing, Units, Price, MRP) and ensure Unit MRP &gt; Purchase Cost to enable Add.
                               </div>
                             )}
@@ -2952,11 +2966,11 @@ const GRNGeneration = () => {
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span>📦 Items Added ({items.length})</span>
                     {items.some(i => i._fromOcr) && (
-                      <OcrBadge><ScanLine size={10}/>Contains OCR items — review editable fields</OcrBadge>
+                      <OcrBadge><ScanLine size={10} />Contains OCR items — review editable fields</OcrBadge>
                     )}
                   </div>
                 </CardHeader>
-                <CardBody style={{padding:"8px 6px"}}>
+                <CardBody style={{ padding: "8px 6px" }}>
                   {items.length === 0 ? (
                     <div style={{ padding: "32px 16px", textAlign: "center", color: colors.textMuted, fontSize: "0.85rem" }}>
                       No items added yet. Click &quot;+ Add Item&quot; to enter medicines for this GRN.
@@ -2964,8 +2978,8 @@ const GRNGeneration = () => {
                   ) : (
                     <>
                       {items.some(i => i._fromOcr) && !isVerified && (
-                        <OcrWarnBox style={{marginBottom:8}}>
-                          <AlertCircle size={13} style={{verticalAlign:"middle",marginRight:4}}/>
+                        <OcrWarnBox style={{ marginBottom: 8 }}>
+                          <AlertCircle size={13} style={{ verticalAlign: "middle", marginRight: 4 }} />
                           OCR items below are editable. Click any cell value to update batch, expiry, MRP, prices etc. before saving.
                         </OcrWarnBox>
                       )}
@@ -2981,7 +2995,7 @@ const GRNGeneration = () => {
                           <Th style={{fontSize:"0.72rem"}}>Units</Th>
                           <Th style={{fontSize:"0.72rem"}}>Qty</Th>
                           <Th style={{fontSize:"0.72rem"}}>Free</Th>
-                          <Th style={{fontSize:"0.72rem"}}>Item Val</Th>
+                          <Th style={{fontSize:"0.72rem"}}>Item Val<br/><span style={{fontWeight:400,fontSize:"0.6rem",color:"#94a3b8"}}>/unit</span></Th>
                           <Th style={{fontSize:"0.72rem"}}>MRP<br/><span style={{fontWeight:400,fontSize:"0.6rem",color:"#94a3b8"}}>/unit</span></Th>
                           <Th style={{fontSize:"0.72rem"}}>S.Rate</Th>
                           <Th style={{fontSize:"0.72rem"}}>Tax%</Th>
@@ -3059,7 +3073,32 @@ const GRNGeneration = () => {
                                     </span>
                                   )}
                                 </Td>
-                                <Td style={{fontSize:"0.75rem"}}>₹{parseFloat(it.item_value||0).toFixed(2)}</Td>
+                                <Td style={{fontSize:"0.75rem"}}>
+                                  {(() => {
+                                    const qtyVal = parseFloat(it.quantity || 0);
+                                    const packVal = parseFloat(it.packing || 1);
+                                    const unitP = parseFloat(
+                                      it.unit_price != null && it.unit_price !== ""
+                                        ? it.unit_price
+                                        : (qtyVal > 0 ? parseFloat(it.item_value || 0) / qtyVal : 0)
+                                    ) || 0;
+                                    const packP = parseFloat(
+                                      it.packing_price != null && it.packing_price !== ""
+                                        ? it.packing_price
+                                        : (packVal > 1 ? unitP * packVal : 0)
+                                    ) || 0;
+                                    return (
+                                      <span>
+                                        ₹{unitP.toFixed(2)}
+                                        {packVal > 1 && packP > 0 && (
+                                          <span style={{fontSize:"0.62rem",color:"#64748b",display:"block"}}>
+                                            (₹{packP.toFixed(2)}/pk)
+                                          </span>
+                                        )}
+                                      </span>
+                                    );
+                                  })()}
+                                </Td>
                                 <Td style={{fontSize:"0.75rem"}}>
                                   {isOcr && !isVerified ? (
                                     <Input value={it.pack_mrp || it.mrp}
@@ -3105,32 +3144,32 @@ const GRNGeneration = () => {
                                   </Td>
                                 )}
                               </Tr>
-                            )
-                          })}
-                        </tbody>
-                      </Table>
-                    </ScrollTable>
+                              )
+                            })}
+                          </tbody>
+                        </Table>
+                      </ScrollTable>
                     </>
                   )}
                 </CardBody>
               </Card>
 
               {/* ── Financial Summary ── */}
-              {items.length>0&&(
+              {items.length > 0 && (
                 <Card>
                   <CardHeader>💰 Financial Summary
-                    {ocrApplied && <OcrBadge><ScanLine size={10}/>OCR</OcrBadge>}
+                    {ocrApplied && <OcrBadge><ScanLine size={10} />OCR</OcrBadge>}
                   </CardHeader>
                   <CardBody>
                     <SummaryStrip>
                       {[
-                        ["Taxable Amount",  `₹ ${grnData.taxable_amount}`],
-                        ["CGST Total",      `₹ ${grnData.cgst}`],
-                        ["SGST Total",      `₹ ${grnData.sgst}`],
-                        ["Total Discount",  `₹ ${grnData.total_discount}`],
+                        ["Taxable Amount", `₹ ${grnData.taxable_amount}`],
+                        ["CGST Total", `₹ ${grnData.cgst}`],
+                        ["SGST Total", `₹ ${grnData.sgst}`],
+                        ["Total Discount", `₹ ${grnData.total_discount}`],
                         ["Non-Taxable Amt", `₹ ${grnData.non_taxable_amount}`],
-                        ["Total Amount",    `₹ ${grnData.total_amount}`],
-                      ].map(([lbl,val])=>(
+                        ["Total Amount", `₹ ${grnData.total_amount}`],
+                      ].map(([lbl, val]) => (
                         <SumCard key={lbl}><SumLabel>{lbl}</SumLabel><SumValue>{val}</SumValue></SumCard>
                       ))}
                       <SumCard>
@@ -3138,7 +3177,7 @@ const GRNGeneration = () => {
                         {!isVerified ? (
                           <Input name="round_amount" value={grnData.round_amount}
                             onChange={handleGrnChange} placeholder="0.00"
-                            style={{height:30,fontSize:"0.82rem",width:"100%",marginTop:4}} />
+                            style={{ height: 30, fontSize: "0.82rem", width: "100%", marginTop: 4 }} />
                         ) : (
                           <SumValue>₹ {grnData.round_amount || "0.00"}</SumValue>
                         )}
@@ -3149,7 +3188,7 @@ const GRNGeneration = () => {
                       </SumCard>
                     </SummaryStrip>
                     {!isVerified && (
-                      <div style={{marginTop:10}}>
+                      <div style={{ marginTop: 10 }}>
                         <Lbl>
                           Remarks {isRemarksMandatory && <span style={{ color: "#dc2626" }}>*</span>}
                         </Lbl>
@@ -3167,7 +3206,7 @@ const GRNGeneration = () => {
                       </div>
                     )}
                     {isVerified && grnData.remarks && (
-                      <div style={{marginTop:10,fontSize:"0.8rem",color:colors.textMuted}}>
+                      <div style={{ marginTop: 10, fontSize: "0.8rem", color: colors.textMuted }}>
                         <strong>Remarks:</strong> {grnData.remarks}
                       </div>
                     )}
@@ -3177,22 +3216,22 @@ const GRNGeneration = () => {
 
               {!isVerified && (
                 <ButtonContainer>
-                  <Button secondary onClick={resetForm}><X size={13}/> Clear Form</Button>
+                  <Button secondary onClick={resetForm}><X size={13} /> Clear Form</Button>
                   <Button onClick={saveGRN} disabled={loading}>
-                    <ShoppingCart size={13}/>&nbsp;{loading?"Saving…":isEdit?"Update Draft":"Save as Draft"}
+                    <ShoppingCart size={13} />&nbsp;{loading ? "Saving…" : isEdit ? "Update Draft" : "Save as Draft"}
                   </Button>
                 </ButtonContainer>
               )}
               {isVerified && (
                 <ButtonContainer>
-                  <Button secondary onClick={resetForm}><X size={13}/> Close</Button>
+                  <Button secondary onClick={resetForm}><X size={13} /> Close</Button>
                 </ButtonContainer>
               )}
             </>
           )}
 
           {/* ── GRN List ── */}
-          {activeTab==="list"&&(
+          {activeTab === "list" && (
             <>
               <SectionTitle><h3>GRN Records</h3></SectionTitle>
               <InvTopToolbar
@@ -3228,63 +3267,63 @@ const GRNGeneration = () => {
               <ScrollTable>
                 <Table>
                   <thead><tr>
-                    <Th style={{fontSize:"0.72rem"}}>#</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Draft No</Th>
-                    <Th style={{fontSize:"0.72rem"}}>GRN No</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Date</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Vendor</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Outlet / Category</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Invoice No</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Invoice Date</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Payment</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Net Amount</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Status</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>#</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Draft No</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>GRN No</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Date</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Vendor</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Outlet / Category</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Invoice No</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Invoice Date</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Payment</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Net Amount</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Status</Th>
                     {/* ── NEW: last edit column ── */}
-                    <Th style={{fontSize:"0.72rem"}}>Last Edited</Th>
-                    <Th style={{fontSize:"0.72rem"}}>Actions</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Last Edited</Th>
+                    <Th style={{ fontSize: "0.72rem" }}>Actions</Th>
                   </tr></thead>
                   <tbody>
-                    {grnList.length===0?(
+                    {grnList.length === 0 ? (
                       <tr>
                         <td colSpan={13}>
-                          <div style={{textAlign:"center",padding:"32px",color:colors.textMuted,fontSize:"0.85rem"}}>
+                          <div style={{ textAlign: "center", padding: "32px", color: colors.textMuted, fontSize: "0.85rem" }}>
                             No GRN records found for the selected date range.
                           </div>
                         </td>
                       </tr>
-                    ):grnList.map((grn,idx)=>(
+                    ) : grnList.map((grn, idx) => (
                       <Tr key={grn.grn_id || idx}>
-                        <Td style={{fontSize:"0.75rem"}}>{(listPage - 1) * listPageSize + idx + 1}</Td>
-                        <Td><DraftBadge>{grn.draft_number||"—"}</DraftBadge></Td>
+                        <Td style={{ fontSize: "0.75rem" }}>{(listPage - 1) * listPageSize + idx + 1}</Td>
+                        <Td><DraftBadge>{grn.draft_number || "—"}</DraftBadge></Td>
                         <Td>
                           {grn.grn_number
                             ? <GrnBadge>{grn.grn_number}</GrnBadge>
                             : <PendingText>Pending</PendingText>}
                         </Td>
-                        <Td style={{fontSize:"0.75rem"}}>{grn.date?.split("T")[0]}</Td>
-                        <Td style={{fontWeight:600,fontSize:"0.75rem"}}>{vendors.find(x => String(x.vendor_id) === String(grn.vendor_id))?.name || grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
-                        <Td style={{fontSize:"0.72rem"}}>{grn.purchase_category}</Td>
-                        <Td style={{fontSize:"0.75rem"}}>{grn.invoice_no}</Td>
-                        <Td style={{fontSize:"0.75rem"}}>{grn.invoice_date?.split("T")[0]}</Td>
-                        <Td style={{fontSize:"0.75rem"}}>{grn.payment_mode}</Td>
-                        <Td style={{fontWeight:700,color:colors.primary,fontSize:"0.8rem"}}>₹{parseFloat(grn.net_invoice_amount||0).toFixed(2)}</Td>
-                        <Td><StatusBadge status={grn.status}>{grn.status||"Draft"}</StatusBadge></Td>
+                        <Td style={{ fontSize: "0.75rem" }}>{grn.date?.split("T")[0]}</Td>
+                        <Td style={{ fontWeight: 600, fontSize: "0.75rem" }}>{vendors.find(x => String(x.vendor_id) === String(grn.vendor_id))?.name || grn.vendor_name || getVendorName(grn.vendor_id)}</Td>
+                        <Td style={{ fontSize: "0.72rem" }}>{grn.purchase_category}</Td>
+                        <Td style={{ fontSize: "0.75rem" }}>{grn.invoice_no}</Td>
+                        <Td style={{ fontSize: "0.75rem" }}>{grn.invoice_date?.split("T")[0]}</Td>
+                        <Td style={{ fontSize: "0.75rem" }}>{grn.payment_mode}</Td>
+                        <Td style={{ fontWeight: 700, color: colors.primary, fontSize: "0.8rem" }}>₹{parseFloat(grn.net_invoice_amount || 0).toFixed(2)}</Td>
+                        <Td><StatusBadge status={grn.status}>{grn.status || "Draft"}</StatusBadge></Td>
 
                         {/* ── NEW: last edit info ── */}
-                        <Td style={{fontSize:"0.72rem",maxWidth:140}}>
+                        <Td style={{ fontSize: "0.72rem", maxWidth: 140 }}>
                           {grn.edited_by ? (
-                            <div style={{display:"flex",flexDirection:"column",gap:1}}>
-                              <span style={{fontWeight:700,color:"#92400e"}}>{grn.edited_by_name || grn.edited_by}</span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                              <span style={{ fontWeight: 700, color: "#92400e" }}>{grn.edited_by_name || grn.edited_by}</span>
                               {grn.edited_date && (
-                                <span style={{color:"#9ca3af",fontSize:"0.68rem"}}>{fmtDateTime(grn.edited_date)}</span>
+                                <span style={{ color: "#9ca3af", fontSize: "0.68rem" }}>{fmtDateTime(grn.edited_date)}</span>
                               )}
                               {grn.edited_reason && (
                                 <span
                                   title={grn.edited_reason}
                                   style={{
-                                    color:"#374151",fontSize:"0.68rem",
-                                    display:"-webkit-box",WebkitLineClamp:2,
-                                    WebkitBoxOrient:"vertical",overflow:"hidden",
+                                    color: "#374151", fontSize: "0.68rem",
+                                    display: "-webkit-box", WebkitLineClamp: 2,
+                                    WebkitBoxOrient: "vertical", overflow: "hidden",
                                   }}
                                 >
                                   {grn.edited_reason}
@@ -3292,7 +3331,7 @@ const GRNGeneration = () => {
                               )}
                             </div>
                           ) : (
-                            <span style={{color:"#d1d5db"}}>—</span>
+                            <span style={{ color: "#d1d5db" }}>—</span>
                           )}
                         </Td>
 
