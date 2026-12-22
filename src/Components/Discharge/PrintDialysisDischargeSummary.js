@@ -72,8 +72,6 @@ export default function PrintDialysisDischargeSummary() {
   const [error, setError] = useState(null);
   const [printRecord, setPrintRecord] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
-  const [viewRecord, setViewRecord] = useState(null);
-  const [showViewModal, setShowViewModal] = useState(false);
   const [toast, setToast] = useState(null);
   const printRef = useRef(null);
 
@@ -124,11 +122,6 @@ export default function PrintDialysisDischargeSummary() {
   const handlePrint = (record) => {
     setPrintRecord(record);
     setShowPrintModal(true);
-  };
-
-  const handleView = (record) => {
-    setViewRecord(record);
-    setShowViewModal(true);
   };
 
   const handleEdit = (record) => {
@@ -601,9 +594,6 @@ export default function PrintDialysisDischargeSummary() {
                           <button className="btn-print" onClick={() => handlePrint(r)}>
                             🖨️ Print
                           </button>
-                          <button className="btn-view" onClick={() => handleView(r)}>
-                            👁️ View
-                          </button>
                           <button className="btn-edit" onClick={() => handleEdit(r)}>
                             ✏️ Edit
                           </button>
@@ -625,16 +615,6 @@ export default function PrintDialysisDischargeSummary() {
           </div>
         )}
       </div>
-
-      {/* ── View Modal (SummaryPrint style) ── */}
-      {showViewModal && viewRecord && (
-        <DialysisSummaryPreviewOverlay
-          record={viewRecord}
-          onClose={() => { setShowViewModal(false); setViewRecord(null); }}
-          onPrint={handleModalPrint}
-          printRef={printRef}
-        />
-      )}
 
       {/* ── Print Preview Modal (SummaryPrint style) ── */}
       {showPrintModal && printRecord && (
@@ -659,7 +639,7 @@ export default function PrintDialysisDischargeSummary() {
 // ════════════════════════════════════════════════════
 // SummaryPrint-style CSS & Preview Overlay
 // ════════════════════════════════════════════════════
-const SUMMARY_PREVIEW_CSS = `
+export const SUMMARY_PREVIEW_CSS = `
   .dds-sp-overlay {
     position: fixed; inset: 0; z-index: 99999;
     background: #d6dce5; overflow-y: auto; overflow-x: hidden;
@@ -979,7 +959,7 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
 // ════════════════════════════════════════════════════
 // PrintReport — SummaryPrint A4 Discharge Summary body
 // ════════════════════════════════════════════════════
-function PrintReport({ record: r }) {
+export function PrintReport({ record: r }) {
   const hdSessions =
     typeof r.hd_sessions === "string"
       ? r.hd_sessions
