@@ -7,7 +7,12 @@ import {
   InvPageTitle,
   InvPageSubtitle,
   InvAddBtn,
-  InvTopToolbar,
+  InvToolbarWrapper,
+  InvToolbarLeft,
+  InvToolbarRight,
+  InvCustomFiltersWrapper,
+  InvNativeSelect,
+  InvCountBadge,
   InvPagination,
   InvTableWrapper,
   InvTable,
@@ -990,84 +995,148 @@ const PharmacyItem = () => {
           </InvSlideFormPanel>
         )}
 
-        {/* ── Top Toolbar (Show, Category Filter, Search all in same line) ── */}
-        <InvTopToolbar
-          pageSize={pageSize}
-          onPageSizeChange={(sz) => {
-            setPageSize(sz);
-            setCurrentPage(1);
-          }}
-          pageSizeOptions={[10, 25, 50, 100]}
-          search={search}
-          onSearchChange={(val) => {
-            setSearch(val);
-            setCurrentPage(1);
-          }}
-          searchPlaceholder="Search Item name, composition, brand, HSN..."
-          totalRecords={totalCount}
-          customFilters={
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        {/* ── Top Toolbar (Row 1: Category, Chemical Composition, Show, Records; Row 2: Search right-aligned) ── */}
+        <InvToolbarWrapper style={{ flexDirection: "column", alignItems: "stretch", padding: "6px 10px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", flexWrap: "nowrap", gap: 8 }}>
+            <InvToolbarLeft style={{ flex: "1 1 auto", gap: 10 }}>
+              <InvCustomFiltersWrapper style={{ gap: 10 }}>
+                <InvFieldGroup>
+                  <InvFieldLabel>Category:</InvFieldLabel>
+                  <InvSelect
+                    style={{ width: "auto", minWidth: 150, maxWidth: 210 }}
+                    value={categoryFilter}
+                    onChange={(e) => {
+                      setCategoryFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <option value="">All Categories</option>
+                    {categories.map((c) => (
+                      <option key={c.category_id} value={c.category_id}>
+                        {String(c.category_name || "").toUpperCase()}
+                      </option>
+                    ))}
+                  </InvSelect>
+                  {categoryFilter && (
+                    <InvPillBtn
+                      onClick={() => {
+                        setCategoryFilter("");
+                        setCurrentPage(1);
+                      }}
+                      title="Clear category filter"
+                    >
+                      ✕
+                    </InvPillBtn>
+                  )}
+                </InvFieldGroup>
+
+                <InvFieldGroup>
+                  <InvFieldLabel>Chemical Composition:</InvFieldLabel>
+                  <InvSelect
+                    style={{ width: "auto", minWidth: 165, maxWidth: 230 }}
+                    value={compositionFilter}
+                    onChange={(e) => {
+                      setCompositionFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <option value="">All Compositions</option>
+                    {compositions.map((c) => (
+                      <option key={c.composition_id} value={c.composition_id}>
+                        {String(c.composition_name || "").toUpperCase()}
+                      </option>
+                    ))}
+                  </InvSelect>
+                  {compositionFilter && (
+                    <InvPillBtn
+                      onClick={() => {
+                        setCompositionFilter("");
+                        setCurrentPage(1);
+                      }}
+                      title="Clear composition filter"
+                    >
+                      ✕
+                    </InvPillBtn>
+                  )}
+                </InvFieldGroup>
+              </InvCustomFiltersWrapper>
+
               <InvFieldGroup>
-                <InvFieldLabel>Category:</InvFieldLabel>
-                <InvSelect
-                  style={{ width: "auto", minWidth: 160, maxWidth: 220 }}
-                  value={categoryFilter}
+                <InvFieldLabel>Show:</InvFieldLabel>
+                <InvNativeSelect
+                  style={{ width: 54, minWidth: 54, height: 28 }}
+                  value={pageSize}
                   onChange={(e) => {
-                    setCategoryFilter(e.target.value);
+                    setPageSize(Number(e.target.value));
                     setCurrentPage(1);
                   }}
                 >
-                  <option value="">All Categories</option>
-                  {categories.map((c) => (
-                    <option key={c.category_id} value={c.category_id}>
-                      {String(c.category_name || "").toUpperCase()}
-                    </option>
+                  {[10, 25, 50, 100].map((sz) => (
+                    <option key={sz} value={sz}>{sz}</option>
                   ))}
-                </InvSelect>
-                {categoryFilter && (
-                  <InvPillBtn
-                    onClick={() => {
-                      setCategoryFilter("");
-                      setCurrentPage(1);
-                    }}
-                    title="Clear category filter"
-                  >
-                    ✕
-                  </InvPillBtn>
-                )}
+                </InvNativeSelect>
               </InvFieldGroup>
-              <InvFieldGroup>
-                <InvFieldLabel>Chemical Composition:</InvFieldLabel>
-                <InvSelect
-                  style={{ width: "auto", minWidth: 180, maxWidth: 240 }}
-                  value={compositionFilter}
-                  onChange={(e) => {
-                    setCompositionFilter(e.target.value);
+            </InvToolbarLeft>
+
+            <InvToolbarRight>
+              <InvCountBadge>
+                {totalCount} record{totalCount === 1 ? "" : "s"}
+              </InvCountBadge>
+            </InvToolbarRight>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              width: "100%",
+              paddingTop: 6,
+              marginTop: 2,
+              borderTop: "1px dashed #e2e8f0",
+            }}
+          >
+            <div style={{ position: "relative", width: 320, maxWidth: "100%" }}>
+              <InvInput
+                style={{ width: "100%", height: 30, fontSize: "0.78rem", paddingLeft: 28, paddingRight: search ? 26 : 8 }}
+                type="text"
+                placeholder="Search Item name, composition, brand, HSN..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+              <span style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "#94a3b8", fontSize: "0.85rem", pointerEvents: "none" }}>
+                🔍
+              </span>
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
                     setCurrentPage(1);
                   }}
+                  style={{
+                    position: "absolute",
+                    right: 8,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "none",
+                    border: "none",
+                    color: "#94a3b8",
+                    cursor: "pointer",
+                    fontSize: "0.85rem",
+                    padding: 2,
+                  }}
+                  title="Clear search"
                 >
-                  <option value="">All Compositions</option>
-                  {compositions.map((c) => (
-                    <option key={c.composition_id} value={c.composition_id}>
-                      {String(c.composition_name || "").toUpperCase()}
-                    </option>
-                  ))}
-                </InvSelect>
-                {compositionFilter && (
-                  <InvPillBtn
-                    onClick={() => {
-                      setCompositionFilter("");
-                      setCurrentPage(1);
-                    }}
-                    title="Clear composition filter"
-                  >
-                    ✕
-                  </InvPillBtn>
-                )}
-              </InvFieldGroup>
+                  ✕
+                </button>
+              )}
             </div>
-          }
-        />
+          </div>
+        </InvToolbarWrapper>
 
         {/* ── Table ── */}
         <InvTableWrapper>
