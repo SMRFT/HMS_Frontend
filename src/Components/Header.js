@@ -586,6 +586,30 @@ const Header = ({ isSidebarCollapsed, setIsSidebarCollapsed, onSwitchOutlet, has
   const employeeId = localStorage.getItem("employeeId") || "EMP001";
   const employeeName = localStorage.getItem("name") || "Hospital Staff";
   const userRole = localStorage.getItem("role") || "Member";
+  const [designation, setDesignation] = useState(
+    () => localStorage.getItem(`designation_${employeeId}`) || ""
+  );
+
+  useEffect(() => {
+    if (!employeeId || employeeId === "EMP001") return;
+    let active = true;
+    const base = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "/";
+    const apiBase = base.endsWith("/") ? base : `${base}/`;
+    fetch(`${apiBase}employee-designation/?employeeId=${encodeURIComponent(employeeId)}`, {
+      headers: { Authorization: localStorage.getItem("access_token") || "" },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && data.designation) {
+          setDesignation(data.designation);
+          localStorage.setItem(`designation_${employeeId}`, data.designation);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [employeeId]);
 
   // Live Clock + session duration
   useEffect(() => {
@@ -768,7 +792,7 @@ const Header = ({ isSidebarCollapsed, setIsSidebarCollapsed, onSwitchOutlet, has
             <UserMeta>
               <UserNameText>{employeeName}</UserNameText>
               <UserRoleText>
-                {userRole} · {employeeId}
+                {designation || userRole} · {employeeId}
               </UserRoleText>
             </UserMeta>
             <ChevronBox $open={dropdownOpen}>
@@ -786,7 +810,7 @@ const Header = ({ isSidebarCollapsed, setIsSidebarCollapsed, onSwitchOutlet, has
                   <strong>{employeeName}</strong>
                   <span>ID: {employeeId}</span>
                   <RolePill>
-                    <Shield /> {userRole}
+                    <Shield /> {designation || userRole}
                   </RolePill>
                 </DropdownUserBlock>
               </DropdownProfileHeader>
