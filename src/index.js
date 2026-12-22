@@ -164,7 +164,15 @@ function isPublicRoute() {
         const employeeId = userPayload.aud; // Using 'aud' field as ID
         const name = userPayload.name;
         const userEmail = userPayload.email;
-        const userRole = getUserRole(userPayload["allowed-actions"]);
+        let existingAllowedActions = [];
+        try {
+          const storedActions = JSON.parse(localStorage.getItem("allowedActions") || "[]");
+          if (Array.isArray(storedActions)) existingAllowedActions = storedActions;
+        } catch (_) {}
+        const effectiveActions = Array.isArray(userPayload["allowed-actions"])
+          ? userPayload["allowed-actions"]
+          : existingAllowedActions;
+        const userRole = getUserRole(effectiveActions);
 
         if (employeeId && name) {
           localStorage.setItem("user_payload", JSON.stringify(userPayload));
@@ -189,10 +197,6 @@ function isPublicRoute() {
             );
           }
           localStorage.setItem("role", userRole);
-          localStorage.setItem(
-            "allowedActions",
-            JSON.stringify(userPayload["allowed-actions"] || []),
-          );
         }
       } catch (tokenErr) {
         console.error("❌ Token validation failed:", tokenErr.message);
