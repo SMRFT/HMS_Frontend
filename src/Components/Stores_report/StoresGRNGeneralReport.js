@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import apiRequest from '../../Auth/apiRequest';
 import { printStoresReport } from '../Stores/printStoresReport';
+import { exportGrnGeneralExcel } from '../Stores/exportGrnExcel';
 import { getSelectedStoreDepartment, setSelectedStoreDepartment, useStoresDepartment } from '../Stores/storesDepartmentHelper';
 import DepartmentSelectionModal, { DepartmentFilterControl } from '../Stores/DepartmentSelectionModal';
 import TablePagination, { usePagination } from '../Stores/TablePagination';
@@ -249,29 +250,13 @@ const StoresGRNGeneralReport = ({ department: propDepartment = '', departmentNam
 
     const handleExportExcel = () => {
         if (!lineItems.length) return;
-
-        const excelData = lineItems.map((r) => ({
-            "S/No": r.sno,
-            "GRN No": r.grn_number,
-            "Invoice No": r.invoice_no,
-            "Date": r.date,
-            "Supplier (Vendor)": r.vendor_name,
-            "Item Name": r.item_name,
-            "Batch": r.batch,
-            "Expiry": r.expiry,
-            "Billed Qty": r.quantity,
-            "Free": r.free_qty,
-            "Unit Rate (₹)": r.unit_rate,
-            "MRP (₹)": r.mrp,
-            "Taxable Amt (₹)": r.taxable_amount,
-            "Tax Amt (₹)": r.tax_amount,
-            "Line Total (₹)": r.total_cost
-        }));
-
-        const ws = XLSX.utils.json_to_sheet(excelData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Stores GRN General Report");
-        XLSX.writeFile(wb, `Stores_GRN_General_Report_${dayjs().format('YYYY-MM-DD')}.xlsx`);
+        exportGrnGeneralExcel(lineItems, {
+            reportTitle: 'Stores GRN General Report',
+            department: selectedDepartment !== 'ALL' ? selectedDepartment : 'ALL DEPARTMENTS',
+            fromDate,
+            toDate,
+            fileName: `Stores_GRN_General_Report_${dayjs().format('YYYY-MM-DD')}.xlsx`,
+        });
     };
 
     return (

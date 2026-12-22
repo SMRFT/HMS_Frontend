@@ -1728,11 +1728,7 @@ const ItemsSection = ({
             const isLockedChargeRow =
               upperName === "LAB CHARGES" ||
               upperName === "LABORATORY CHARGES" ||
-              upperName === "LAB INVESTIGATIONS" ||
-              upperName === "MEDICINE CHARGES" ||
-              upperName === "PHARMACY CHARGES" ||
-              item.billTypeNo === "PHARM01" ||
-              item.source === "hospital_pharmacybilling";
+              upperName === "LAB INVESTIGATIONS";
             const lockedStyle = isLockedChargeRow
               ? { background: "#f8fafc", color: "#475569", cursor: "not-allowed" }
               : {};
@@ -1754,7 +1750,7 @@ const ItemsSection = ({
                     readOnly={isLockedChargeRow}
                     disabled={isLockedChargeRow}
                     style={{ fontWeight: 600, ...lockedStyle }}
-                    title={isLockedChargeRow ? "Lab/Medicine charges are not editable" : ""}
+                    title={isLockedChargeRow ? "Lab charges are not editable" : ""}
                   />
                 </ITD>
                 <ITD><TInput $align="right" value={item.quantity} onChange={e => onEdit(item._key, "quantity", e.target.value)} readOnly={isLockedChargeRow} disabled={isLockedChargeRow} style={lockedStyle} /></ITD>

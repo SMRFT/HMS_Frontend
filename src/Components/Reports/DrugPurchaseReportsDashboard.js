@@ -38,6 +38,7 @@ import SearchSelect from '../Common/SearchSelect';
 import { colors, PageWrapper, fadeIn } from '../GlobalStyles';
 import { getSelectedStoreDepartment, setSelectedStoreDepartment, useStoresDepartment } from '../Stores/storesDepartmentHelper';
 import { printStoresReport, sortDateGrnItems, sortDateReturnItems } from '../Stores/printStoresReport';
+import { exportDateWiseGrnExcel, exportGrnGeneralExcel } from '../Stores/exportGrnExcel';
 
 const Container = styled(PageWrapper)`
   min-height: 100vh;
@@ -1043,17 +1044,31 @@ const DrugPurchaseReportsDashboard = () => {
                     }
                 });
 
-                const wb = XLSX.utils.book_new();
-                const wsDate = XLSX.utils.json_to_sheet(dateRows);
-                const wsGrns = XLSX.utils.json_to_sheet(grnRows);
-                XLSX.utils.book_append_sheet(wb, wsDate, "Date Summary");
-                XLSX.utils.book_append_sheet(wb, wsGrns, "Detailed GRN Invoices");
-                if (returnRows.length > 0) {
-                    const wsReturns = XLSX.utils.json_to_sheet(returnRows);
-                    XLSX.utils.book_append_sheet(wb, wsReturns, "Purchase Returns (Debit Notes)");
-                }
-                const filename = `Drug_Date_GRN_Report_${selectedScope.replace(/\s+/g, '_')}_${dayjs().format('YYYYMMDD')}.xlsx`;
-                XLSX.writeFile(wb, filename);
+                exportDateWiseGrnExcel(filteredTableRows, {
+                    fromDate: modalFromDate,
+                    toDate: modalToDate,
+                    department: selectedScope,
+                    sortByGrnNo,
+                    sortByVendor: !sortByGrnNo,
+                    summary: reportData.summary,
+                    fileName: `Drug_Date_GRN_Report_${selectedScope.replace(/\s+/g, '_')}_${dayjs().format('YYYYMMDD')}.xlsx`,
+                    extraSheets: [
+                        { name: 'Date Summary', rows: dateRows },
+                        { name: 'Detailed GRN Invoices', rows: grnRows },
+                        { name: 'Purchase Returns (Debit Notes)', rows: returnRows },
+                    ],
+                });
+                return;
+            }
+
+            if (activeModalReport?.key === 'grn_general') {
+                exportGrnGeneralExcel(filteredTableRows, {
+                    reportTitle: activeModalReport?.title || 'GRN General Report',
+                    department: selectedScope,
+                    fromDate: modalFromDate,
+                    toDate: modalToDate,
+                    fileName: `${(activeModalReport?.title || 'GRN_General_Report').replace(/[^a-zA-Z0-9]/g, '_')}_${selectedScope.replace(/\s+/g, '_')}_${dayjs().format('YYYYMMDD')}.xlsx`,
+                });
                 return;
             }
 
