@@ -4794,33 +4794,6 @@ const SurgerySchedule = () => {
                     0,
                   )}
                 </span>
-                <span
-                  style={{
-                    padding: "4px 12px",
-                    borderRadius: 16,
-                    background: "#ecfdf5",
-                    color: "#047857",
-                    fontWeight: 700,
-                    fontSize: "0.78rem",
-                    border: "1px solid #a7f3d0",
-                  }}
-                >
-                  Pending Value: ₹
-                  {filteredPendingMedicine
-                    .reduce(
-                      (sum, r) =>
-                        sum +
-                        getPendingMedsForReq(r).reduce(
-                          (s, m) =>
-                            s +
-                            getEffectivePendingQty(m) *
-                            Number(m.rate || m.price || 0),
-                          0,
-                        ),
-                      0,
-                    )
-                    .toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                </span>
               </div>
 
               <div
@@ -4884,10 +4857,7 @@ const SurgerySchedule = () => {
                     <Th style={{ minWidth: 130 }}>Doctor</Th>
                     <Th style={{ minWidth: 80 }}>Ward</Th>
                     <Th style={{ minWidth: 280 }}>
-                      Pending Medicines (Billing Details)
-                    </Th>
-                    <Th style={{ width: 110, textAlign: "right" }}>
-                      Bill Amount
+                      Pending Medicines
                     </Th>
                     <Th style={{ width: 100, textAlign: "center" }}>Status</Th>
                     <StickyActionTh style={{ width: 120, textAlign: "center" }}>Action</StickyActionTh>
@@ -4897,7 +4867,7 @@ const SurgerySchedule = () => {
                   {pendingLoading ? (
                     <tr>
                       <Td
-                        colSpan={10}
+                        colSpan={9}
                         style={{ textAlign: "center", padding: 30 }}
                       >
                         Loading pending medicine requests...
@@ -4906,7 +4876,7 @@ const SurgerySchedule = () => {
                   ) : filteredPendingMedicine.length === 0 ? (
                     <tr>
                       <Td
-                        colSpan={10}
+                        colSpan={9}
                         style={{
                           textAlign: "center",
                           padding: 30,
@@ -4928,13 +4898,6 @@ const SurgerySchedule = () => {
                         req.id || req.bill_id || idx,
                       );
                       const displayMeds = isExpanded ? listMeds : listMeds.slice(0, 2);
-                      const reqPendingAmt = meds.reduce(
-                        (s, m) =>
-                          s +
-                          getEffectivePendingQty(m) *
-                          Number(m.rate || m.price || 0),
-                        0,
-                      );
 
                       return (
                         <Tr key={req.id || req.bill_id || idx}>
@@ -5084,10 +5047,6 @@ const SurgerySchedule = () => {
                                               Del: {m.deleted_qty}
                                             </span>
                                           )}
-                                          <span style={{ color: "#64748b" }}>
-                                            @ ₹
-                                            {Number(m.rate || m.price || 0).toFixed(2)}
-                                          </span>
                                         </>
                                       )}
                                     </div>
@@ -5121,19 +5080,6 @@ const SurgerySchedule = () => {
                                     : `▼ +${listMeds.length - 2} more items (${listMeds.length} total)`}
                                 </button>
                               )}
-                            </div>
-                          </Td>
-                          <Td style={{ textAlign: "right" }}>
-                            <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                              ₹
-                              {Number(
-                                req.net_amount || req.total_amount || 0,
-                              ).toFixed(2)}
-                            </div>
-                            <div
-                              style={{ fontSize: "0.72rem", color: "#7c3aed" }}
-                            >
-                              Pend Val: ₹{reqPendingAmt.toFixed(2)}
                             </div>
                           </Td>
                           <Td style={{ textAlign: "center" }}>
