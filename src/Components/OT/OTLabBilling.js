@@ -549,13 +549,18 @@ const KpiCard = styled.div`
   }
 `;
 
+const HistoryTableWrapper = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  background: white;
+`;
+
 const HistoryTable = styled.table`
   width: 100%;
   border-collapse: collapse;
   background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 
   th {
     background: ${colors.headerBg};
@@ -580,6 +585,32 @@ const HistoryTable = styled.table`
   }
 
   tbody tr:hover td {
+    background: #f0fdfa;
+  }
+
+  th.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 20;
+    background: ${colors.headerBg};
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  td.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: #ffffff;
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.12);
+    border-left: 1px solid #e2e8f0;
+  }
+
+  tbody tr:nth-child(even) td.sticky-action {
+    background: #fafbfc;
+  }
+
+  tbody tr:hover td.sticky-action {
     background: #f0fdfa;
   }
 `;
@@ -1576,7 +1607,7 @@ const OTLabBilling = () => {
           </div>
 
           {/* Table Displayed Per Bill Number */}
-          <div style={{ overflowX: "auto" }}>
+          <HistoryTableWrapper>
             <HistoryTable>
               <thead>
                 <tr>
@@ -1589,7 +1620,7 @@ const OTLabBilling = () => {
                   <th style={{ textAlign: "center" }}>Tests</th>
                   <th style={{ textAlign: "right" }}>Total Amount (₹)</th>
                   <th style={{ textAlign: "center" }}>Status</th>
-                  <th style={{ textAlign: "center" }}>Action</th>
+                  <th className="sticky-action" style={{ textAlign: "center" }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1708,7 +1739,7 @@ const OTLabBilling = () => {
                             : bill.paymentStatus || "Pending"}
                         </StatusChip>
                       </td>
-                      <td style={{ textAlign: "center" }}>
+                      <td className="sticky-action" style={{ textAlign: "center" }}>
                         <RowPrintBtn
                           type="button"
                           onClick={() =>
@@ -1732,7 +1763,7 @@ const OTLabBilling = () => {
                 )}
               </tbody>
             </HistoryTable>
-          </div>
+          </HistoryTableWrapper>
         </HistorySection>
       </div>
 

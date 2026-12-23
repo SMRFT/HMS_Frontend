@@ -141,6 +141,7 @@ import StoreIntentApproval from "./Components/Stores/StoreIntentApproval";
 import StoresIntentHODApproval from "./Components/Stores/StoresIntentHODApproval";
 import Generalstorevendor from "./Components/Stores/Generalstorevendor";
 import LabDailyUsage from "./Components/Stores/Labdailyusage";
+import LabRequest from "./Components/Stores/LabRequest";
 import LabInventoryReport from "./Components/Stores/LabInventoryReport";
 import StoresAbcVedReport from "./Components/Stores_report/StoresAbcVedReport";
 import VendingMachineReport from "./Components/Stores_report/VendingMachineReport";
@@ -1987,6 +1988,7 @@ function App() {
                 />
               )}
               <Route path="/LabDailyUsage" element={<LabDailyUsage />} />
+              <Route path="/LabRequest" element={<LabRequest />} />
               <Route path="/LabInventoryReport" element={<LabInventoryReport />} />
               <Route path="/StoresAbcVedReport" element={<StoresAbcVedReport />} />
               <Route path="/VendingMachineReport" element={<VendingMachineReport />} />
