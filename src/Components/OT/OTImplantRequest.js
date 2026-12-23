@@ -368,13 +368,18 @@ const Tab = styled.div`
   margin-bottom: -2px;
 `;
 
+const TableScrollWrapper = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  background: white;
+`;
+
 const StyledTable = styled.table`
   width: 100%;
   border-collapse: collapse;
   background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   th {
     background: ${colors.headerBg};
     color: white;
@@ -382,6 +387,7 @@ const StyledTable = styled.table`
     text-align: left;
     font-size: 0.8rem;
     font-weight: 600;
+    white-space: nowrap;
   }
   td {
     padding: 12px 15px;
@@ -393,6 +399,25 @@ const StyledTable = styled.table`
     border-bottom: none;
   }
   tbody tr:hover {
+    background: #f8fafb;
+  }
+  th.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 20;
+    background: ${colors.headerBg};
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  td.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: #ffffff;
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.12);
+    border-left: 1px solid #edf2f4;
+  }
+  tbody tr:hover td.sticky-action {
     background: #f8fafb;
   }
 `;
@@ -1232,18 +1257,19 @@ const OTImplantRequest = () => {
           </button>
         </div>
 
-        <StyledTable>
-          <thead>
-            <tr>
-              <th>Request ID</th>
-              <th>Request Date &amp; Time</th>
-              <th>Requested By</th>
-              <th>Items</th>
-              <th>Surgery Ref</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
+        <TableScrollWrapper>
+          <StyledTable>
+            <thead>
+              <tr>
+                <th>Request ID</th>
+                <th>Request Date &amp; Time</th>
+                <th>Requested By</th>
+                <th>Items</th>
+                <th>Surgery Ref</th>
+                <th>Status</th>
+                <th className="sticky-action">Action</th>
+              </tr>
+            </thead>
           <tbody>
             {requests.length === 0 ? (
               <tr>
@@ -1297,7 +1323,7 @@ const OTImplantRequest = () => {
                       {req.status || "Pending"}
                     </StatusChip>
                   </td>
-                  <td>
+                  <td className="sticky-action">
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       <button
                         type="button"
@@ -1376,6 +1402,7 @@ const OTImplantRequest = () => {
             )}
           </tbody>
         </StyledTable>
+      </TableScrollWrapper>
       </div>
 
       {/* ── View Items Modal ── */}

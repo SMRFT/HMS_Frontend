@@ -120,8 +120,8 @@ export const buildDateWiseGrnPrintSheet = (reportData, options = {}) => {
 
         const subtotalLabel =
             dateRetTotal > 0
-                ? `Total for ${formatDateDMY(d.date)} (GRN: ${fmtNumStr(dateGrnTotal)} - Ret: ${fmtNumStr(dateRetTotal)}) :`
-                : `Total for ${formatDateDMY(d.date)} :`;
+                ? `Total Amount (GRN: ${fmtNumStr(dateGrnTotal)} - Ret: ${fmtNumStr(dateRetTotal)}) :`
+                : 'Total Amount :';
 
         const subRowIdx = rows.length;
         rows.push([subtotalLabel, '', '', '', '', dateNetTotal]);

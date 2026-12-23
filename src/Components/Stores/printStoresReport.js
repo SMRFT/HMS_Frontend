@@ -591,7 +591,7 @@ export const generateDatePurchaseHTML = (reportData, options = {}) => {
         rowsHtml += `
             <tr class="subtotal-row">
                 <td colspan="5" class="text-right">
-                    <strong>Total for ${formatDate(d.date)}${dateReturnTotal > 0 ? ` (GRN: ${formatAmount(dateGrnTotal)} - Ret: ${formatAmount(dateReturnTotal)})` : ''} :</strong>
+                    <strong>Total Amount${dateReturnTotal > 0 ? ` (GRN: ${formatAmount(dateGrnTotal)} - Ret: ${formatAmount(dateReturnTotal)})` : ''} :</strong>
                 </td>
                 <td class="text-right font-bold">${formatAmount(dateNetTotal)}</td>
             </tr>

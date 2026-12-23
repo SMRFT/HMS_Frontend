@@ -14,35 +14,120 @@ export const getQty = (m) => Number(m?.qty ?? m?.quantity) || 0;
 export const getDispatchedQty = (m) =>
   Number(m?.dispatched_qty ?? m?.dispatchedQty ?? 0) || 0;
 
-export const getPendingQty = (m) => Math.max(getQty(m) - getDispatchedQty(m), 0);
+export const getSubstitutedQty = (m) =>
+  Number(m?.substituted_qty ?? m?.substitutedQty ?? 0) || 0;
+
+export const getTransferredQty = (m) =>
+  Number(m?.transferred_qty ?? m?.transferredQty ?? 0) || 0;
+
+export const getDeletedQty = (m) =>
+  Number(m?.deleted_qty ?? m?.deletedQty ?? 0) || 0;
+
+export const getPendingQty = (m) => {
+  const ds = String(m?.dispatch_status || "").trim().toLowerCase();
+  if (
+    m?.is_deleted ||
+    m?.deleted_is ||
+    ["deleted", "cancelled", "substituted", "transferred", "dispatched"].includes(ds)
+  ) {
+    return 0;
+  }
+  const resolved =
+    getDispatchedQty(m) +
+    getSubstitutedQty(m) +
+    getTransferredQty(m) +
+    getDeletedQty(m);
+  return Math.max(getQty(m) - resolved, 0);
+};
 
 // Item-level status
 export const getItemDispatchStatus = (m) => {
-  if (getQty(m) > 0 && getPendingQty(m) === 0) return "Dispatched";
-  if (getDispatchedQty(m) > 0) return "Partially Dispatched";
+  const ds = String(m?.dispatch_status || "").trim().toLowerCase();
+  if (m?.is_deleted || m?.deleted_is || ds === "deleted" || (getQty(m) > 0 && getDeletedQty(m) >= getQty(m))) {
+    return "Deleted";
+  }
+  if (
+    ds === "transferred" ||
+    (getTransferredQty(m) > 0 &&
+      getPendingQty(m) === 0 &&
+      getDispatchedQty(m) === 0 &&
+      getSubstitutedQty(m) === 0)
+  ) {
+    return "Transferred";
+  }
+  if (
+    ds === "substituted" ||
+    (getSubstitutedQty(m) > 0 &&
+      getPendingQty(m) === 0 &&
+      getDispatchedQty(m) === 0 &&
+      getTransferredQty(m) === 0)
+  ) {
+    return "Substituted";
+  }
+  if (ds === "dispatched" || (getQty(m) > 0 && getPendingQty(m) === 0)) {
+    return "Dispatched";
+  }
+  if (getDispatchedQty(m) > 0 || getSubstitutedQty(m) > 0 || getTransferredQty(m) > 0) {
+    return "Partially Dispatched";
+  }
   return "Pending";
 };
 
-// Request / bill-level status, based on the quantity calculation
-//   • every item has Pending Qty = 0         → "Dispatched"
-//   • some pending qty left, some dispatched → "Partially Dispatched"
-//   • nothing dispatched yet                 → "Pending"
+// Request / bill-level status, based on item resolution
 export const getRequestDispatchStatus = (req) => {
-  const meds = req?.medicines || req?.items || [];
-  if (!meds.length) return req?.is_dispatched ? "Dispatched" : "Pending";
+  const meds = (req?.medicines || req?.items || []).filter(
+    (m) => getItemDispatchStatus(m) !== "Deleted"
+  );
+  if (!meds.length) {
+    return req?.is_dispatched ? "Dispatched" : "Pending";
+  }
 
+  const statuses = meds.map((m) => getItemDispatchStatus(m));
   const totalPending = meds.reduce((a, m) => a + getPendingQty(m), 0);
   const totalDispatched = meds.reduce((a, m) => a + getDispatchedQty(m), 0);
+  const totalSub = meds.reduce((a, m) => a + getSubstitutedQty(m), 0);
+  const totalTrans = meds.reduce((a, m) => a + getTransferredQty(m), 0);
 
-  if (totalPending === 0) return "Dispatched";
-  if (totalDispatched > 0) return "Partially Dispatched";
-  return "Pending";
+  if (totalPending === 0) {
+    if (statuses.every((s) => s === "Transferred")) return "Transferred";
+    if (statuses.every((s) => s === "Substituted")) return "Substituted";
+    return "Dispatched";
+  }
+  if (totalDispatched > 0 || totalSub > 0 || totalTrans > 0) {
+    return "Partially Dispatched";
+  }
+  return req?.is_dispatched ? "Dispatched" : "Pending";
 };
 
 export const getDispatchStatusColor = (status) => {
   if (status === "Dispatched") return "#047857";
   if (status === "Partially Dispatched") return "#0369a1";
+  if (status === "Substituted") return "#7e22ce";
+  if (status === "Transferred") return "#0369a1";
+  if (status === "Deleted") return "#dc2626";
   return "#b45309";
+};
+
+const formatMedicineSubTransferHtml = (m) => {
+  const notes = [];
+  if (m?.substitute_for) {
+    notes.push(`<span style="color:#7e22ce;font-weight:600;">↳ Substitute for: ${m.substitute_for_name || m.substitute_for}</span>`);
+  }
+  if (getSubstitutedQty(m) > 0) {
+    const subItems = Array.isArray(m.substituted_items) && m.substituted_items.length
+      ? " → " + m.substituted_items.map((s) => `${s.name} (Qty: ${s.qty}, Disp: ${s.dispatched_qty})`).join(", ")
+      : "";
+    notes.push(`<span style="color:#7e22ce;font-weight:600;">⇄ Substituted Qty: ${getSubstitutedQty(m)}${subItems}</span>`);
+  }
+  if (getTransferredQty(m) > 0) {
+    const dest = m.transferred_to_name || m.transferred_to || "Other Outlet";
+    const tStat = m.transfer_status ? ` [${m.transfer_status}]` : "";
+    notes.push(`<span style="color:#0369a1;font-weight:600;">↗ Transferred Qty: ${getTransferredQty(m)} → ${dest}${tStat}</span>`);
+  }
+  if (getDeletedQty(m) > 0 || m?.is_deleted) {
+    notes.push(`<span style="color:#dc2626;font-weight:600;">✕ Deleted Qty: ${getDeletedQty(m) || getQty(m)}</span>`);
+  }
+  return notes.length ? `<div style="font-size:8.5px;margin-top:2px;line-height:1.3;">${notes.join("<br/>")}</div>` : "";
 };
 
 export const numberToWords = (num) => {
@@ -581,6 +666,7 @@ export const generateMedicineOverallPrintHtml = ({ patient, requests = [], size 
         pendingQty: getPendingQty(m),
         route: m.route || "—",
         remark: m.remark || "",
+        detailHtml: formatMedicineSubTransferHtml(m),
       });
     });
   });
@@ -594,7 +680,7 @@ export const generateMedicineOverallPrintHtml = ({ patient, requests = [], size 
         <tr>
           <td class="text-center" style="width: 28px;">${idx + 1}</td>
           <td style="width: 92px;">${m.reqDateTime}</td>
-          <td style="font-weight: 700; color: #136A63;">${m.itemName}</td>
+          <td style="font-weight: 700; color: #136A63;">${m.itemName}${m.detailHtml}</td>
           <td class="text-center" style="width: 52px;">${m.dosage}</td>
           <td class="text-center" style="width: 34px;">${m.days}</td>
           <td class="text-center" style="width: 34px; font-weight: 700;">${m.qty}</td>
@@ -775,7 +861,7 @@ export const generateMedicineSingleSlipHtml = ({ patient, request, size = "a4" }
     return `
     <tr>
       <td class="text-center" style="width: 32px;">${idx + 1}</td>
-      <td style="font-weight: 700; color: #136A63;">${m.itemName || m.item_name || m.name || "—"}</td>
+      <td style="font-weight: 700; color: #136A63;">${m.itemName || m.item_name || m.name || "—"}${formatMedicineSubTransferHtml(m)}</td>
       <td class="text-center" style="width: 66px;">${m.dosage || "—"}</td>
       <td class="text-center" style="width: 44px;">${m.noOfDays || m.days || "—"}</td>
       <td class="text-center" style="width: 48px; font-weight: 700; font-size: 12px;">${getQty(m) || 1}</td>
