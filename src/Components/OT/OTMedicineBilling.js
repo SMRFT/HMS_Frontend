@@ -17,6 +17,9 @@ import {
   generateMedicineSingleSlipHtml,
   getQty,
   getDispatchedQty,
+  getSubstitutedQty,
+  getTransferredQty,
+  getDeletedQty,
   getPendingQty,
   getItemDispatchStatus,
   getRequestDispatchStatus,
@@ -58,9 +61,19 @@ const escHtml = (s) =>
       ],
   );
 
+const isReqPendingEligible = (r) => {
+  const bStatus = String(r?.billingStatus || "Pending").trim().toLowerCase();
+  const dStatus = String(r?.dispatch_status || "").trim().toLowerCase();
+  return (
+    !r?.is_dispatched &&
+    !["cancelled", "billed", "completed"].includes(bStatus) &&
+    !["dispatched", "completed", "transferred", "deleted"].includes(dStatus)
+  );
+};
+
 const generateMedicinePendingPrintHtml = ({ patient = {}, requests = [] }) => {
   const bills = (requests || [])
-    .filter((r) => (r.billingStatus || "Pending") !== "Cancelled")
+    .filter(isReqPendingEligible)
     .map((r) => ({
       req: r,
       items: (r.medicines || []).filter((m) => getPendingQty(m) > 0),
@@ -546,13 +559,18 @@ const Tab = styled.div`
   }
 `;
 
+const TableScrollWrapper = styled.div`
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  background: white;
+`;
+
 const StyledTable = styled.table`
   width: 100%;
   border-collapse: collapse;
   background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   th {
     background: ${colors.headerBg};
     color: white;
@@ -560,6 +578,7 @@ const StyledTable = styled.table`
     text-align: left;
     font-size: 0.8rem;
     font-weight: 600;
+    white-space: nowrap;
   }
   td {
     padding: 12px 15px;
@@ -571,6 +590,25 @@ const StyledTable = styled.table`
     border-bottom: none;
   }
   tbody tr:hover {
+    background: #f8fafb;
+  }
+  th.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 20;
+    background: ${colors.headerBg};
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  td.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: #ffffff;
+    box-shadow: -3px 0 6px -2px rgba(0, 0, 0, 0.12);
+    border-left: 1px solid #edf2f4;
+  }
+  tbody tr:hover td.sticky-action {
     background: #f8fafb;
   }
 `;
@@ -1086,6 +1124,9 @@ const ViewMedicinesModal = ({ request, onClose, onPrint }) => {
                 <tbody>
                   {medicines.map((m, i) => {
                     const pending = getPendingQty(m);
+                    const subQty = getSubstitutedQty(m);
+                    const transQty = getTransferredQty(m);
+                    const delQty = getDeletedQty(m);
                     const itemStatus = getItemDispatchStatus(m);
                     return (
                       <tr
@@ -1102,7 +1143,102 @@ const ViewMedicinesModal = ({ request, onClose, onPrint }) => {
                             color: colors.primary,
                           }}
                         >
-                          {m.itemName || m.name}
+                          <div>{m.itemName || m.name}</div>
+                          {m.substitute_for && (
+                            <div
+                              style={{
+                                marginTop: "4px",
+                                fontSize: "0.74rem",
+                                color: "#7e22ce",
+                                fontWeight: 600,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  background: "#f3e8ff",
+                                  border: "1px solid #d8b4fe",
+                                  borderRadius: "4px",
+                                  padding: "1px 6px",
+                                  marginRight: "6px",
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                SUBSTITUTE
+                              </span>
+                              Substitute for: {m.substitute_for_name || m.substitute_for}
+                            </div>
+                          )}
+                          {subQty > 0 && (
+                            <div
+                              style={{
+                                marginTop: "4px",
+                                fontSize: "0.74rem",
+                                color: "#7e22ce",
+                                fontWeight: 600,
+                              }}
+                            >
+                              ⇄ Substituted Qty: {subQty}
+                              {Array.isArray(m.substituted_items) &&
+                                m.substituted_items.length > 0 && (
+                                  <span style={{ color: "#475569", fontWeight: 500 }}>
+                                    {" "}
+                                    →{" "}
+                                    {m.substituted_items
+                                      .map(
+                                        (s) =>
+                                          `${s.name} (Qty: ${s.qty}, Disp: ${s.dispatched_qty})`,
+                                      )
+                                      .join(", ")}
+                                  </span>
+                                )}
+                            </div>
+                          )}
+                          {transQty > 0 && (
+                            <div
+                              style={{
+                                marginTop: "4px",
+                                fontSize: "0.74rem",
+                                color: "#0369a1",
+                                fontWeight: 600,
+                              }}
+                            >
+                              ↗ Transferred Qty: {transQty} →{" "}
+                              {m.transferred_to_name || m.transferred_to || "Other Outlet"}
+                              {m.transfer_status && (
+                                <span
+                                  style={{
+                                    marginLeft: "6px",
+                                    background: "#e0f2fe",
+                                    border: "1px solid #bae6fd",
+                                    borderRadius: "4px",
+                                    padding: "1px 5px",
+                                    fontSize: "0.68rem",
+                                  }}
+                                >
+                                  {m.transfer_status}
+                                </span>
+                              )}
+                              {m.transfer_id && (
+                                <span style={{ color: "#64748b", fontWeight: 500, marginLeft: "6px" }}>
+                                  ({m.transfer_id})
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {(delQty > 0 || m.is_deleted) && (
+                            <div
+                              style={{
+                                marginTop: "4px",
+                                fontSize: "0.74rem",
+                                color: "#dc2626",
+                                fontWeight: 600,
+                              }}
+                            >
+                              ✕ Deleted Qty: {delQty || getQty(m)}
+                              {m.deleted_remarks ? ` (${m.deleted_remarks})` : ""}
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: "10px" }}>{m.dosage || "-"}</td>
                         <td style={{ padding: "10px", textAlign: "right" }}>
@@ -1133,7 +1269,20 @@ const ViewMedicinesModal = ({ request, onClose, onPrint }) => {
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {itemStatus}
+                          <div>{itemStatus}</div>
+                          {Array.isArray(m.pharmacy_bills) &&
+                            m.pharmacy_bills.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: "3px",
+                                  fontSize: "0.7rem",
+                                  color: "#0f766e",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Bill: {m.pharmacy_bills.join(", ")}
+                              </div>
+                            )}
                         </td>
                         <td
                           style={{
@@ -1670,9 +1819,10 @@ const OTMedicineBilling = () => {
 
   const getStatusColor = (status) => {
     if (status === "Pending") return colors.legPending;
+    if (status === "Partially Billed") return "#0288D1";
     if (status === "Processed") return colors.legProcessed;
     if (status === "Cancelled") return colors.legCancelled;
-    if (status === "Billed") return colors.legBilled;
+    if (status === "Billed" || status === "Completed") return colors.legBilled;
     return colors.legRegular;
   };
 
@@ -1680,6 +1830,9 @@ const OTMedicineBilling = () => {
   const getDispatchBadgeColor = (status) => {
     if (status === "Dispatched") return "#136A63";
     if (status === "Partially Dispatched") return "#0288D1";
+    if (status === "Substituted") return colors.legSubstituted;
+    if (status === "Transferred") return "#0369a1";
+    if (status === "Deleted") return "#dc2626";
     return "#F88C22";
   };
 
@@ -1698,7 +1851,7 @@ const OTMedicineBilling = () => {
     () =>
       requests.filter(
         (r) =>
-          (r.billingStatus || "Pending") !== "Cancelled" &&
+          isReqPendingEligible(r) &&
           (r.medicines || []).some((m) => getPendingQty(m) > 0),
       ).length,
     [requests],
@@ -2137,19 +2290,20 @@ const OTMedicineBilling = () => {
           </div>
         </div>
 
-        <StyledTable>
-          <thead>
-            <tr>
-              <th>Req Date & Time</th>
-              <th>Medicine Details</th>
-              <th>Raised From</th>
-              <th>Doctor</th>
-              <th>Bill Name</th>
-              <th>Dispatch Status</th>
-              <th>Payment Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
+        <TableScrollWrapper>
+          <StyledTable>
+            <thead>
+              <tr>
+                <th>Req Date & Time</th>
+                <th>Medicine Details</th>
+                <th>Raised From</th>
+                <th>Doctor</th>
+                <th>Bill Name</th>
+                <th>Dispatch Status</th>
+                <th>Payment Status</th>
+                <th className="sticky-action">Action</th>
+              </tr>
+            </thead>
           <tbody>
             {requests.length === 0 ? (
               <tr>
@@ -2166,29 +2320,104 @@ const OTMedicineBilling = () => {
               </tr>
             ) : (
               requests.map((req, i) => {
-                // Quantity-based dispatch status (Dispatched / Partially Dispatched / Pending)
-                const dispatchStatus = getRequestDispatchStatus(req);
+                // Quantity-based dispatch status (Dispatched / Partially Dispatched / Pending / Deleted)
+                const dispatchStatus =
+                  String(req.dispatch_status || "").trim().toLowerCase() === "deleted"
+                    ? "Deleted"
+                    : getRequestDispatchStatus(req);
+                const subMeds = (req.medicines || []).filter(
+                  (m) => getSubstitutedQty(m) > 0,
+                );
+                const trfMeds = (req.medicines || []).filter(
+                  (m) => getTransferredQty(m) > 0,
+                );
+                const delMeds = (req.medicines || []).filter(
+                  (m) =>
+                    getDeletedQty(m) > 0 ||
+                    Boolean(m.is_deleted) ||
+                    String(m.dispatch_status || "").trim().toLowerCase() === "deleted",
+                );
+                const paymentLabel =
+                  dispatchStatus === "Deleted"
+                    ? "Deleted"
+                    : req.billingStatus || "Pending";
+                const canShowReceived =
+                  dispatchStatus !== "Deleted" &&
+                  (Boolean(req.is_dispatched) ||
+                    ["partially billed", "billed", "completed"].includes(
+                      String(paymentLabel).trim().toLowerCase(),
+                    ));
                 return (
                   <tr key={i}>
                     <td>
                       {req.reqDate} {req.reqTime}
                     </td>
                     <td>
-                      <button
-                        title="View medicine details"
-                        onClick={() => setViewingRequest(req)}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          color: colors.primary,
-                          cursor: "pointer",
-                          padding: "4px",
-                          display: "flex",
-                          alignItems: "center",
-                        }}
-                      >
-                        <Eye size={16} />
-                      </button>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                        <button
+                          title="View medicine details"
+                          onClick={() => setViewingRequest(req)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: colors.primary,
+                            cursor: "pointer",
+                            padding: "4px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                          }}
+                        >
+                          <Eye size={16} />
+                        </button>
+                        {subMeds.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              background: "#f3e8ff",
+                              color: "#7e22ce",
+                              border: "1px solid #d8b4fe",
+                              borderRadius: "10px",
+                              padding: "1px 7px",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            ⇄ {subMeds.length} Substituted
+                          </span>
+                        )}
+                        {trfMeds.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              background: "#e0f2fe",
+                              color: "#0369a1",
+                              border: "1px solid #bae6fd",
+                              borderRadius: "10px",
+                              padding: "1px 7px",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            ↗ {trfMeds.length} Transferred
+                          </span>
+                        )}
+                        {delMeds.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: "0.7rem",
+                              fontWeight: 700,
+                              background: "#fef2f2",
+                              color: "#dc2626",
+                              border: "1px solid #fecaca",
+                              borderRadius: "10px",
+                              padding: "1px 7px",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            ✕ {delMeds.length} Deleted
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>{req.wardName || ""}</td>
                     <td>{req.doctorName || req.doctor}</td>
@@ -2200,12 +2429,16 @@ const OTMedicineBilling = () => {
                     </td>
                     <td>
                       <LegendItem
-                        color={getStatusColor(req.billingStatus || "Pending")}
+                        color={
+                          paymentLabel === "Deleted"
+                            ? "#dc2626"
+                            : getStatusColor(paymentLabel)
+                        }
                       >
-                        {req.billingStatus || "Pending"}
+                        {paymentLabel}
                       </LegendItem>
                     </td>
-                    <td>
+                    <td className="sticky-action">
                       <div
                         style={{
                           display: "flex",
@@ -2293,7 +2526,7 @@ const OTMedicineBilling = () => {
                           🗑️ Delete
                         </button>
 
-                        {req.is_dispatched && !req.is_received && (
+                        {canShowReceived && !req.is_received && (
                           <label
                             style={{
                               display: "flex",
@@ -2319,7 +2552,7 @@ const OTMedicineBilling = () => {
                           </label>
                         )}
 
-                        {req.is_dispatched && req.is_received && (
+                        {canShowReceived && req.is_received && (
                           <span
                             style={{
                               fontSize: "0.78rem",
@@ -2341,11 +2574,14 @@ const OTMedicineBilling = () => {
             )}
           </tbody>
         </StyledTable>
+      </TableScrollWrapper>
 
-        <LegendContainer>
+      <LegendContainer>
           <LegendItem color={colors.legPending}>Pending</LegendItem>
           <LegendItem color="#0288D1">Partially Dispatched</LegendItem>
           <LegendItem color={colors.legSubstituted}>Substituted</LegendItem>
+          <LegendItem color="#0369a1">Transferred</LegendItem>
+          <LegendItem color="#dc2626">Deleted</LegendItem>
           <LegendItem color={colors.legBilled}>Billed</LegendItem>
           <LegendItem color={colors.legCancelled}>Cancelled</LegendItem>
           <LegendItem color={colors.legStopped}>Stopped</LegendItem>
