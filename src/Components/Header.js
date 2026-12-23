@@ -671,6 +671,7 @@ const Header = ({ isSidebarCollapsed, setIsSidebarCollapsed, onSwitchOutlet, has
         localStorage.removeItem("selected_outlet_name");
         localStorage.removeItem("is_stock_outlet");
         localStorage.removeItem("allowed-outlets");
+        localStorage.removeItem("cached_user_outlets");
         window.location.href = "/secure";
       }
     });
@@ -735,7 +736,7 @@ const Header = ({ isSidebarCollapsed, setIsSidebarCollapsed, onSwitchOutlet, has
           <OutletName>
             {localStorage.getItem("selected_outlet_name") ||
               localStorage.getItem("selected_outlet") ||
-              "IP PHARMACY"}
+              "Select Outlet"}
           </OutletName>
         </OutletTextGroup>
         {hasMultipleOutlets && (
