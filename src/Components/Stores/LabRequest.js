@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "react-toastify";
 import styled, { keyframes } from "styled-components";
-import dayjs from "dayjs";
 import apiRequest from "../../Auth/apiRequest";
 
 const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
@@ -344,26 +343,21 @@ const LabRequest = () => {
           <thead>
             <tr>
               <Th>#</Th>
-              <Th>Item ID</Th>
               <Th>Item Name</Th>
               <Th>HSN</Th>
-              <Th>Department</Th>
-              <Th>Total Qty</Th>
-              <Th>Approved Qty</Th>
               <Th>Available Stock</Th>
-              <Th>Created Date</Th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <Td colSpan={9} style={{ textAlign: "center", padding: 36, color: "#64748b" }}>
+                <Td colSpan={4} style={{ textAlign: "center", padding: 36, color: "#64748b" }}>
                   Loading active lab items...
                 </Td>
               </tr>
             ) : paginatedItems.length === 0 ? (
               <tr>
-                <Td colSpan={9} style={{ textAlign: "center", padding: 36, color: "#94a3b8" }}>
+                <Td colSpan={4} style={{ textAlign: "center", padding: 36, color: "#94a3b8" }}>
                   No active lab items found.
                 </Td>
               </tr>
@@ -373,12 +367,8 @@ const LabRequest = () => {
                 return (
                   <Tr key={item.id || item.item_id || idx}>
                     <Td style={{ color: "#64748b", fontWeight: 600 }}>{startIdx + idx + 1}</Td>
-                    <Td style={{ fontWeight: 700, color: "#0f766e" }}>{item.item_id || "—"}</Td>
                     <Td style={{ fontWeight: 600, color: "#0f172a" }}>{item.itemName || item.name || "—"}</Td>
                     <Td>{item.hsn || "—"}</Td>
-                    <Td>{item.department || "—"}</Td>
-                    <Td>{item.total_quantity ?? 0}</Td>
-                    <Td>{item.approved_quantity ?? 0}</Td>
                     <Td>
                       <Badge
                         $bg={avail > 0 ? "#dcfce7" : "#fee2e2"}
@@ -386,11 +376,6 @@ const LabRequest = () => {
                       >
                         {avail}
                       </Badge>
-                    </Td>
-                    <Td>
-                      {item.created_date
-                        ? dayjs(item.created_date).format("DD-MM-YYYY")
-                        : "—"}
                     </Td>
                   </Tr>
                 );
