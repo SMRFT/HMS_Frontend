@@ -3126,32 +3126,21 @@ const SurgerySchedule = () => {
     }
 
     let grandPendingQty = 0;
-    let grandPendingAmount = 0;
-    let grandTotalAmount = 0;
 
     const reqCardsHtml = listToPrint
-      .map((req, idx) => {
+      .map((req) => {
         const meds = getPendingMedsForReq(req);
         if (!meds.length) return "";
         const reqPendingQty = meds.reduce(
           (s, m) => s + getEffectivePendingQty(m),
           0,
         );
-        const reqPendingAmount = meds.reduce((s, m) => {
-          const rate = Number(m.rate || m.price || 0);
-          return s + getEffectivePendingQty(m) * rate;
-        }, 0);
-        const reqTotalAmount = Number(req.net_amount || req.total_amount || 0);
 
         grandPendingQty += reqPendingQty;
-        grandPendingAmount += reqPendingAmount;
-        grandTotalAmount += reqTotalAmount;
 
         const itemRows = meds
           .map((m, mIdx) => {
-            const rate = Number(m.rate || m.price || 0);
             const pQty = getEffectivePendingQty(m);
-            const itemPendingAmt = pQty * rate;
 
             return `<tr>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px">${mIdx + 1}</td>
@@ -3163,8 +3152,6 @@ const SurgerySchedule = () => {
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px">${m.qty || 0}</td>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px;color:#047857">${m.dispatched_qty || 0}</td>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2">${pQty}</td>
-          <td style="text-align:right;padding:5px 8px;border:1px solid #cbd5e1;font-size:11px">₹${rate.toFixed(2)}</td>
-          <td style="text-align:right;padding:5px 8px;border:1px solid #cbd5e1;font-size:11px;font-weight:600">₹${itemPendingAmt.toFixed(2)}</td>
         </tr>`;
           })
           .join("");
@@ -3192,8 +3179,6 @@ const SurgerySchedule = () => {
               <th style="width:65px;padding:6px;border:1px solid #cbd5e1;text-align:center">Req Qty</th>
               <th style="width:70px;padding:6px;border:1px solid #cbd5e1;text-align:center">Disp Qty</th>
               <th style="width:75px;padding:6px;border:1px solid #cbd5e1;text-align:center;background:#fee2e2;color:#991b1b">Pending Qty</th>
-              <th style="width:80px;padding:6px;border:1px solid #cbd5e1;text-align:right">Rate (₹)</th>
-              <th style="width:95px;padding:6px;border:1px solid #cbd5e1;text-align:right">Pending Amt (₹)</th>
             </tr>
           </thead>
           <tbody>
@@ -3203,8 +3188,6 @@ const SurgerySchedule = () => {
             <tr style="background:#fafafa;font-weight:700;font-size:11px">
               <td colspan="4" style="text-align:right;padding:6px 10px;border:1px solid #cbd5e1">Request Total:</td>
               <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#dc2626">${reqPendingQty}</td>
-              <td style="text-align:right;padding:6px 8px;border:1px solid #cbd5e1">Bill Total: ₹${reqTotalAmount.toFixed(2)}</td>
-              <td style="text-align:right;padding:6px 8px;border:1px solid #cbd5e1;color:#7c3aed">₹${reqPendingAmount.toFixed(2)}</td>
             </tr>
           </tfoot>
         </table>
@@ -3244,13 +3227,8 @@ const SurgerySchedule = () => {
   <div class="summary-card">
     <span>Total Pending Requests: <b style="color:#7c3aed">${listToPrint.length}</b></span>
     <span>Total Pending Medicine Items: <b style="color:#dc2626">${grandPendingQty}</b></span>
-    <span>Total Pending Value: <b style="color:#047857">₹${grandPendingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</b></span>
   </div>
   ${reqCardsHtml}
-  <div style="margin-top:14px;padding:10px 14px;background:#f8fafc;border:2px solid #1e293b;border-radius:6px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px">
-    <span>GROSS PENDING TOTAL (${listToPrint.length} Requests):</span>
-    <span style="color:#7c3aed">₹${grandPendingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-  </div>
   <script>window.onload = () => { window.print(); }</script>
 </body>
 </html>`;
@@ -3271,11 +3249,6 @@ const SurgerySchedule = () => {
       (a, m) => a + getEffectivePendingQty(m),
       0,
     );
-    const totalPendingAmt = meds.reduce(
-      (a, m) =>
-        a + getEffectivePendingQty(m) * Number(m.rate || m.price || 0),
-      0,
-    );
 
     const rows = meds
       .map(
@@ -3292,8 +3265,6 @@ const SurgerySchedule = () => {
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1">${m.qty || 0}</td>
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#047857">${m.dispatched_qty || 0}</td>
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;font-weight:bold;color:#dc2626;background:#fef2f2">${pQty}</td>
-        <td style="text-align:right;padding:6px 8px;border:1px solid #cbd5e1">₹${Number(m.rate || m.price || 0).toFixed(2)}</td>
-        <td style="text-align:right;padding:6px 8px;border:1px solid #cbd5e1;font-weight:600">₹${(pQty * Number(m.rate || m.price || 0)).toFixed(2)}</td>
       </tr>`;
         },
       )
@@ -3330,7 +3301,6 @@ const SurgerySchedule = () => {
     <div><b>Doctor:</b> ${req.doctorName || "—"}</div>
     <div><b>Ward / Room:</b> ${req.wardName || "OT"}</div>
     <div><b>Status:</b> ${req.billingStatus || "Pending"}</div>
-    <div><b>Total Bill Amount:</b> ₹${Number(req.net_amount || req.total_amount || 0).toFixed(2)}</div>
   </div>
   <table>
     <thead>
@@ -3340,8 +3310,6 @@ const SurgerySchedule = () => {
         <th style="width:65px;text-align:center">Req Qty</th>
         <th style="width:65px;text-align:center">Disp Qty</th>
         <th style="width:75px;text-align:center;background:#fee2e2;color:#991b1b">Pending Qty</th>
-        <th style="width:80px;text-align:right">Rate (₹)</th>
-        <th style="width:95px;text-align:right">Pending Amt (₹)</th>
       </tr>
     </thead>
     <tbody>
@@ -3351,8 +3319,6 @@ const SurgerySchedule = () => {
       <tr style="background:#f1f5f9;font-weight:bold">
         <td colspan="4" style="text-align:right;padding:7px;border:1px solid #cbd5e1">Total Pending:</td>
         <td style="text-align:center;padding:7px;border:1px solid #cbd5e1;color:#dc2626">${totalPendingQty}</td>
-        <td style="text-align:right;padding:7px;border:1px solid #cbd5e1">Total Value:</td>
-        <td style="text-align:right;padding:7px;border:1px solid #cbd5e1;color:#7c3aed">₹${totalPendingAmt.toFixed(2)}</td>
       </tr>
     </tfoot>
   </table>
