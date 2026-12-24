@@ -1286,6 +1286,7 @@ const formatBillData = (bills, employeeName = "") => {
       return_bill_numbers: returnBillNos,
       bill_date:      b.bill_date      || b.created_date || "",
       uhid:           b.uhid           || "",
+      is_shanmuga360: Boolean(b.is_shanmuga360),
       patient_name:   b.patient_name   || b.patientname || "",
       payment_method: parsePaymentMethod(b.payment_details) || b.payment_mode || null,
       payment_mode:   b.payment_mode   || parsePaymentMethod(b.payment_details) || "",
@@ -1932,7 +1933,25 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                           <Tr key={bill.id ?? idx}>
                             <Td>{formatDate(bill.bill_date)}</Td>
                             <Td>{formatTime(bill.bill_date)}</Td>
-                            <Td style={{ color:"#10A596", fontWeight:500 }}>{bill.uhid || "—"}</Td>
+                            <Td style={{ color:"#10A596", fontWeight:500 }}>
+                              <div>{bill.uhid || "—"}</div>
+                              {bill.is_shanmuga360 && (
+                                <div style={{
+                                  display: "inline-block",
+                                  marginTop: "3px",
+                                  padding: "1px 7px",
+                                  borderRadius: "6px",
+                                  fontSize: "10px",
+                                  fontWeight: 700,
+                                  background: "#dcfce7",
+                                  color: "#15803d",
+                                  border: "1px solid #86efac",
+                                  letterSpacing: "0.3px",
+                                }}>
+                                  Shanmuga360
+                                </div>
+                              )}
+                            </Td>
                             <Td style={{ fontWeight:500 }}>{bill.patient_name || bill.patientname || "—"}</Td>
                             <Td>
                               {bill.payment_entries && bill.payment_entries.length > 0 ? (
