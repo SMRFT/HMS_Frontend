@@ -1199,7 +1199,7 @@ export const buildPrintBillHtml = (data) => {
   const expectedNet = Math.max(0, grossTotal - totalDiscount);
   // ✅ Direct DB amount: What is stored in the database MUST display on the print bill
   const rawNet = Number(netAmount || (data && (data.net_amount || data.netAmount)) || 0);
-  const calculatedNet = rawNet > 0 ? rawNet : Math.round(expectedNet);
+  const calculatedNet = rawNet > 0 ? Math.round(rawNet) : Math.round(expectedNet);
 
   const totalItemDiscPct = activeMedicines.reduce((sum, m) => {
     const dVal = parseFloat(m.discount_value ?? m.discount ?? (m.discount_percent !== "%" ? m.discount_percent : 0) ?? 0);
@@ -1397,21 +1397,21 @@ export const buildPrintBillHtml = (data) => {
             </tr>
             ${itemDiscountSum > 0 && overallDiscAmt > 0 ? `
             <tr>
-              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Item Disc Amt${totalItemDiscPct > 0 ? ` (${totalItemDiscPct % 1 === 0 ? totalItemDiscPct.toFixed(0) : totalItemDiscPct.toFixed(2).replace(/\.?0+$/, "")}%):` : " :"}</td>
+              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Item Disc Amt :</td>
               <td style="padding: 1.5px 0; text-align: right; font-weight: 700; min-width: 72px;">${formatCurrency(itemDiscountSum)}</td>
             </tr>
             <tr>
-              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Overall Disc Amt${overallDiscPct > 0 ? ` (${overallDiscPct % 1 === 0 ? overallDiscPct.toFixed(0) : overallDiscPct.toFixed(2).replace(/\.?0+$/, "")}%):` : " :"}</td>
+              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Overall Disc Amt :</td>
               <td style="padding: 1.5px 0; text-align: right; font-weight: 700; min-width: 72px;">${formatCurrency(overallDiscAmt)}</td>
             </tr>
             <tr>
-              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Total Discount${pctLabel}:</td>
+              <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">Total Discount :</td>
               <td style="padding: 1.5px 0; text-align: right; font-weight: 700; min-width: 72px;">${formatCurrency(totalDiscount || 0)}</td>
             </tr>
             ` : `
             <tr>
               <td style="padding: 1.5px 12px 1.5px 0; text-align: right; font-weight: 700; white-space: nowrap;">
-                ${totalDiscount > 0 ? `Discount Amt${pctLabel}:` : "Discount :"}
+                ${totalDiscount > 0 ? "Discount Amt :" : "Discount :"}
               </td>
               <td style="padding: 1.5px 0; text-align: right; font-weight: 700; min-width: 72px;">${formatCurrency(totalDiscount || 0)}</td>
             </tr>
@@ -1924,6 +1924,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     billTypeName: "",
     dob: "",
     cashier_id: localStorage.getItem("employeeId") || "",
+    is_shanmuga360: false,
   });
 
   // Auto-focus Medicine Search Box whenever patient details are autofilled/ready
@@ -3503,6 +3504,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       billTypeName: "",
       dob: "",
       cashier_id: localStorage.getItem("employeeId") || "",
+      is_shanmuga360: false,
     });
     addedMedicinesRef.current = [];
     setAddedMedicines([]);
@@ -4288,6 +4290,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         insurance_company: insuranceName || formData.insuranceName || "",
         customer_type: patientType || formData.customer_type || "",
         is_insurance: Boolean(formData.is_insurance || String(patientType || "").toLowerCase() === "insurance"),
+        is_shanmuga360: Boolean(formData.is_shanmuga360),
         medicine_particulars: finalItems,
         total_cgst_amount: totalCgstVal,
         total_sgst_amount: totalSgstVal,
@@ -5944,6 +5947,78 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 }}
                 options={doctorOptions}
               />
+            </InputWrapper>
+
+            <InputWrapper style={{ minWidth: "150px", maxWidth: "180px" }}>
+              <Label>Shanmuga 360</Label>
+              <div
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    is_shanmuga360: !prev.is_shanmuga360,
+                  }))
+                }
+                role="switch"
+                aria-checked={Boolean(formData.is_shanmuga360)}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === " " || e.key === "Enter") {
+                    e.preventDefault();
+                    setFormData((prev) => ({
+                      ...prev,
+                      is_shanmuga360: !prev.is_shanmuga360,
+                    }));
+                  }
+                }}
+                style={{
+                  height: "34px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "0 10px",
+                  borderRadius: "6px",
+                  border: `1px solid ${formData.is_shanmuga360 ? "#16a34a" : "#cbd5e1"}`,
+                  background: formData.is_shanmuga360 ? "#f0fdf4" : "#f8fafc",
+                  cursor: "pointer",
+                  userSelect: "none",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                <div
+                  style={{
+                    width: "36px",
+                    height: "20px",
+                    borderRadius: "9999px",
+                    background: formData.is_shanmuga360 ? "#16a34a" : "#cbd5e1",
+                    position: "relative",
+                    transition: "background 0.2s ease",
+                    flexShrink: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "16px",
+                      height: "16px",
+                      borderRadius: "50%",
+                      background: "#fff",
+                      position: "absolute",
+                      top: "2px",
+                      left: formData.is_shanmuga360 ? "18px" : "2px",
+                      transition: "left 0.2s ease",
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+                    }}
+                  />
+                </div>
+                <span
+                  style={{
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    color: formData.is_shanmuga360 ? "#15803d" : "#64748b",
+                  }}
+                >
+                  {formData.is_shanmuga360 ? "ON" : "OFF"}
+                </span>
+              </div>
             </InputWrapper>
           </FormRow>
         </FormSection>
