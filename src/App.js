@@ -470,49 +470,62 @@ function App() {
             }
           }
 
-          // Map codes to full outlet objects
-          const userAssignedOutlets = (assignedOutletCodes.length > 0)
-            ? allOutlets.filter((o) => assignedOutletCodes.includes(o.outlet_code))
-            : allOutlets;
-
-          const effectiveOutlets = userAssignedOutlets.length > 0 ? userAssignedOutlets : allOutlets;
-          setUserOutlets(effectiveOutlets);
-
-          const storedOutlet = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code");
-          const isValidStoredOutlet =
-            storedOutlet &&
-            effectiveOutlets.some((o) => o.outlet_code === storedOutlet);
-
-          if (!isValidStoredOutlet) {
-            localStorage.removeItem("selected_outlet");
-            localStorage.removeItem("outlet_code");
-            localStorage.removeItem("selected_outlet_name");
-            localStorage.removeItem("is_stock_outlet");
-
-            if (effectiveOutlets.length === 1) {
-              // Auto-select if only one
-              const outlet = effectiveOutlets[0];
-              localStorage.setItem("selected_outlet", outlet.outlet_code);
-              localStorage.setItem("outlet_code", outlet.outlet_code);
-              localStorage.setItem(
-                "selected_outlet_name",
-                outlet.outlet_name,
-              );
-              localStorage.setItem(
-                "is_stock_outlet",
-                String(Boolean(outlet.is_stock_outlet) || outlet.outlet_code === "OLET006"),
-              );
-            } else if (effectiveOutlets.length > 1) {
-              setShowOutletModal(true);
-            }
+          if (!Array.isArray(allOutlets) || allOutlets.length === 0) {
+            // Server down or network offline: keep existing localStorage outlet selection intact
+            try {
+              const cachedOutlets = JSON.parse(localStorage.getItem("cached_user_outlets") || "[]");
+              if (Array.isArray(cachedOutlets) && cachedOutlets.length > 0) {
+                setUserOutlets(cachedOutlets);
+              }
+            } catch (_) {}
           } else {
-            // Keep selected_outlet, outlet_code, selected_outlet_name and is_stock_outlet in sync
-            const currentOutletObj = effectiveOutlets.find((o) => o.outlet_code === storedOutlet);
-            if (currentOutletObj) {
-              localStorage.setItem("selected_outlet", currentOutletObj.outlet_code);
-              localStorage.setItem("outlet_code", currentOutletObj.outlet_code);
-              localStorage.setItem("selected_outlet_name", currentOutletObj.outlet_name);
-              localStorage.setItem("is_stock_outlet", String(Boolean(currentOutletObj.is_stock_outlet) || currentOutletObj.outlet_code === "OLET006"));
+            // Map codes to full outlet objects
+            const userAssignedOutlets = (assignedOutletCodes.length > 0)
+              ? allOutlets.filter((o) => assignedOutletCodes.includes(o.outlet_code))
+              : allOutlets;
+
+            const effectiveOutlets = userAssignedOutlets.length > 0 ? userAssignedOutlets : allOutlets;
+            setUserOutlets(effectiveOutlets);
+            try {
+              localStorage.setItem("cached_user_outlets", JSON.stringify(effectiveOutlets));
+            } catch (_) {}
+
+            const storedOutlet = localStorage.getItem("selected_outlet") || localStorage.getItem("outlet_code");
+            const isValidStoredOutlet =
+              storedOutlet &&
+              effectiveOutlets.some((o) => o.outlet_code === storedOutlet);
+
+            if (!isValidStoredOutlet) {
+              localStorage.removeItem("selected_outlet");
+              localStorage.removeItem("outlet_code");
+              localStorage.removeItem("selected_outlet_name");
+              localStorage.removeItem("is_stock_outlet");
+
+              if (effectiveOutlets.length === 1) {
+                // Auto-select if only one
+                const outlet = effectiveOutlets[0];
+                localStorage.setItem("selected_outlet", outlet.outlet_code);
+                localStorage.setItem("outlet_code", outlet.outlet_code);
+                localStorage.setItem(
+                  "selected_outlet_name",
+                  outlet.outlet_name,
+                );
+                localStorage.setItem(
+                  "is_stock_outlet",
+                  String(Boolean(outlet.is_stock_outlet) || outlet.outlet_code === "OLET006"),
+                );
+              } else if (effectiveOutlets.length > 1) {
+                setShowOutletModal(true);
+              }
+            } else {
+              // Keep selected_outlet, outlet_code, selected_outlet_name and is_stock_outlet in sync
+              const currentOutletObj = effectiveOutlets.find((o) => o.outlet_code === storedOutlet);
+              if (currentOutletObj) {
+                localStorage.setItem("selected_outlet", currentOutletObj.outlet_code);
+                localStorage.setItem("outlet_code", currentOutletObj.outlet_code);
+                localStorage.setItem("selected_outlet_name", currentOutletObj.outlet_name);
+                localStorage.setItem("is_stock_outlet", String(Boolean(currentOutletObj.is_stock_outlet) || currentOutletObj.outlet_code === "OLET006"));
+              }
             }
           }
         } catch (error) {

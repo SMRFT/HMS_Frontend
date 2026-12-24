@@ -2507,7 +2507,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                       <>
                                         <tr>
                                           <td style={{ padding: "1.5px 12px 1.5px 0", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                                            Item Disc Amt{totalItemDiscPct > 0 ? ` (${totalItemDiscPct % 1 === 0 ? totalItemDiscPct.toFixed(0) : totalItemDiscPct.toFixed(2).replace(/\.?0+$/, "")}%):` : " :"}
+                                            Item Disc Amt :
                                           </td>
                                           <td style={{ padding: "1.5px 0", textAlign: "right", fontWeight: 700, minWidth: 72 }}>
                                             {formatBillCurrency(itemDiscAmt)}
@@ -2515,7 +2515,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                         </tr>
                                         <tr>
                                           <td style={{ padding: "1.5px 12px 1.5px 0", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                                            Overall Disc Amt{overallDiscPct > 0 ? ` (${overallDiscPct % 1 === 0 ? overallDiscPct.toFixed(0) : overallDiscPct.toFixed(2).replace(/\.?0+$/, "")}%):` : " :"}
+                                            Overall Disc Amt :
                                           </td>
                                           <td style={{ padding: "1.5px 0", textAlign: "right", fontWeight: 700, minWidth: 72 }}>
                                             {formatBillCurrency(overallDiscAmt)}
@@ -2523,7 +2523,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                         </tr>
                                         <tr>
                                           <td style={{ padding: "1.5px 12px 1.5px 0", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                                            Total Discount{totalPctLabel}:
+                                            Total Discount :
                                           </td>
                                           <td style={{ padding: "1.5px 0", textAlign: "right", fontWeight: 700, minWidth: 72 }}>
                                             {formatBillCurrency(previewDisc || 0)}
@@ -2533,7 +2533,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                     ) : (
                                       <tr>
                                         <td style={{ padding: "1.5px 12px 1.5px 0", textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                                          {previewDisc > 0 ? `Discount Amt${totalPctLabel}:` : "Discount :"}
+                                          {previewDisc > 0 ? "Discount Amt :" : "Discount :"}
                                         </td>
                                         <td style={{ padding: "1.5px 0", textAlign: "right", fontWeight: 700, minWidth: 72 }}>
                                           {formatBillCurrency(previewDisc || 0)}
@@ -2543,7 +2543,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                     <tr>
                                       <td style={{ padding: "2.5px 12px 2.5px 0", textAlign: "right", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" }}>Net Amount (Payable) :</td>
                                       <td style={{ padding: "2.5px 0", textAlign: "right", fontWeight: 800, fontSize: 12.5, minWidth: 72 }}>
-                                        {formatBillCurrency(previewNet)}
+                                        {formatBillCurrency(Math.round(previewNet || 0))}
                                       </td>
                                     </tr>
                                   </tbody>

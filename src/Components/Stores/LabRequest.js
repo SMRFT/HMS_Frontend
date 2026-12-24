@@ -151,6 +151,7 @@ const SelectInput = styled.select`
 
 const TableCard = styled.div`
   margin: 0 clamp(16px, 2.5vw, 32px) 32px;
+  max-width: 820px;
   background: white;
   border-radius: 16px;
   border: 1px solid #e2e8f0;
@@ -342,10 +343,10 @@ const LabRequest = () => {
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              <Th>#</Th>
-              <Th>Item Name</Th>
-              <Th>HSN</Th>
-              <Th>Available Stock</Th>
+              <Th style={{ width: 60 }}>#</Th>
+              <Th style={{ width: 340 }}>Item Name</Th>
+              <Th style={{ width: 180 }}>HSN</Th>
+              <Th style={{ width: 180 }}>Available Stock</Th>
             </tr>
           </thead>
           <tbody>
