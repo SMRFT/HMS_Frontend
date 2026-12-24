@@ -1932,7 +1932,23 @@ export default function PharmacyBillAnalysis() {
                       </span>
                     </td>
                     <td>
-                      <span style={{ color: "#475569", fontWeight: 600 }}>{b.uhid}</span>
+                      <div style={{ color: "#475569", fontWeight: 600 }}>{b.uhid}</div>
+                      {b.is_shanmuga360 && (
+                        <div style={{
+                          display: "inline-block",
+                          marginTop: "3px",
+                          padding: "1px 7px",
+                          borderRadius: "6px",
+                          fontSize: "10px",
+                          fontWeight: 700,
+                          background: "#dcfce7",
+                          color: "#15803d",
+                          border: "1px solid #86efac",
+                          letterSpacing: "0.3px",
+                        }}>
+                          Shanmuga360
+                        </div>
+                      )}
                     </td>
                     <td>
                       <strong>{b.patient_name}</strong>
