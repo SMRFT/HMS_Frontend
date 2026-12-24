@@ -169,7 +169,27 @@ export default function PrintDialysisDischargeSummary() {
             thead { display: table-header-group; }
           </style>
         </head>
-        <body><div id="dds-print-area" class="active">${el.innerHTML}</div></body>
+        <body>
+          <table style="width: 100%; border-collapse: collapse;">
+            <tbody>
+              <tr>
+                <td style="padding: 0;">
+                  <div id="dds-print-area" class="active">${el.innerHTML}</div>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td style="padding: 0;">
+                  <div class="dds-sp-footer">
+                    <div>In case of Emergency contact 0427 - 2706666 in Casualty OP</div>
+                    <div>அவசர உதவிக்கு அழைக்கவும் : 0427 - 2706666</div>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </body>
       </html>
     `);
     win.document.close();
@@ -744,15 +764,180 @@ export const SUMMARY_PREVIEW_CSS = `
   .dds-sp-signoff-sigspace { height: 48px; }
   .dds-sp-signoff-line { border-top: 1px solid #334155; padding-top: 4px; font-weight: 700; color: #1a3a6e; text-transform: uppercase; font-size: 11.5px; }
   .dds-sp-signoff-name { font-size: 11.5px; color: #334155; margin-top: 2px; }
+  .dds-sp-footer {
+    background: #fff;
+    font-size: 10px;
+    text-align: center;
+    color: #777;
+    line-height: 1.7;
+    border-top: 1px solid #dde3ec;
+    padding: 5px 8px 8px;
+    font-family: 'Source Sans 3', Arial, sans-serif;
+  }
 
   @media print {
     .dds-sp-overlay { position: static !important; background: #fff !important; overflow: visible !important; }
-    .dds-sp-bar, .dds-sp-zoom-toolbar { display: none !important; }
+    .dds-sp-bar, .dds-sp-zoom-toolbar, .dds-sp-inpage-footer { display: none !important; }
     .dds-sp-pages { padding: 0 !important; overflow: visible !important; }
     .dds-sp-page-scaler { width: 100% !important; height: auto !important; }
     .dds-sp-preview-page { width: 100% !important; box-shadow: none !important; transform: none !important; }
   }
 `;
+
+export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
+  const sourceRef = useRef(null);
+  const ftrRef = useRef(null);
+  const [pageUrls, setPageUrls] = useState([]);
+  const [rendering, setRendering] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const buildPages = async () => {
+      setRendering(true);
+      await new Promise((r) => setTimeout(r, 60));
+      if (cancelled || !sourceRef.current) return;
+      try {
+        const el = sourceRef.current;
+        const inPageFooter = el.querySelector(".dds-sp-inpage-footer");
+        if (inPageFooter) inPageFooter.style.display = "none";
+
+        const [canvas, ftrCanvas] = await Promise.all([
+          html2canvas(el, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+          }),
+          ftrRef.current
+            ? html2canvas(ftrRef.current, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: "#ffffff",
+                logging: false,
+              })
+            : Promise.resolve(null),
+        ]);
+
+        if (inPageFooter) inPageFooter.style.display = "";
+        if (cancelled) return;
+
+        // A4 proportions at scale 2 (794px -> 1588px wide, 1123px -> 2246px tall)
+        const pageW = canvas.width;
+        const pageH = Math.round((pageW * 297) / 210);
+        const padX = Math.round(pageW * 0.024);
+        const usableW = pageW - padX * 2;
+        const ftrH = ftrCanvas ? Math.round((ftrCanvas.height * usableW) / ftrCanvas.width) : 0;
+        const ftrBottom = Math.round(pageH * 0.014);
+        const padTop = Math.round(pageH * 0.01);
+        const contentMaxH = pageH - padTop - (ftrH > 0 ? ftrH + ftrBottom + Math.round(pageH * 0.008) : 0);
+        const sliceH = Math.max(1, Math.floor((contentMaxH * canvas.width) / usableW));
+
+        const urls = [];
+        let yPx = 0;
+        while (yPx < canvas.height) {
+          const currSliceH = Math.min(sliceH, canvas.height - yPx);
+          const pCanvas = document.createElement("canvas");
+          pCanvas.width = pageW;
+          pCanvas.height = pageH;
+          const ctx = pCanvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, pageW, pageH);
+
+          const destH = Math.round((currSliceH * usableW) / canvas.width);
+          ctx.drawImage(canvas, 0, yPx, canvas.width, currSliceH, padX, padTop, usableW, destH);
+
+          if (ftrCanvas && ftrH > 0) {
+            ctx.drawImage(ftrCanvas, 0, 0, ftrCanvas.width, ftrCanvas.height, padX, pageH - ftrH - ftrBottom, usableW, ftrH);
+          }
+          urls.push(pCanvas.toDataURL("image/png"));
+          yPx += currSliceH;
+        }
+        if (!cancelled) setPageUrls(urls);
+      } catch (err) {
+        console.error("Preview pagination failed:", err);
+      } finally {
+        if (!cancelled) setRendering(false);
+      }
+    };
+    buildPages();
+    return () => {
+      cancelled = true;
+    };
+  }, [record]);
+
+  const pageWidthPx = Math.round(794 * zoomScale);
+  const pageHeightPx = Math.round(1123 * zoomScale);
+
+  return (
+    <>
+      {/* Hidden source DOM used for html2canvas pagination & browser print */}
+      <div style={{ position: "fixed", top: "-99999px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff" }}>
+        <div id="dds-print-area" className="active" ref={printRef}>
+          <div ref={sourceRef} className="dds-sp-preview-page">
+            <PrintReport record={record} />
+          </div>
+        </div>
+        <div
+          ref={ftrRef}
+          style={{
+            width: "756px",
+            background: "#fff",
+            fontSize: 10,
+            textAlign: "center",
+            color: "#777",
+            lineHeight: 1.7,
+            borderTop: "1px solid #dde3ec",
+            padding: "5px 8px 8px",
+            fontFamily: "'Source Sans 3', Arial, sans-serif",
+          }}
+        >
+          <div>In case of Emergency contact 0427 - 2706666 in Casualty OP</div>
+          <div>அவசர உதவிக்கு அழைக்கவும் : 0427 - 2706666</div>
+        </div>
+      </div>
+
+      {/* Visible A4 Paginated Preview Pages */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 18, width: "100%" }}>
+        {rendering && pageUrls.length === 0 ? (
+          <div
+            className="dds-sp-preview-page"
+            style={{ width: pageWidthPx, padding: 24, textAlign: "center", color: "#475569", fontWeight: 600 }}
+          >
+            Rendering A4 pages…
+          </div>
+        ) : (
+          pageUrls.map((url, idx) => (
+            <div key={idx} style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  color: "#475569",
+                  marginBottom: 4,
+                  letterSpacing: "0.3px",
+                }}
+              >
+                Page {idx + 1} of {pageUrls.length}
+              </div>
+              <img
+                src={url}
+                alt={`Page ${idx + 1}`}
+                style={{
+                  width: pageWidthPx,
+                  height: pageHeightPx,
+                  background: "#fff",
+                  boxShadow: "0 4px 24px rgba(0,0,0,0.18)",
+                  borderRadius: 2,
+                  display: "block",
+                }}
+              />
+            </div>
+          ))
+        )}
+      </div>
+    </>
+  );
+}
 
 function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
   const computeFitScale = () => {
@@ -790,31 +975,63 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
       const el = pageRef.current;
       const prevTransform = el.style.transform;
       el.style.transform = "none";
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-      });
+      const inPageFooter = el.querySelector(".dds-sp-inpage-footer");
+      if (inPageFooter) inPageFooter.style.display = "none";
+
+      const ftrEl = document.getElementById("dds-cap-ftr");
+      const [canvas, ftrCanvas] = await Promise.all([
+        html2canvas(el, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+        }),
+        ftrEl
+          ? html2canvas(ftrEl, {
+              scale: 2,
+              useCORS: true,
+              backgroundColor: "#ffffff",
+              logging: false,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (inPageFooter) inPageFooter.style.display = "";
       el.style.transform = prevTransform;
 
       const pdf = new jsPDF("p", "mm", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeightMm = pdf.internal.pageSize.getHeight();
-      const imgWidth = pageWidth;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      const imgData = canvas.toDataURL("image/png");
+      const marginX = 5;
+      const usableW = pageWidth - marginX * 2;
+      const ftrH = ftrCanvas ? (ftrCanvas.height * usableW) / ftrCanvas.width : 0;
+      const ftrBottomPad = 4;
+      const contentMaxH = pageHeightMm - (ftrH > 0 ? ftrH + ftrBottomPad + 2 : 0);
 
-      let heightLeft = imgHeight;
-      let position = 0;
-      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-      heightLeft -= pageHeightMm;
+      const slicePxH = Math.max(1, Math.floor((contentMaxH * canvas.width) / usableW));
+      const ftrImgData = ftrCanvas ? ftrCanvas.toDataURL("image/png") : null;
 
-      while (heightLeft > 2) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-        heightLeft -= pageHeightMm;
+      let yPx = 0;
+      let pageIdx = 0;
+      while (yPx < canvas.height) {
+        if (pageIdx > 0) pdf.addPage();
+        const currSlicePxH = Math.min(slicePxH, canvas.height - yPx);
+        const pageCanvas = document.createElement("canvas");
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = currSlicePxH;
+        const ctx = pageCanvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        ctx.drawImage(canvas, 0, yPx, canvas.width, currSlicePxH, 0, 0, canvas.width, currSlicePxH);
+
+        const sliceMmH = (currSlicePxH * usableW) / canvas.width;
+        pdf.addImage(pageCanvas.toDataURL("image/png"), "PNG", marginX, 2, usableW, sliceMmH);
+
+        if (ftrImgData && ftrH > 0) {
+          pdf.addImage(ftrImgData, "PNG", marginX, pageHeightMm - ftrH - ftrBottomPad, usableW, ftrH);
+        }
+        yPx += currSlicePxH;
+        pageIdx += 1;
       }
 
       const blobUrl = pdf.output("bloburl");
@@ -935,22 +1152,38 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
       </div>
 
       {/* ── A4 Paper Preview ── */}
-      <div className="dds-sp-pages active" id="dds-print-area" ref={printRef}>
-        <div
-          className="dds-sp-page-scaler"
-          style={{
-            width: Math.round(794 * zoomScale),
-            height: pageHeight ? Math.round(pageHeight * zoomScale) : "auto",
-          }}
-        >
-          <div
-            ref={pageRef}
-            className="dds-sp-preview-page"
-            style={{ transform: `scale(${zoomScale})`, transformOrigin: "top left" }}
-          >
-            <PrintReport record={record} />
-          </div>
+      <div className="dds-sp-pages active">
+        <DialysisPaginatedPreview record={record} zoomScale={zoomScale} printRef={printRef} />
+      </div>
+
+      {/* Hidden pageRef & footer strip for Open PDF */}
+      <div style={{ position: "fixed", top: "-99999px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff" }}>
+        <div ref={pageRef} className="dds-sp-preview-page">
+          <PrintReport record={record} />
         </div>
+      </div>
+
+      {/* Hidden footer strip for PDF capture on every page */}
+      <div
+        id="dds-cap-ftr"
+        style={{
+          position: "fixed",
+          top: "-99999px",
+          left: "-99999px",
+          zIndex: -1,
+          width: "756px",
+          background: "#fff",
+          fontSize: 10,
+          textAlign: "center",
+          color: "#777",
+          lineHeight: 1.7,
+          borderTop: "1px solid #dde3ec",
+          padding: "5px 8px 8px",
+          fontFamily: "'Source Sans 3', Arial, sans-serif",
+        }}
+      >
+        <div>In case of Emergency contact 0427 - 2706666 in Casualty OP</div>
+        <div>அவசர உதவிக்கு அழைக்கவும் : 0427 - 2706666</div>
       </div>
     </div>
   );
@@ -1219,6 +1452,11 @@ export function PrintReport({ record: r }) {
             {r.consultant && <div className="dds-sp-signoff-name">{r.consultant}</div>}
           </div>
         </div>
+      </div>
+
+      <div className="dds-sp-footer dds-sp-inpage-footer">
+        <div>In case of Emergency contact 0427 - 2706666 in Casualty OP</div>
+        <div>அவசர உதவிக்கு அழைக்கவும் : 0427 - 2706666</div>
       </div>
     </div>
   );
