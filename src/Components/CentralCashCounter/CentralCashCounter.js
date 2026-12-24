@@ -2061,6 +2061,7 @@ export default function CentralCashCounter() {
           payment_breakdown: parsePaymentDetails(item.payment_details).breakdown,
           source: "OPPharmacy",
           raw_bill_no: item.bill_no || null,
+          is_shanmuga360: Boolean(item.is_shanmuga360),
           raw: item,
         };
       };
@@ -3994,7 +3995,25 @@ export default function CentralCashCounter() {
                                 <TableCell>{bill.bill_date}</TableCell>
                                 <TableCell>{bill.time}</TableCell>
                                 <TableCell>{bill.bill_no}</TableCell>
-                                <TableCell>{bill.uhid_no}</TableCell>
+                                <TableCell>
+                                  <div>{bill.uhid_no}</div>
+                                  {bill.is_shanmuga360 && (
+                                    <div style={{
+                                      display: "inline-block",
+                                      marginTop: "3px",
+                                      padding: "1px 7px",
+                                      borderRadius: "6px",
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      background: "#dcfce7",
+                                      color: "#15803d",
+                                      border: "1px solid #86efac",
+                                      letterSpacing: "0.3px",
+                                    }}>
+                                      Shanmuga360
+                                    </div>
+                                  )}
+                                </TableCell>
                                 <TableCell style={{ maxWidth: "140px", overflow: "hidden", textOverflow: "ellipsis" }} title={bill.patient}>
                                   {bill.patient}
                                 </TableCell>
@@ -4032,7 +4051,25 @@ export default function CentralCashCounter() {
                                 <TableCell>{bill.return_bill_no}</TableCell>
                                 <TableCell>{bill.bill_no}</TableCell>
                                 <TableCell>{bill.bill_type_name}</TableCell>
-                                <TableCell>{bill.uhid_no}</TableCell>
+                                <TableCell>
+                                  <div>{bill.uhid_no}</div>
+                                  {bill.is_shanmuga360 && (
+                                    <div style={{
+                                      display: "inline-block",
+                                      marginTop: "3px",
+                                      padding: "1px 7px",
+                                      borderRadius: "6px",
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      background: "#dcfce7",
+                                      color: "#15803d",
+                                      border: "1px solid #86efac",
+                                      letterSpacing: "0.3px",
+                                    }}>
+                                      Shanmuga360
+                                    </div>
+                                  )}
+                                </TableCell>
                                 <TableCell style={{ maxWidth: "140px", overflow: "hidden", textOverflow: "ellipsis" }} title={bill.patient}>
                                   {bill.patient}
                                 </TableCell>
@@ -4079,7 +4116,25 @@ export default function CentralCashCounter() {
                                     </div>
                                   )}
                                 </TableCell>
-                                <TableCell>{bill.uhid_no}</TableCell>
+                                <TableCell>
+                                  <div>{bill.uhid_no}</div>
+                                  {bill.is_shanmuga360 && (
+                                    <div style={{
+                                      display: "inline-block",
+                                      marginTop: "3px",
+                                      padding: "1px 7px",
+                                      borderRadius: "6px",
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      background: "#dcfce7",
+                                      color: "#15803d",
+                                      border: "1px solid #86efac",
+                                      letterSpacing: "0.3px",
+                                    }}>
+                                      Shanmuga360
+                                    </div>
+                                  )}
+                                </TableCell>
                                 <TableCell style={{ maxWidth: "140px", overflow: "hidden", textOverflow: "ellipsis" }} title={bill.patient}>
                                   {bill.patient}
                                 </TableCell>

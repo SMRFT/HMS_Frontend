@@ -132,6 +132,8 @@ const LabDailyUsage = () => {
     const [usageMap, setUsageMap] = useState({});
     const [selected, setSelected] = useState({});
     const [savingAll, setSavingAll] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [rowsPerPage, setRowsPerPage] = useState(10);
 
     useEffect(() => { loadItems(); }, []);
 
@@ -291,6 +293,15 @@ const LabDailyUsage = () => {
             (it.hsn || '').toLowerCase().includes(q);
     });
 
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, rowsPerPage]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredItems.length / rowsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIdx = (safePage - 1) * rowsPerPage;
+    const paginatedItems = filteredItems.slice(startIdx, startIdx + rowsPerPage);
+
     const totalUsed = items.reduce((s, i) => s + Number(i.approved_quantity || 0), 0);
     const totalAvailable = items.reduce((s, i) => s + Number(i.available_stock ?? 0), 0);
     const pct = (item) => {
@@ -354,7 +365,7 @@ const LabDailyUsage = () => {
                     </button>
                 )}
                 <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: '#64748b' }}>
-                    Showing {filteredItems.length} of {items.length} items
+                    Showing {filteredItems.length === 0 ? 0 : startIdx + 1}–{Math.min(startIdx + rowsPerPage, filteredItems.length)} of {filteredItems.length} items
                 </span>
             </FilterBar>
 
@@ -389,7 +400,7 @@ const LabDailyUsage = () => {
                                     <div className="sub">{search ? 'Try clearing the search filter' : 'DEPT002 items from Item Master will appear here'}</div>
                                 </EmptyState>
                             </td></tr>
-                        ) : filteredItems.map((item, idx) => {
+                        ) : paginatedItems.map((item, idx) => {
                             const rowKey = getRowKey(item);
                             const used = Number(item.approved_quantity || 0);
                             const availableStock = Number(item.available_stock ?? 0);
@@ -406,7 +417,7 @@ const LabDailyUsage = () => {
                                             style={{ width: 16, height: 16, cursor: 'pointer' }}
                                         />
                                     </Td>
-                                    <Td style={{ color: '#94a3b8', fontSize: '0.8rem', fontWeight: 600 }}>{idx + 1}</Td>
+                                    <Td style={{ color: '#94a3b8', fontSize: '0.8rem', fontWeight: 600 }}>{startIdx + idx + 1}</Td>
                                     <Td>
                                         <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '0.9rem' }}>{item.name}</div>
                                         <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2 }}>{item.item_id}</div>
@@ -449,6 +460,110 @@ const LabDailyUsage = () => {
                         })}
                     </tbody>
                 </table>
+
+                {filteredItems.length > 0 && (
+                    <div style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        flexWrap: 'wrap', gap: 12, padding: '12px 18px',
+                        borderTop: '1px solid #e2e8f0', background: '#f8fafc',
+                        fontSize: '0.82rem', color: '#475569'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <span>
+                                Showing <strong>{startIdx + 1}</strong>–<strong>{Math.min(startIdx + rowsPerPage, filteredItems.length)}</strong> of <strong>{filteredItems.length}</strong>
+                            </span>
+                            <select
+                                value={rowsPerPage}
+                                onChange={e => setRowsPerPage(Number(e.target.value))}
+                                style={{
+                                    padding: '5px 10px', borderRadius: 7, border: '1px solid #cbd5e1',
+                                    background: '#fff', fontSize: '0.8rem', fontWeight: 600, color: '#0f172a', cursor: 'pointer'
+                                }}
+                                title="Items per page"
+                            >
+                                <option value={10}>10 / page</option>
+                                <option value={25}>25 / page</option>
+                                <option value={50}>50 / page</option>
+                                <option value={100}>100 / page</option>
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                                type="button"
+                                disabled={safePage <= 1}
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                style={{
+                                    padding: '6px 12px', borderRadius: 7, border: '1px solid #cbd5e1',
+                                    background: safePage <= 1 ? '#f1f5f9' : '#fff',
+                                    color: safePage <= 1 ? '#94a3b8' : '#0f172a',
+                                    fontWeight: 700, fontSize: '0.8rem',
+                                    cursor: safePage <= 1 ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                ‹ Prev
+                            </button>
+
+                            {Array.from({ length: totalPages }, (_, i) => i + 1)
+                                .filter(pg => pg === 1 || pg === totalPages || Math.abs(pg - safePage) <= 2)
+                                .reduce((acc, pg, i, arr) => {
+                                    if (i > 0 && pg - arr[i - 1] > 1) acc.push('...');
+                                    acc.push(pg);
+                                    return acc;
+                                }, [])
+                                .map((pg, i) =>
+                                    pg === '...' ? (
+                                        <span key={`e-${i}`} style={{ padding: '0 4px', color: '#64748b', fontWeight: 700 }}>…</span>
+                                    ) : (
+                                        <button
+                                            key={pg}
+                                            type="button"
+                                            onClick={() => setCurrentPage(pg)}
+                                            style={{
+                                                padding: '6px 11px', borderRadius: 7, fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
+                                                border: pg === safePage ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
+                                                background: pg === safePage ? '#0d9488' : '#fff',
+                                                color: pg === safePage ? '#fff' : '#0f172a'
+                                            }}
+                                        >
+                                            {pg}
+                                        </button>
+                                    )
+                                )}
+
+                            <button
+                                type="button"
+                                disabled={safePage >= totalPages}
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                style={{
+                                    padding: '6px 12px', borderRadius: 7, border: '1px solid #cbd5e1',
+                                    background: safePage >= totalPages ? '#f1f5f9' : '#fff',
+                                    color: safePage >= totalPages ? '#94a3b8' : '#0f172a',
+                                    fontWeight: 700, fontSize: '0.8rem',
+                                    cursor: safePage >= totalPages ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                Next ›
+                            </button>
+
+                            <select
+                                value={safePage}
+                                onChange={e => setCurrentPage(Number(e.target.value))}
+                                style={{
+                                    padding: '5px 10px', borderRadius: 7, border: '1px solid #cbd5e1',
+                                    background: '#fff', fontSize: '0.8rem', fontWeight: 600, color: '#0f172a', cursor: 'pointer'
+                                }}
+                                title="Go to page"
+                            >
+                                {Array.from({ length: totalPages }, (_, i) => i + 1).map(pg => (
+                                    <option key={pg} value={pg}>
+                                        Page {pg} of {totalPages}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+                )}
             </TableCard>
 
             {selectedCount > 0 && (
