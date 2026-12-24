@@ -784,6 +784,47 @@ export const SUMMARY_PREVIEW_CSS = `
   }
 `;
 
+function computeSafePageSlices(el, canvasHeight, canvasWidth, usableW, maxContentH) {
+  const elRect = el.getBoundingClientRect();
+  const scaleFactor = canvasWidth / Math.max(1, elRect.width || 794);
+  const sliceH = Math.max(1, Math.floor((maxContentH * canvasWidth) / usableW));
+
+  // Collect atomic blocks that should NOT be sliced through
+  const atomicNodes = el.querySelectorAll(
+    ".dds-sp-section, .dds-sp-table tr, .dds-sp-end-marker, .dds-sp-signoff"
+  );
+  const blocks = [];
+  atomicNodes.forEach((node) => {
+    const r = node.getBoundingClientRect();
+    const topPx = Math.round((r.top - elRect.top) * scaleFactor);
+    const botPx = Math.round((r.bottom - elRect.top) * scaleFactor);
+    if (botPx > topPx && (botPx - topPx) < sliceH * 0.85) {
+      blocks.push({ top: topPx, bot: botPx });
+    }
+  });
+
+  const slices = [];
+  let yPx = 0;
+  while (yPx < canvasHeight) {
+    let endPx = Math.min(canvasHeight, yPx + sliceH);
+    if (endPx < canvasHeight) {
+      // If any atomic block straddles endPx, move the break to just before that block's top
+      let safeEnd = endPx;
+      for (const b of blocks) {
+        if (b.top > yPx + 20 && b.top < safeEnd && b.bot > safeEnd) {
+          safeEnd = b.top;
+        }
+      }
+      if (safeEnd > yPx + sliceH * 0.3) {
+        endPx = safeEnd;
+      }
+    }
+    slices.push({ y: yPx, h: endPx - yPx });
+    yPx = endPx;
+  }
+  return slices;
+}
+
 export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
   const sourceRef = useRef(null);
   const ftrRef = useRef(null);
@@ -807,6 +848,12 @@ export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
             useCORS: true,
             backgroundColor: "#ffffff",
             logging: false,
+            x: 0,
+            y: 0,
+            scrollX: 0,
+            scrollY: 0,
+            width: el.offsetWidth || 794,
+            height: el.scrollHeight,
           }),
           ftrRef.current
             ? html2canvas(ftrRef.current, {
@@ -814,6 +861,12 @@ export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
                 useCORS: true,
                 backgroundColor: "#ffffff",
                 logging: false,
+                x: 0,
+                y: 0,
+                scrollX: 0,
+                scrollY: 0,
+                width: ftrRef.current.offsetWidth || 756,
+                height: ftrRef.current.scrollHeight,
               })
             : Promise.resolve(null),
         ]);
@@ -830,12 +883,11 @@ export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
         const ftrBottom = Math.round(pageH * 0.014);
         const padTop = Math.round(pageH * 0.01);
         const contentMaxH = pageH - padTop - (ftrH > 0 ? ftrH + ftrBottom + Math.round(pageH * 0.008) : 0);
-        const sliceH = Math.max(1, Math.floor((contentMaxH * canvas.width) / usableW));
+        const slices = computeSafePageSlices(el, canvas.height, canvas.width, usableW, contentMaxH);
 
         const urls = [];
-        let yPx = 0;
-        while (yPx < canvas.height) {
-          const currSliceH = Math.min(sliceH, canvas.height - yPx);
+        for (const sl of slices) {
+          const currSliceH = sl.h;
           const pCanvas = document.createElement("canvas");
           pCanvas.width = pageW;
           pCanvas.height = pageH;
@@ -844,13 +896,12 @@ export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
           ctx.fillRect(0, 0, pageW, pageH);
 
           const destH = Math.round((currSliceH * usableW) / canvas.width);
-          ctx.drawImage(canvas, 0, yPx, canvas.width, currSliceH, padX, padTop, usableW, destH);
+          ctx.drawImage(canvas, 0, sl.y, canvas.width, currSliceH, padX, padTop, usableW, destH);
 
           if (ftrCanvas && ftrH > 0) {
             ctx.drawImage(ftrCanvas, 0, 0, ftrCanvas.width, ftrCanvas.height, padX, pageH - ftrH - ftrBottom, usableW, ftrH);
           }
-          urls.push(pCanvas.toDataURL("image/png"));
-          yPx += currSliceH;
+          urls.push(pCanvas.toDataURL("image/jpeg", 0.92));
         }
         if (!cancelled) setPageUrls(urls);
       } catch (err) {
@@ -871,7 +922,7 @@ export function DialysisPaginatedPreview({ record, zoomScale = 1, printRef }) {
   return (
     <>
       {/* Hidden source DOM used for html2canvas pagination & browser print */}
-      <div style={{ position: "fixed", top: "-99999px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff" }}>
+      <div style={{ position: "fixed", top: "0px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff", pointerEvents: "none" }}>
         <div id="dds-print-area" className="active" ref={printRef}>
           <div ref={sourceRef} className="dds-sp-preview-page">
             <PrintReport record={record} />
@@ -985,6 +1036,12 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
           useCORS: true,
           backgroundColor: "#ffffff",
           logging: false,
+          x: 0,
+          y: 0,
+          scrollX: 0,
+          scrollY: 0,
+          width: el.offsetWidth || 794,
+          height: el.scrollHeight,
         }),
         ftrEl
           ? html2canvas(ftrEl, {
@@ -992,6 +1049,12 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
               useCORS: true,
               backgroundColor: "#ffffff",
               logging: false,
+              x: 0,
+              y: 0,
+              scrollX: 0,
+              scrollY: 0,
+              width: ftrEl.offsetWidth || 756,
+              height: ftrEl.scrollHeight,
             })
           : Promise.resolve(null),
       ]);
@@ -1008,21 +1071,19 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
       const ftrBottomPad = 4;
       const contentMaxH = pageHeightMm - (ftrH > 0 ? ftrH + ftrBottomPad + 2 : 0);
 
-      const slicePxH = Math.max(1, Math.floor((contentMaxH * canvas.width) / usableW));
+      const slices = computeSafePageSlices(el, canvas.height, canvas.width, usableW, contentMaxH);
       const ftrImgData = ftrCanvas ? ftrCanvas.toDataURL("image/png") : null;
 
-      let yPx = 0;
-      let pageIdx = 0;
-      while (yPx < canvas.height) {
+      slices.forEach((sl, pageIdx) => {
         if (pageIdx > 0) pdf.addPage();
-        const currSlicePxH = Math.min(slicePxH, canvas.height - yPx);
+        const currSlicePxH = sl.h;
         const pageCanvas = document.createElement("canvas");
         pageCanvas.width = canvas.width;
         pageCanvas.height = currSlicePxH;
         const ctx = pageCanvas.getContext("2d");
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-        ctx.drawImage(canvas, 0, yPx, canvas.width, currSlicePxH, 0, 0, canvas.width, currSlicePxH);
+        ctx.drawImage(canvas, 0, sl.y, canvas.width, currSlicePxH, 0, 0, canvas.width, currSlicePxH);
 
         const sliceMmH = (currSlicePxH * usableW) / canvas.width;
         pdf.addImage(pageCanvas.toDataURL("image/png"), "PNG", marginX, 2, usableW, sliceMmH);
@@ -1030,9 +1091,7 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
         if (ftrImgData && ftrH > 0) {
           pdf.addImage(ftrImgData, "PNG", marginX, pageHeightMm - ftrH - ftrBottomPad, usableW, ftrH);
         }
-        yPx += currSlicePxH;
-        pageIdx += 1;
-      }
+      });
 
       const blobUrl = pdf.output("bloburl");
       window.open(blobUrl, "_blank", "noopener,noreferrer");
@@ -1157,7 +1216,7 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
       </div>
 
       {/* Hidden pageRef & footer strip for Open PDF */}
-      <div style={{ position: "fixed", top: "-99999px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff" }}>
+      <div style={{ position: "fixed", top: "0px", left: "-99999px", zIndex: -1, width: "794px", background: "#fff", pointerEvents: "none" }}>
         <div ref={pageRef} className="dds-sp-preview-page">
           <PrintReport record={record} />
         </div>
@@ -1168,9 +1227,10 @@ function DialysisSummaryPreviewOverlay({ record, onClose, onPrint, printRef }) {
         id="dds-cap-ftr"
         style={{
           position: "fixed",
-          top: "-99999px",
+          top: "0px",
           left: "-99999px",
           zIndex: -1,
+          pointerEvents: "none",
           width: "756px",
           background: "#fff",
           fontSize: 10,
