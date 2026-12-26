@@ -446,8 +446,13 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false, isOldReport = false
                     if (chosenAdm.admission_date) {
                         const parsedStart = parseAdmDate(chosenAdm.admission_date);
                         if (parsedStart.isValid()) {
-                            const parsedEnd = chosenAdm.discharge_date ? parseAdmDate(chosenAdm.discharge_date) : dayjs();
-                            newDates = [clampMinDate(parsedStart), clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs())];
+                            const rawEnd = chosenAdm.discharge_date ? parseAdmDate(chosenAdm.discharge_date) : dayjs();
+                            const parsedEnd = (rawEnd.isValid() ? rawEnd : dayjs()).add(7, 'day');
+                            const curStart = dateRange?.[0];
+                            const curEnd = dateRange?.[1];
+                            const effStart = curStart && curStart.isBefore(parsedStart) ? curStart : parsedStart;
+                            const effEnd = curEnd && curEnd.isAfter(parsedEnd) ? curEnd : (parsedEnd.isAfter(dayjs()) ? dayjs() : parsedEnd);
+                            newDates = [clampMinDate(effStart), clampMinDate(effEnd)];
                             setDateRange(newDates);
                         }
                     }
@@ -495,8 +500,13 @@ const PatientWisePharmacyIpBillReport = ({ embedded = false, isOldReport = false
         if (adm.admission_date) {
             const parsedStart = parseAdmDate(adm.admission_date);
             if (parsedStart.isValid()) {
-                const parsedEnd = adm.discharge_date ? parseAdmDate(adm.discharge_date) : dayjs();
-                newDates = [clampMinDate(parsedStart), clampMinDate(parsedEnd.isValid() ? parsedEnd : dayjs())];
+                const rawEnd = adm.discharge_date ? parseAdmDate(adm.discharge_date) : dayjs();
+                const parsedEnd = (rawEnd.isValid() ? rawEnd : dayjs()).add(7, 'day');
+                const curStart = dateRange?.[0];
+                const curEnd = dateRange?.[1];
+                const effStart = curStart && curStart.isBefore(parsedStart) ? curStart : parsedStart;
+                const effEnd = curEnd && curEnd.isAfter(parsedEnd) ? curEnd : (parsedEnd.isAfter(dayjs()) ? dayjs() : parsedEnd);
+                newDates = [clampMinDate(effStart), clampMinDate(effEnd)];
                 setDateRange(newDates);
             }
         }

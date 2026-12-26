@@ -543,14 +543,18 @@ const StoresIntentManager = () => {
             department: intentForm.department,
             nursing_station: intentForm.nursing_station || undefined,
             nursing_station_id: intentForm.nursing_station_id || undefined,
-            items: intentForm.items.map(it => ({
-                item_id: it.item_id,
-                name: it.name,
-                hsn: it.hsn,
-                quantity: it.quantity,
-                status: it.status || 'Pending',
-                approved_quantity: it.approved_quantity || 0
-            })),
+            items: intentForm.items.map(it => {
+                const rawQ = String(it.quantity ?? '').trim();
+                const safeQty = /^\d+$/.test(rawQ) ? parseInt(rawQ, 10) : 0;
+                return {
+                    item_id: it.item_id,
+                    name: it.name,
+                    hsn: it.hsn,
+                    quantity: safeQty,
+                    status: it.status || 'Pending',
+                    approved_quantity: it.approved_quantity || 0
+                };
+            }),
             is_active: true,
             is_approved: false
         };
@@ -911,11 +915,28 @@ const StoresIntentManager = () => {
                                                     <td>{it.hsn}</td>
                                                     <td style={{ textAlign: 'center' }}>
                                                         <S.Input 
-                                                            value={it.quantity} 
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            pattern="[0-9]*"
+                                                            value={it.quantity}
+                                                            onKeyDown={e => {
+                                                                if (['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                                                                if (!/^\d$/.test(e.key)) e.preventDefault();
+                                                            }}
                                                             onChange={e => {
+                                                                const digitsOnly = e.target.value.replace(/\D/g, '');
                                                                 const copy = [...intentForm.items];
-                                                                copy[idx].quantity = e.target.value;
+                                                                copy[idx].quantity = digitsOnly === '' ? '' : parseInt(digitsOnly, 10);
                                                                 setIntentForm({...intentForm, items: copy});
+                                                            }}
+                                                            onBlur={() => {
+                                                                const rawQ = String(intentForm.items[idx]?.quantity ?? '').trim();
+                                                                const safeVal = /^\d+$/.test(rawQ) ? parseInt(rawQ, 10) : 0;
+                                                                if (String(intentForm.items[idx]?.quantity) !== String(safeVal)) {
+                                                                    const copy = [...intentForm.items];
+                                                                    copy[idx].quantity = safeVal;
+                                                                    setIntentForm({...intentForm, items: copy});
+                                                                }
                                                             }}
                                                             style={{ width: '90px', textAlign: 'center', margin: '0 auto' }}
                                                         />
