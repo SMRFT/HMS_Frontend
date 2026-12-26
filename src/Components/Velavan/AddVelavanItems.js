@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Save, X } from "lucide-react";
+import { ArrowLeft, Save, X, Plus, Edit2, Trash2, Check } from "lucide-react";
 import { toast } from "react-toastify";
 import apiRequest from "../../Auth/apiRequest";
 import {
@@ -140,6 +140,428 @@ const CloseBtn = styled.button`
   }
 `;
 
+const CategorySelectRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+`;
+
+const AddCategoryBtn = styled.button`
+  height: 34px;
+  width: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid ${colors.primary};
+  background: ${colors.primary};
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+  &:hover {
+    background: ${colors.primaryDark};
+  }
+  &:active {
+    transform: scale(0.96);
+  }
+`;
+
+// ── Category CRUD Modal ──────────────────────────────────────────────────────
+const CatOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1700;
+`;
+
+const CatBox = styled.div`
+  background: white;
+  border-radius: 10px;
+  width: 92%;
+  max-width: 480px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+`;
+
+const CatAddRow = styled.div`
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+`;
+
+const CatListContainer = styled.div`
+  border: 1px solid ${colors.border};
+  border-radius: 8px;
+  overflow-y: auto;
+  max-height: 300px;
+`;
+
+const CatTable = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  th {
+    background: ${colors.tabBg};
+    color: ${colors.textMain};
+    font-weight: 700;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid ${colors.border};
+    position: sticky;
+    top: 0;
+  }
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #eef2f7;
+    vertical-align: middle;
+  }
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+  tbody tr:hover {
+    background: #f8fafc;
+  }
+`;
+
+const IconActionBtn = styled.button`
+  background: none;
+  border: 1px solid ${(p) => p.$borderColor || colors.border};
+  color: ${(p) => p.$color || colors.textMain};
+  border-radius: 5px;
+  padding: 4px 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+  &:hover {
+    background: ${(p) => p.$hoverBg || "#f1f5f9"};
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;
+
+const CategoryManagerModal = ({
+  isOpen,
+  onClose,
+  categories,
+  loading,
+  hmsUrl,
+  onRefresh,
+  onCategoryCreated,
+  onCategoryUpdated,
+  onCategoryDeleted,
+}) => {
+  const [newName, setNewName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editingName, setEditingName] = useState("");
+
+  if (!isOpen) return null;
+
+  const handleAdd = async () => {
+    const trimmed = newName.trim().toUpperCase();
+    if (!trimmed) {
+      toast.error("Please enter a category name");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiRequest(`${hmsUrl}velavan_categories/`, "POST", {
+        category_name: trimmed,
+      });
+      if (res.success) {
+        toast.success("Category added successfully");
+        setNewName("");
+        const createdName = res.data?.data?.category_name || trimmed;
+        await onRefresh();
+        if (onCategoryCreated) onCategoryCreated(createdName);
+      } else {
+        toast.error(
+          res.data?.message || res.error || "Failed to create category",
+        );
+      }
+    } catch (err) {
+      console.error("Create category error:", err);
+      toast.error("Failed to create category");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStartEdit = (cat) => {
+    setEditingId(cat.category_id);
+    setEditingName(cat.category_name || "");
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditingName("");
+  };
+
+  const handleSaveEdit = async (cat) => {
+    const trimmed = editingName.trim().toUpperCase();
+    if (!trimmed) {
+      toast.error("Category name cannot be empty");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiRequest(
+        `${hmsUrl}velavan_categories/${cat.category_id}/`,
+        "PUT",
+        { category_name: trimmed },
+      );
+      if (res.success) {
+        toast.success("Category updated successfully");
+        const updatedName = res.data?.data?.category_name || trimmed;
+        setEditingId(null);
+        setEditingName("");
+        await onRefresh();
+        if (onCategoryUpdated) {
+          onCategoryUpdated(cat.category_name, updatedName);
+        }
+      } else {
+        toast.error(
+          res.data?.message || res.error || "Failed to update category",
+        );
+      }
+    } catch (err) {
+      console.error("Update category error:", err);
+      toast.error("Failed to update category");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (cat) => {
+    if (
+      !window.confirm(
+        `Are you sure you want to delete category "${cat.category_name}"?`,
+      )
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiRequest(
+        `${hmsUrl}velavan_categories/${cat.category_id}/`,
+        "DELETE",
+      );
+      if (res.success) {
+        toast.success("Category deleted successfully");
+        if (editingId === cat.category_id) {
+          handleCancelEdit();
+        }
+        await onRefresh();
+        if (onCategoryDeleted) onCategoryDeleted(cat.category_name);
+      } else {
+        toast.error(
+          res.data?.message || res.error || "Failed to delete category",
+        );
+      }
+    } catch (err) {
+      console.error("Delete category error:", err);
+      toast.error("Failed to delete category");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <CatOverlay onClick={onClose}>
+      <CatBox onClick={(e) => e.stopPropagation()}>
+        <MiniHead>
+          <MiniTitle>Manage Categories</MiniTitle>
+          <CloseBtn type="button" onClick={onClose}>
+            <X size={18} />
+          </CloseBtn>
+        </MiniHead>
+
+        <MiniBody>
+          <Label style={{ marginBottom: 6 }}>Add New Category</Label>
+          <CatAddRow>
+            <Input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAdd();
+                }
+              }}
+              placeholder="e.g. DRUG, IMPLANT, SURGICAL"
+              disabled={submitting}
+              autoFocus
+            />
+            <PrimaryButton
+              type="button"
+              onClick={handleAdd}
+              disabled={submitting}
+              style={{ height: 34, padding: "0 14px", whiteSpace: "nowrap" }}
+            >
+              <Plus size={15} /> Add
+            </PrimaryButton>
+          </CatAddRow>
+
+          <CatListContainer>
+            <CatTable>
+              <thead>
+                <tr>
+                  <th style={{ width: 65 }}>ID</th>
+                  <th>Category Name</th>
+                  <th style={{ width: 95, textAlign: "center" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={3}
+                      style={{
+                        textAlign: "center",
+                        padding: 20,
+                        color: colors.textMuted,
+                      }}
+                    >
+                      Loading categories...
+                    </td>
+                  </tr>
+                ) : categories.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={3}
+                      style={{
+                        textAlign: "center",
+                        padding: 20,
+                        color: colors.textMuted,
+                      }}
+                    >
+                      No categories found. Add your first category above.
+                    </td>
+                  </tr>
+                ) : (
+                  categories.map((cat) => {
+                    const isEditing = editingId === cat.category_id;
+                    return (
+                      <tr key={cat.category_id}>
+                        <td style={{ fontWeight: 600, color: colors.textMuted }}>
+                          {cat.category_id}
+                        </td>
+                        <td style={{ fontWeight: 600 }}>
+                          {isEditing ? (
+                            <Input
+                              type="text"
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSaveEdit(cat);
+                                } else if (e.key === "Escape") {
+                                  handleCancelEdit();
+                                }
+                              }}
+                              disabled={submitting}
+                              autoFocus
+                              style={{ height: 30 }}
+                            />
+                          ) : (
+                            cat.category_name
+                          )}
+                        </td>
+                        <td>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "center",
+                              gap: 6,
+                            }}
+                          >
+                            {isEditing ? (
+                              <>
+                                <IconActionBtn
+                                  type="button"
+                                  $color="#16a34a"
+                                  $borderColor="#bbf7d0"
+                                  $hoverBg="#f0fdf4"
+                                  onClick={() => handleSaveEdit(cat)}
+                                  disabled={submitting}
+                                  title="Save"
+                                >
+                                  <Check size={14} />
+                                </IconActionBtn>
+                                <IconActionBtn
+                                  type="button"
+                                  $color={colors.textMuted}
+                                  onClick={handleCancelEdit}
+                                  disabled={submitting}
+                                  title="Cancel"
+                                >
+                                  <X size={14} />
+                                </IconActionBtn>
+                              </>
+                            ) : (
+                              <>
+                                <IconActionBtn
+                                  type="button"
+                                  $color="#2563eb"
+                                  $borderColor="#bfdbfe"
+                                  $hoverBg="#eff6ff"
+                                  onClick={() => handleStartEdit(cat)}
+                                  disabled={submitting}
+                                  title="Edit category"
+                                >
+                                  <Edit2 size={14} />
+                                </IconActionBtn>
+                                <IconActionBtn
+                                  type="button"
+                                  $color={colors.danger}
+                                  $borderColor="#fecaca"
+                                  $hoverBg="#fef2f2"
+                                  onClick={() => handleDelete(cat)}
+                                  disabled={submitting}
+                                  title="Delete category"
+                                >
+                                  <Trash2 size={14} />
+                                </IconActionBtn>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </CatTable>
+          </CatListContainer>
+        </MiniBody>
+
+        <MiniFooter>
+          <SecondaryButton type="button" onClick={onClose}>
+            Close
+          </SecondaryButton>
+        </MiniFooter>
+      </CatBox>
+    </CatOverlay>
+  );
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared form logic extracted so both modes use the same code
 // ─────────────────────────────────────────────────────────────────────────────
@@ -150,7 +572,31 @@ const ItemForm = ({ onSuccess, onCancel, isModal = false }) => {
     hsn: "",
     category: "",
   });
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
   const HMSURL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
+
+  const fetchCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    try {
+      const res = await apiRequest(`${HMSURL}velavan_categories/`, "GET");
+      if (res.success && Array.isArray(res.data?.data)) {
+        setCategories(res.data.data);
+      } else {
+        setCategories([]);
+      }
+    } catch (error) {
+      console.error("Fetch categories error:", error);
+      setCategories([]);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, [HMSURL]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -180,7 +626,7 @@ const ItemForm = ({ onSuccess, onCancel, isModal = false }) => {
       );
       if (result.success) {
         toast.success("Item added successfully!");
-        setFormData({ itemName: "", hsn: "" }); // reset for next entry
+        setFormData({ itemName: "", hsn: "", category: "" }); // reset for next entry
         if (onSuccess) onSuccess(result.data); // pass new item back
       } else {
         setErrorMsg(result.error || result.message || "Unknown error occurred");
@@ -222,15 +668,32 @@ const ItemForm = ({ onSuccess, onCancel, isModal = false }) => {
           <Label>
             Category <Required>*</Required>
           </Label>
-          <Select
-            name="category"
-            value={formData.category}
-            onChange={handleInputChange}
-          >
-            <option value="">Select category</option>
-            <option value="DRUG">DRUG</option>
-            <option value="IMPLANT">IMPLANT</option>
-          </Select>
+          <CategorySelectRow>
+            <Select
+              name="category"
+              value={formData.category}
+              onChange={handleInputChange}
+              disabled={categoriesLoading}
+            >
+              <option value="">
+                {categoriesLoading
+                  ? "Loading categories..."
+                  : "Select category"}
+              </option>
+              {categories.map((cat) => (
+                <option key={cat.category_id} value={cat.category_name}>
+                  {cat.category_name}
+                </option>
+              ))}
+            </Select>
+            <AddCategoryBtn
+              type="button"
+              onClick={() => setShowCategoryModal(true)}
+              title="Add / Manage Categories"
+            >
+              <Plus size={16} />
+            </AddCategoryBtn>
+          </CategorySelectRow>
         </FormGroup>
       </FormGrid>
 
@@ -251,13 +714,36 @@ const ItemForm = ({ onSuccess, onCancel, isModal = false }) => {
       )}
 
       <ActionSection style={{ marginTop: 16 }}>
-        <SecondaryButton onClick={onCancel}>
+        <SecondaryButton type="button" onClick={onCancel}>
           <X size={16} /> {isModal ? "Close" : "Cancel"}
         </SecondaryButton>
-        <PrimaryButton onClick={handleSubmit}>
+        <PrimaryButton type="button" onClick={handleSubmit}>
           <Save size={16} /> Save Item
         </PrimaryButton>
       </ActionSection>
+
+      <CategoryManagerModal
+        isOpen={showCategoryModal}
+        onClose={() => setShowCategoryModal(false)}
+        categories={categories}
+        loading={categoriesLoading}
+        hmsUrl={HMSURL}
+        onRefresh={fetchCategories}
+        onCategoryCreated={(createdName) => {
+          setErrorMsg("");
+          setFormData((prev) => ({ ...prev, category: createdName }));
+        }}
+        onCategoryUpdated={(oldName, newName) => {
+          setFormData((prev) =>
+            prev.category === oldName ? { ...prev, category: newName } : prev,
+          );
+        }}
+        onCategoryDeleted={(deletedName) => {
+          setFormData((prev) =>
+            prev.category === deletedName ? { ...prev, category: "" } : prev,
+          );
+        }}
+      />
     </>
   );
 };

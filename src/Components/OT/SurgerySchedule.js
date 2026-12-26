@@ -1559,6 +1559,7 @@ const SurgerySchedule = () => {
   const [tableSearch, setTableSearch] = useState("");
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState("");
   const [selectedSurgeryTypeFilter, setSelectedSurgeryTypeFilter] = useState("");
+  const [selectedMajorMinorFilter, setSelectedMajorMinorFilter] = useState("");
 
 
   // Dropdown options
@@ -2630,6 +2631,11 @@ const SurgerySchedule = () => {
         if (sBillType !== "CAT01" && sCategory !== "cath lab") return false;
       }
     }
+    // Minor / Major Filter
+    if (selectedMajorMinorFilter) {
+      const sMinorMajor = String(s.surgery_type || "").trim().toLowerCase();
+      if (sMinorMajor !== selectedMajorMinorFilter.toLowerCase()) return false;
+    }
     // Doctor Filter
     if (selectedDoctorFilter && !isDoctorInSchedule(s, selectedDoctorFilter)) {
       return false;
@@ -2667,6 +2673,7 @@ const SurgerySchedule = () => {
         s.company_name,
         s.ip_number,
         s.surgery_name,
+        s.surgery_type,
         s.anesthesia_name,
         s.ot_name,
         s.surgeon_name,
@@ -2691,6 +2698,7 @@ const SurgerySchedule = () => {
       "Rescheduled Date & Time",
       "Remarks",
       "Surgery Name",
+      "Minor / Major",
       "Anesthesia",
       "Theater",
       "Assigned Staff",
@@ -2731,6 +2739,7 @@ const SurgerySchedule = () => {
         `"${rescheduledStr.replace(/"/g, '""')}"`,
         `"${remarksStr.replace(/"/g, '""')}"`,
         `"${(s.surgery_name || "").replace(/"/g, '""')}"`,
+        `"${(s.surgery_type || "").replace(/"/g, '""')}"`,
         `"${(s.anesthesia_name || s.anesthesia_id || "").replace(/"/g, '""')}"`,
         `"${(s.ot_name || s.ot_id || "").replace(/"/g, '""')}"`,
         `"${staffStr.replace(/"/g, '""')}"`,
@@ -2939,7 +2948,7 @@ const SurgerySchedule = () => {
         s.patient_name || "—",
         s.ip_number || "",
         dateTimeHtml,
-        s.surgery_name || "",
+        `${s.surgery_name || ""}${s.surgery_type ? ` <span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;border:1px solid #cbd5e1;margin-left:4px">${s.surgery_type}</span>` : ""}`,
         s.anesthesia_name || s.anesthesia_id || "—",
         s.ot_name || s.ot_id || "",
         staffHtml,
@@ -3117,9 +3126,7 @@ const SurgerySchedule = () => {
   }, [pendingMedicineList, pendingSearch]); // eslint-disable-line
 
   const handlePrintAllPendingMedicine = () => {
-    const listToPrint = filteredPendingMedicine.filter(
-      (req) => getPendingMedsForReq(req).length > 0,
-    );
+    const listToPrint = filteredPendingMedicine;
     if (!listToPrint.length) {
       toast.info("No pending medicine requests to print");
       return;
@@ -3129,9 +3136,13 @@ const SurgerySchedule = () => {
 
     const reqCardsHtml = listToPrint
       .map((req) => {
-        const meds = getPendingMedsForReq(req);
+        const meds = getPendingListDisplayMedsForReq(req);
         if (!meds.length) return "";
-        const reqPendingQty = meds.reduce(
+        const activePendingMeds = getPendingMedsForReq(req);
+        const isDeletedReq =
+          String(req.dispatch_status || "").trim().toLowerCase() === "deleted" ||
+          (activePendingMeds.length === 0 && meds.length > 0);
+        const reqPendingQty = activePendingMeds.reduce(
           (s, m) => s + getEffectivePendingQty(m),
           0,
         );
@@ -3141,6 +3152,7 @@ const SurgerySchedule = () => {
         const itemRows = meds
           .map((m, mIdx) => {
             const pQty = getEffectivePendingQty(m);
+            const isItemDeleted = isDeletedReq || (pQty <= 0 && isDeletedMedItem(m));
 
             return `<tr>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px">${mIdx + 1}</td>
@@ -3151,14 +3163,26 @@ const SurgerySchedule = () => {
           </td>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px">${m.qty || 0}</td>
           <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px;color:#047857">${m.dispatched_qty || 0}</td>
-          <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2">${pQty}</td>
+          <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2">${isItemDeleted ? "Deleted" : pQty}</td>
         </tr>`;
           })
           .join("");
 
+        const statusLabel = isDeletedReq ? "Deleted" : (req.billingStatus || "Pending");
+        const statusBg = isDeletedReq
+          ? "#fee2e2"
+          : ["Partially Dispatched", "Partially Billed"].includes(statusLabel)
+            ? "#e0f2fe"
+            : "#fef3c7";
+        const statusColor = isDeletedReq
+          ? "#dc2626"
+          : ["Partially Dispatched", "Partially Billed"].includes(statusLabel)
+            ? "#0369a1"
+            : "#b45309";
+
         return `
-      <div style="margin-bottom:16px;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;page-break-inside:avoid">
-        <div style="background:#f8fafc;padding:8px 12px;border-bottom:1px solid #cbd5e1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div style="margin-bottom:16px;border:1px solid #cbd5e1;border-radius:6px">
+        <div style="background:#f8fafc;padding:8px 12px;border-bottom:1px solid #cbd5e1;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;page-break-after:avoid;break-after:avoid">
           <div>
             <span style="background:#f3e8ff;color:#5b21b6;border:1.5px solid #7c3aed;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;margin-right:8px">#${req.requestNo || req.bill_id}</span>
             <b style="font-size:12px;color:#0f172a">${req.patientName || "—"}</b>
@@ -3168,7 +3192,7 @@ const SurgerySchedule = () => {
             <span><b>Date:</b> ${req.reqDate} ${req.reqTime}</span>
             ${req.doctorName ? `<span style="margin-left:12px"><b>Doctor:</b> ${req.doctorName}</span>` : ""}
             ${req.wardName ? `<span style="margin-left:12px"><b>Room:</b> ${req.wardName}</span>` : ""}
-            <span style="margin-left:12px;background:#fef3c7;color:#b45309;padding:1px 6px;border-radius:3px;font-weight:600">${req.billingStatus || "Pending"}</span>
+            <span style="margin-left:12px;background:${statusBg};color:${statusColor};padding:1px 6px;border-radius:3px;font-weight:600">${statusLabel}</span>
           </div>
         </div>
         <table style="width:100%;border-collapse:collapse">
@@ -3187,7 +3211,7 @@ const SurgerySchedule = () => {
           <tfoot>
             <tr style="background:#fafafa;font-weight:700;font-size:11px">
               <td colspan="4" style="text-align:right;padding:6px 10px;border:1px solid #cbd5e1">Request Total:</td>
-              <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#dc2626">${reqPendingQty}</td>
+              <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#dc2626">${isDeletedReq ? "Deleted" : reqPendingQty}</td>
             </tr>
           </tfoot>
         </table>
@@ -3208,6 +3232,9 @@ const SurgerySchedule = () => {
     .title { font-size: 14px; font-weight: bold; color: #7c3aed; margin: 6px 0 2px; }
     .meta-bar { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-bottom: 12px; }
     .summary-card { background: #ede9fe; border: 1.5px solid #c4b5fd; border-radius: 6px; padding: 8px 14px; display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 12px; font-weight: 600; }
+    thead { display: table-header-group; }
+    tfoot { display: table-row-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
     @media print {
       body { margin: 8mm; }
       @page { size: A4 portrait; margin: 8mm; }
@@ -3218,7 +3245,7 @@ const SurgerySchedule = () => {
   <div class="header">
     <div class="h-name">SHANMUGA HOSPITAL LIMITED</div>
     <div class="h-addr">51/24, Saradha College Road, Salem - 636007 | Phone: 0427-2706666</div>
-    <div class="title">OT REQUEST — PENDING MEDICINE & BILLING LIST</div>
+    <div class="title">OT REQUEST — PENDING MEDICINE LIST</div>
   </div>
   <div class="meta-bar">
     <span><b>Period:</b> ${fromDate} to ${toDate}</span>
@@ -3240,12 +3267,16 @@ const SurgerySchedule = () => {
 
   const handlePrintSinglePendingSlip = (req) => {
     if (!req) return;
-    const meds = getPendingMedsForReq(req);
+    const meds = getPendingListDisplayMedsForReq(req);
     if (!meds.length) {
       toast.info("No pending medicine items in this request");
       return;
     }
-    const totalPendingQty = meds.reduce(
+    const activePendingMeds = getPendingMedsForReq(req);
+    const isDeletedReq =
+      String(req.dispatch_status || "").trim().toLowerCase() === "deleted" ||
+      (activePendingMeds.length === 0 && meds.length > 0);
+    const totalPendingQty = activePendingMeds.reduce(
       (a, m) => a + getEffectivePendingQty(m),
       0,
     );
@@ -3254,6 +3285,7 @@ const SurgerySchedule = () => {
       .map(
         (m, idx) => {
           const pQty = getEffectivePendingQty(m);
+          const isItemDeleted = isDeletedReq || (pQty <= 0 && isDeletedMedItem(m));
           return `
       <tr>
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1">${idx + 1}</td>
@@ -3264,7 +3296,7 @@ const SurgerySchedule = () => {
         </td>
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1">${m.qty || 0}</td>
         <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#047857">${m.dispatched_qty || 0}</td>
-        <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;font-weight:bold;color:#dc2626;background:#fef2f2">${pQty}</td>
+        <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;font-weight:bold;color:#dc2626;background:#fef2f2">${isItemDeleted ? "Deleted" : pQty}</td>
       </tr>`;
         },
       )
@@ -3300,7 +3332,7 @@ const SurgerySchedule = () => {
     <div><b>UHID:</b> ${req.uhid || "—"} &nbsp;|&nbsp; <b>IP No:</b> ${req.ipNumber || "—"}</div>
     <div><b>Doctor:</b> ${req.doctorName || "—"}</div>
     <div><b>Ward / Room:</b> ${req.wardName || "OT"}</div>
-    <div><b>Status:</b> ${req.billingStatus || "Pending"}</div>
+    <div><b>Status:</b> ${isDeletedReq ? "Deleted" : (req.billingStatus || "Pending")}</div>
   </div>
   <table>
     <thead>
@@ -3318,7 +3350,7 @@ const SurgerySchedule = () => {
     <tfoot>
       <tr style="background:#f1f5f9;font-weight:bold">
         <td colspan="4" style="text-align:right;padding:7px;border:1px solid #cbd5e1">Total Pending:</td>
-        <td style="text-align:center;padding:7px;border:1px solid #cbd5e1;color:#dc2626">${totalPendingQty}</td>
+        <td style="text-align:center;padding:7px;border:1px solid #cbd5e1;color:#dc2626">${isDeletedReq ? "Deleted" : totalPendingQty}</td>
       </tr>
     </tfoot>
   </table>
@@ -4240,6 +4272,17 @@ const SurgerySchedule = () => {
                     ))}
                   </Select>
 
+                  {/* Filter by Minor / Major */}
+                  <Select
+                    value={selectedMajorMinorFilter}
+                    onChange={(e) => setSelectedMajorMinorFilter(e.target.value)}
+                    style={{ width: 150, fontSize: "0.78rem" }}
+                  >
+                    <option value="">-- Minor / Major --</option>
+                    <option value="Major">Major</option>
+                    <option value="Minor">Minor</option>
+                  </Select>
+
                   {/* Filter by Doctor — type to search */}
                   <SearchableSelect
                     value={selectedDoctorFilter}
@@ -4565,6 +4608,32 @@ const SurgerySchedule = () => {
                                   </span>
                                 );
                               })()}
+                              {s.surgery_type && (
+                                <span
+                                  style={{
+                                    fontSize: "0.68rem",
+                                    fontWeight: 700,
+                                    padding: "2px 7px",
+                                    borderRadius: 10,
+                                    background:
+                                      String(s.surgery_type).trim().toLowerCase() === "major"
+                                        ? "#fae8ff"
+                                        : "#f0fdf4",
+                                    color:
+                                      String(s.surgery_type).trim().toLowerCase() === "major"
+                                        ? "#86198f"
+                                        : "#15803d",
+                                    border: `1px solid ${
+                                      String(s.surgery_type).trim().toLowerCase() === "major"
+                                        ? "#e879f9"
+                                        : "#86efac"
+                                    }`,
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {s.surgery_type}
+                                </span>
+                              )}
                             </div>
                           </Td>
                           <Td>{s.anesthesia_name || s.anesthesia_id || "—"}</Td>
