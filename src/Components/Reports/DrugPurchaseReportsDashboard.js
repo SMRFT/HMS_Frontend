@@ -809,6 +809,8 @@ const DrugPurchaseReportsDashboard = () => {
     const [modalSearch, setModalSearch] = useState('');
     const [selectedVendor, setSelectedVendor] = useState('all');
     const [modalFromDate, setModalFromDate] = useState(oneMonthAgo);
+    const [dateType, setDateType] = useState('grn');
+    const fetchSeqRef = React.useRef(0);
     const [modalToDate, setModalToDate] = useState(today);
     const [currentPage, setCurrentPage] = useState(1);
     const [sortByGrnNo, setSortByGrnNo] = useState(false);
@@ -832,15 +834,17 @@ const DrugPurchaseReportsDashboard = () => {
     };
 
     // Fetch report data directly from hospital_grn & hospital_vendor backend API
-    const fetchReportData = useCallback(async (report, scope = selectedScope, vendor = selectedVendor, fDate = modalFromDate, tDate = modalToDate) => {
+    const fetchReportData = useCallback(async (report, scope = selectedScope, vendor = selectedVendor, fDate = modalFromDate, tDate = modalToDate, dType = dateType) => {
         if (!report) return;
+        const reqSeq = ++fetchSeqRef.current;
         try {
             setLoadingData(true);
             const getBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || '';
             const repKey = report.key || report.id;
-            const url = `${getBaseUrl.replace(/\/$/, '')}/drug-purchase-reports-dashboard/?report_key=${repKey}&scope=${encodeURIComponent(scope)}&vendor_id=${encodeURIComponent(vendor)}&from_date=${fDate || ''}&to_date=${tDate || ''}`;
+            const url = `${getBaseUrl.replace(/\/$/, '')}/drug-purchase-reports-dashboard/?report_key=${repKey}&scope=${encodeURIComponent(scope)}&vendor_id=${encodeURIComponent(vendor)}&from_date=${fDate || ''}&to_date=${tDate || ''}&date_type=${encodeURIComponent(dType || 'grn')}`;
             
             const res = await apiRequest(url, 'GET');
+            if (reqSeq !== fetchSeqRef.current) return; // Ignore stale out-of-order responses
             if (res && res.success) {
                 const payload = res.data || res;
                 const results = payload.data || payload.results || (Array.isArray(payload) ? payload : []);
@@ -890,29 +894,33 @@ const DrugPurchaseReportsDashboard = () => {
         } catch (err) {
             console.error('Error fetching drug purchase report data:', err);
         } finally {
-            setLoadingData(false);
+            if (reqSeq === fetchSeqRef.current) {
+                setLoadingData(false);
+            }
         }
-    }, [selectedScope, selectedVendor, modalFromDate, modalToDate]);
+    }, [selectedScope, selectedVendor, modalFromDate, modalToDate, dateType]);
 
     // When scope changes and modal is active, reload data
     useEffect(() => {
         if (activeModalReport) {
-            fetchReportData(activeModalReport, selectedScope, selectedVendor, modalFromDate, modalToDate);
+            fetchReportData(activeModalReport, selectedScope, selectedVendor, modalFromDate, modalToDate, dateType);
         }
-    }, [selectedScope, activeModalReport, fetchReportData, selectedVendor, modalFromDate, modalToDate]);
+    }, [selectedScope, activeModalReport, fetchReportData, selectedVendor, modalFromDate, modalToDate, dateType]);
 
     const handleOpenReport = (report) => {
+        setReportData({ columns: [], data: [], summary: {} });
         setActiveModalReport(report);
         setCurrentPage(1);
         setModalSearch('');
         setSelectedVendor('all');
         setExpandedSupplierModal(null);
-        fetchReportData(report, selectedScope, 'all', modalFromDate, modalToDate);
     };
 
     const handleCloseModal = () => {
+        fetchSeqRef.current += 1;
         setActiveModalReport(null);
         setExpandedSupplierModal(null);
+        setReportData({ columns: [], data: [], summary: {} });
     };
 
     // Filter cards for dashboard, sorted alphabetically
@@ -1500,6 +1508,25 @@ const DrugPurchaseReportsDashboard = () => {
                                         </div>
                                     )}
 
+                                    {(activeModalReport?.key === 'date_grn' ||
+                                      activeModalReport?.key === 'supplier_grn' ||
+                                      activeModalReport?.id === 'DrugDateGrnReport' ||
+                                      activeModalReport?.id === 'DrugSupplierGrnReport' ||
+                                      (activeModalReport?.title || '').toLowerCase().includes('date-based') ||
+                                      (activeModalReport?.title || '').toLowerCase().includes('supplier-based')) && (
+                                        <select
+                                            value={dateType}
+                                            onChange={(e) => {
+                                                setDateType(e.target.value);
+                                                setCurrentPage(1);
+                                            }}
+                                            style={{ height: '36px', borderRadius: '8px', border: '1px solid #cbd5e1', padding: '0 8px', fontSize: '0.82rem', fontWeight: '600', background: '#ffffff', color: '#334155', cursor: 'pointer' }}
+                                        >
+                                            <option value="grn">GRN Date Wise</option>
+                                            <option value="invoice">Invoice Date Wise</option>
+                                        </select>
+                                    )}
+
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#475569' }}>From:</span>
                                         <input
@@ -1522,7 +1549,7 @@ const DrugPurchaseReportsDashboard = () => {
 
                                     <button
                                         type="button"
-                                        onClick={() => fetchReportData(activeModalReport, selectedScope, selectedVendor, modalFromDate, modalToDate)}
+                                        onClick={() => fetchReportData(activeModalReport, selectedScope, selectedVendor, modalFromDate, modalToDate, dateType)}
                                         style={{ height: '36px', padding: '0 14px', background: '#059669', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: '700', fontSize: '0.82rem', cursor: 'pointer' }}
                                     >
                                         Filter Date

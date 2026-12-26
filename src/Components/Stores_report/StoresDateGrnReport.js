@@ -43,6 +43,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
     const [loading, setLoading] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [fromDate, setFromDate] = useState(oneMonthAgo);
+    const [dateType, setDateType] = useState('grn');
     const [toDate, setToDate] = useState(today);
     const [selectedVendor, setSelectedVendor] = useState('');
     const [vendors, setVendors] = useState([]);
@@ -102,6 +103,7 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
             let query = [];
             if (fromDate) query.push(`from_date=${fromDate}`);
             if (toDate) query.push(`to_date=${toDate}`);
+            if (dateType) query.push(`date_type=${dateType}`);
             if (selectedVendor && selectedVendor !== 'all') query.push(`vendor_id=${selectedVendor}`);
             if (selectedDepartment && selectedDepartment !== 'ALL') query.push(`department=${encodeURIComponent(selectedDepartment)}`);
             if (selectedCategory && selectedCategory !== 'ALL') query.push(`purchase_category=${encodeURIComponent(selectedCategory)}`);
@@ -327,6 +329,17 @@ const StoresDateGrnReport = ({ department: propDepartment = '', departmentName: 
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <Calendar size={18} color={colors.textMuted} />
+                            <select
+                                value={dateType}
+                                onChange={(e) => setDateType(e.target.value)}
+                                style={{ height: '42px', borderRadius: '8px', border: `1px solid ${colors.border}`, padding: '0 10px', fontSize: '0.85rem', fontWeight: '600', color: colors.text, background: '#fff', cursor: 'pointer' }}
+                            >
+                                <option value="grn">GRN Date Wise</option>
+                                <option value="invoice">Invoice Date Wise</option>
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <span style={{ fontSize: '0.85rem', color: colors.textMuted, fontWeight: '600' }}>From:</span>
                             <Input
                                 type="date"

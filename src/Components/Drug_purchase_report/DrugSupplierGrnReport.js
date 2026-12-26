@@ -33,6 +33,7 @@ const DrugSupplierGrnReport = () => {
 
     const [scope, setScope] = useState(getStoredScope() || 'IP PHARMACY');
     const [fromDate, setFromDate] = useState(oneMonthAgo);
+    const [dateType, setDateType] = useState('grn');
     const [toDate, setToDate] = useState(today);
     const [selectedVendor, setSelectedVendor] = useState('');
     const [vendors, setVendors] = useState([]);
@@ -69,6 +70,7 @@ const DrugSupplierGrnReport = () => {
             ];
             if (fromDate) query.push(`from_date=${fromDate}`);
             if (toDate) query.push(`to_date=${toDate}`);
+            if (dateType) query.push(`date_type=${dateType}`);
             if (selectedVendor && selectedVendor !== 'all') query.push(`vendor_id=${selectedVendor}`);
             if (searchTerm) query.push(`search=${encodeURIComponent(searchTerm)}`);
 
@@ -328,6 +330,18 @@ const DrugSupplierGrnReport = () => {
                                 <option key={opt.id} value={opt.id}>{opt.label}</option>
                             ))}
                         </Select>
+                    </div>
+
+                    <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: '700', color: '#334155', display: 'block', marginBottom: '6px' }}>DATE FILTER BY</label>
+                        <select
+                            value={dateType}
+                            onChange={e => setDateType(e.target.value)}
+                            style={{ width: '100%', height: '38px', borderRadius: '8px', border: '1px solid #cbd5e1', padding: '0 8px', fontSize: '0.85rem', fontWeight: '600', color: '#334155', background: '#fff' }}
+                        >
+                            <option value="grn">GRN Date Wise</option>
+                            <option value="invoice">Invoice Date Wise</option>
+                        </select>
                     </div>
 
                     <div style={{ flex: '1 1 150px', minWidth: '140px' }}>

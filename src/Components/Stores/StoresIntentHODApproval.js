@@ -668,7 +668,11 @@ export default function StoresIntentHODApproval() {
       return;
     }
     setEditingIntent(record);
-    setEditItems((record.items || []).map(it => ({ ...it, quantity: Number(it.quantity || 1) })));
+    setEditItems((record.items || []).map(it => {
+      const qStr = String(it.quantity ?? "").trim();
+      const qNum = /^\d+(\.\d+)?$/.test(qStr) ? Number(qStr) : 0;
+      return { ...it, quantity: qNum };
+    }));
     setNewItemId("");
     setEditModalVisible(true);
     if (itemMasters.length === 0) {
@@ -1422,11 +1426,17 @@ export default function StoresIntentHODApproval() {
                       <td style={{ fontWeight: 700 }}>{it.name || it.itemName || it.item_name || it.item_id}</td>
                       <td style={{ textAlign: "center" }}>
                         <input
-                          type="number"
-                          min="1"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           value={it.quantity}
+                          onKeyDown={(e) => {
+                            if (['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                            if (!/^\d$/.test(e.key)) e.preventDefault();
+                          }}
                           onChange={(e) => {
-                            const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                            const digitsOnly = e.target.value.replace(/\D/g, '');
+                            const val = digitsOnly === '' ? 0 : parseInt(digitsOnly, 10);
                             setEditItems(prev => prev.map((row, i) => i === idx ? { ...row, quantity: val } : row));
                           }}
                           style={{ width: 90, padding: "4px 8px", border: "1px solid #cbd5e1", borderRadius: 6, textAlign: "center", fontWeight: 700 }}

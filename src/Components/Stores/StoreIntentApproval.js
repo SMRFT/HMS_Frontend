@@ -58,14 +58,6 @@ const IntentActionPopover = ({
             onClick: onView,
         },
         {
-            icon: <CheckCheck size={18} strokeWidth={1.8} />,
-            label: isApproved ? "Verified" : "Approve",
-            color: isApproved ? "#10b981" : "#10b981",
-            disabled: isRejected || isApproved || !isHodApproved,
-            title: !isHodApproved ? "Requires Department HOD Approval first" : isApproved ? "Already fully approved" : isRejected ? "Cannot approve rejected intent" : "Approve Intent",
-            onClick: onApprove,
-        },
-        {
             icon: <Printer size={18} strokeWidth={1.8} />,
             label: "Print",
             color: "#7c3aed",
@@ -103,7 +95,7 @@ const IntentActionPopover = ({
                 borderRadius: 12,
                 padding: "8px 10px",
                 zIndex: 99999,
-                minWidth: 280,
+                minWidth: 230,
                 boxShadow: "0 12px 35px rgba(0,0,0,0.12), 0 4px 10px rgba(0,0,0,0.04)",
                 animation: "fadeIn 0.15s ease-out"
             }}
@@ -481,6 +473,35 @@ const StoresApprovalManager = () => {
     });
     const departmentFilterRef = useRef(null);
     const [loading, setLoading] = useState(false);
+
+    const printHtmlViaIframe = (html) => {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow?.document || iframe.contentDocument;
+        doc.open();
+        doc.write(html);
+        doc.close();
+
+        setTimeout(() => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } finally {
+                setTimeout(() => {
+                    if (iframe.parentNode) {
+                        iframe.parentNode.removeChild(iframe);
+                    }
+                }, 1000);
+            }
+        }, 150);
+    };
     const [intentSearch, setIntentSearch] = useState('');
     const [filter, setFilter] = useState({
         from_date: dayjs().subtract(1, 'month').format('YYYY-MM-DD'),
@@ -642,7 +663,6 @@ const StoresApprovalManager = () => {
     };
 
     const handlePrintIntent = (intent) => {
-        const printWindow = window.open('', '_blank');
         const itemsHtml = (intent.items || []).map((item, index) => `
             <tr>
                 <td>${index + 1}</td>
@@ -655,7 +675,7 @@ const StoresApprovalManager = () => {
             </tr>
         `).join('');
 
-        printWindow.document.write(`
+        const html = `
             <html>
                 <head>
                     <title>Intent Report - ${intent.intent_id}</title>
@@ -689,15 +709,35 @@ const StoresApprovalManager = () => {
                         <tbody>${itemsHtml}</tbody>
                     </table>
                     <div class="footer">
-                        <div>Prepared By: <strong>${intent.created_by_name ? `${intent.created_by_name} (${intent.created_by})` : (intent.created_by || 'Department User')}</strong></div>
-                        <div>Verified By</div>
-                        <div>Authorized Signatory</div>
+                        <div>Prepared By:<br/><strong>${intent.created_by_name ? `${intent.created_by_name} (${intent.created_by})` : (intent.created_by || 'Department User')}</strong></div>
+                        <div>Authorized (HOD) By:<br/><strong>${intent.hod_approved_by_name
+                            ? (intent.hod_approved_by && intent.hod_approved_by_name !== intent.hod_approved_by
+                                ? `${intent.hod_approved_by_name} (${intent.hod_approved_by})`
+                                : intent.hod_approved_by_name)
+                            : (intent.hod_approved_by || '-')}</strong></div>
+                        <div>Authorized By:<br/><strong>${(() => {
+                            if (intent.store_approved_by_name) {
+                                return intent.store_approved_by && intent.store_approved_by_name !== intent.store_approved_by
+                                    ? `${intent.store_approved_by_name} (${intent.store_approved_by})`
+                                    : intent.store_approved_by_name;
+                            }
+                            if (intent.store_approved_by) return intent.store_approved_by;
+                            const lastApproval = (intent.items || [])
+                                .flatMap(it => it?.approval?.approvals || [])
+                                .filter(a => a?.approved_by)
+                                .slice(-1)[0];
+                            if (lastApproval) {
+                                return lastApproval.approved_by_name && lastApproval.approved_by_name !== lastApproval.approved_by
+                                    ? `${lastApproval.approved_by_name} (${lastApproval.approved_by})`
+                                    : (lastApproval.approved_by_name || lastApproval.approved_by);
+                            }
+                            return '-';
+                        })()}</strong></div>
                     </div>
                 </body>
             </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
+        `;
+        printHtmlViaIframe(html);
     };
 
     const openViewIntentModal = (intent) => {
@@ -736,22 +776,28 @@ const StoresApprovalManager = () => {
             return;
         }
 
+        const toNumericQty = (v) => {
+            const s = String(v ?? '').trim();
+            return /^\d+(\.\d+)?$/.test(s) ? Number(s) : 0;
+        };
+
         const sourceItems = (approvalItems && approvalItems.length > 0)
             ? approvalItems
             : (targetIntent.items || []).map(it => {
-                const reqQty = Number(it.quantity || 0);
-                const origApprv = Number(it.approved_quantity || 0);
+                 const reqQty = toNumericQty(it.quantity);
+                const origApprv = toNumericQty(it.approved_quantity);
                 const remaining = Math.max(0, reqQty - origApprv);
                 return {
                     ...it,
+                    quantity: reqQty,
                     original_approved_qty: origApprv,
                     new_approval_qty: remaining,
                     selected: remaining > 0
                 };
             });
 
-        const anyToApprove = sourceItems.some(it => Number(it.new_approval_qty || 0) > 0);
-        if (!anyToApprove && !sourceItems.every(it => Number(it.original_approved_qty || 0) >= Number(it.quantity || 0))) {
+        const anyToApprove = sourceItems.some(it => toNumericQty(it.new_approval_qty) > 0);
+        if (!anyToApprove && !sourceItems.every(it => toNumericQty(it.original_approved_qty) >= toNumericQty(it.quantity))) {
             toast.warning("Please specify an approval quantity greater than 0");
             return;
         }
@@ -759,15 +805,15 @@ const StoresApprovalManager = () => {
         setLoading(true);
 
         const finalItems = sourceItems.map(it => {
-            const addQty = Number(it.new_approval_qty || 0);
-            const totalApproved = Number(it.original_approved_qty || 0) + addQty;
+            const addQty = toNumericQty(it.new_approval_qty);
+            const totalApproved = toNumericQty(it.original_approved_qty) + addQty;
             const currentApprovals = [...(it.approval?.approvals || [])];
 
-            if (it.approval?.approved_at && currentApprovals.length === 0 && Number(it.original_approved_qty || 0) > 0) {
+            if (it.approval?.approved_at && currentApprovals.length === 0 && toNumericQty(it.original_approved_qty) > 0) {
                 currentApprovals.push({
                     approved_at: it.approval.approved_at,
                     approved_by: it.approval.approved_by || 'System',
-                    quantity: Number(it.original_approved_qty || 0)
+                    quantity: toNumericQty(it.original_approved_qty)
                 });
             }
 
@@ -779,9 +825,10 @@ const StoresApprovalManager = () => {
                 });
             }
 
-            const reqQty = Number(it.quantity || 0);
+            const reqQty = toNumericQty(it.quantity);
             return {
                 ...it,
+                quantity: reqQty,
                 approved_quantity: totalApproved,
                 status: totalApproved >= reqQty ? 'Approved' : (totalApproved > 0 ? 'Partially Approved' : (it.status || 'Pending')),
                 approval: {
@@ -791,7 +838,7 @@ const StoresApprovalManager = () => {
             };
         });
 
-        const allApproved = finalItems.every(it => Number(it.approved_quantity || 0) >= Number(it.quantity || 0));
+        const allApproved = finalItems.every(it => toNumericQty(it.approved_quantity) >= toNumericQty(it.quantity));
 
         const payload = {
             items: finalItems,
@@ -973,7 +1020,6 @@ const StoresApprovalManager = () => {
     };
 
     const handlePrintReturn = (ret) => {
-        const printWindow = window.open('', '_blank');
         const itemsHtml = (ret.items || []).map((item, index) => {
             const qty = Number(item.return_quantity || item.quantity || 0);
             const price = Number(item.unit_price || 0);
@@ -990,7 +1036,7 @@ const StoresApprovalManager = () => {
             </tr>
         `}).join('');
 
-        printWindow.document.write(`
+        const html = `
             <html>
                 <head>
                     <title>Stores Indent Return Voucher - ${ret.return_id}</title>
@@ -1049,13 +1095,12 @@ const StoresApprovalManager = () => {
                     <div class="footer">
                         <div class="sign-box">Returned By<br/><small style="font-weight: normal; color: #64748b;">(Department)</small></div>
                         <div class="sign-box">Verified & Received By<br/><small style="font-weight: normal; color: #64748b;">(Stores Incharge)</small></div>
-                        <div class="sign-box">Authorized Signatory<br/><small style="font-weight: normal; color: #64748b;">(Hospital Management)</small></div>
+                        <div class="sign-box">Authorized By<br/><strong>${ret.approved_by_name ? `${ret.approved_by_name}${ret.approved_by && ret.approved_by_name !== ret.approved_by ? ` (${ret.approved_by})` : ''}` : (ret.approved_by || '-')}</strong></div>
                     </div>
                 </body>
             </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
+        `;
+        printHtmlViaIframe(html);
     };
 
     const handleExportReturnExcel = () => {
@@ -2238,8 +2283,9 @@ const StoresApprovalManager = () => {
                                                             <td colSpan={isPendingOrPartial ? 11 : 9} style={{ textAlign: 'center', padding: '30px', color: S.colors.textMuted }}>No items data available</td>
                                                         </tr>
                                                     ) : itemsList.map((it, idx) => {
-                                                        const reqQty = Number(it.quantity || 0);
-                                                        const origApprv = Number(it.original_approved_qty !== undefined ? it.original_approved_qty : (it.approved_quantity || 0));
+                                                        const rawQStr = String(it.quantity ?? '').trim();
+                                                        const reqQty = /^\d+(\.\d+)?$/.test(rawQStr) ? Number(rawQStr) : 0;
+                                                        const origApprv = Number(it.original_approved_qty !== undefined ? it.original_approved_qty : (it.approved_quantity || 0)) || 0;
                                                         const rem = Math.max(0, reqQty - origApprv);
                                                         const isFullyApproved = rem <= 0;
                                                         const currentNew = Number(it.new_approval_qty !== undefined ? it.new_approval_qty : rem);
@@ -2289,12 +2335,17 @@ const StoresApprovalManager = () => {
                                                                             <span style={{ color: '#16a34a', fontWeight: '700' }}>✓ Complete</span>
                                                                         ) : (
                                                                             <input
-                                                                                type="number"
-                                                                                min="0"
-                                                                                max={rem}
+                                                                                type="text"
+                                                                                inputMode="numeric"
+                                                                                pattern="[0-9]*"
                                                                                 value={it.new_approval_qty !== undefined ? it.new_approval_qty : rem}
+                                                                                onKeyDown={(e) => {
+                                                                                    if (['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                                                                                    if (!/^\d$/.test(e.key)) e.preventDefault();
+                                                                                }}
                                                                                 onChange={(e) => {
-                                                                                    let val = parseInt(e.target.value, 10);
+                                                                                    const digitsOnly = e.target.value.replace(/\D/g, '');
+                                                                                    let val = digitsOnly === '' ? 0 : parseInt(digitsOnly, 10);
                                                                                     if (isNaN(val) || val < 0) val = 0;
                                                                                     if (val > rem) {
                                                                                         toast.warning(`Cannot exceed remaining quantity (${rem})`);
