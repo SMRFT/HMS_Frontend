@@ -831,12 +831,12 @@ const FrozenTableWrapper = styled.div`
 `;
 
 const COL = {
-  slNo: { width: 50, left: 0 },
-  dateTime: { width: 170, left: 50 },
-  billNo: { width: 145, left: 220 },
-  uhid: { width: 115, left: 365 },
-  ipNo: { width: 90, left: 480 },
-  patientName: { width: 180, left: 570 },
+  slNo: { width: 50 },
+  dateTime: { width: 170 },
+  billNo: { width: 145 },
+  uhid: { width: 115 },
+  ipNo: { width: 90 },
+  patientName: { width: 180, left: 0 },
 };
 
 const TOTAL_COLUMNS = 17;
@@ -855,9 +855,9 @@ const frozenShadow = `
 const StickyTh = styled(Th)`
   position: sticky;
   top: 0;
-  left: ${({ $left }) => $left}px;
+  left: ${({ $left }) => $left ?? 0}px;
   min-width: ${({ $width }) => $width}px;
-  z-index: 4;
+  z-index: 5;
   background: ${colors.tabBg || "#f1f5f9"};
   white-space: nowrap;
   border-right: 1px solid ${colors.border};
@@ -873,19 +873,21 @@ const ScrollableTh = styled(Th)`
 
 const StickyTd = styled(Td)`
   position: sticky;
-  left: ${({ $left }) => $left}px;
+  left: ${({ $left }) => $left ?? 0}px;
   min-width: ${({ $width }) => $width}px;
-  z-index: 2;
+  z-index: 3;
   background: white;
   white-space: nowrap;
   border-right: 1px solid ${colors.border};
   ${({ $last }) => ($last ? frozenShadow : "")}
-`;
-
-const StickyTdAlt = styled(StickyTd)`
   tr:hover & {
     background: ${colors.rowHover || "#f8fafc"};
   }
+`;
+
+const NoWrapTd = styled(Td)`
+  white-space: nowrap;
+  ${({ $width }) => ($width ? `min-width: ${$width}px;` : "")}
 `;
 
 const RemarksTh = styled(Th)`
@@ -1265,14 +1267,14 @@ const ActionTileIcon = styled.div`
 const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
   return (
     <Tr>
-      {/* ── Frozen body cells ── */}
-      <StickyTd $left={COL.slNo.left} $width={COL.slNo.width}>
+      {/* ── Scrollable left cells ── */}
+      <NoWrapTd $width={COL.slNo.width}>
         {index + 1}
-      </StickyTd>
-      <StickyTd $left={COL.dateTime.left} $width={COL.dateTime.width}>
+      </NoWrapTd>
+      <NoWrapTd $width={COL.dateTime.width}>
         {formatBillDate(bill.investBillDate || bill.EstBillDate)}
-      </StickyTd>
-      <StickyTd $left={COL.billNo.left} $width={COL.billNo.width}>
+      </NoWrapTd>
+      <NoWrapTd $width={COL.billNo.width}>
         <div>{bill.investBillNo || bill.EstBillNo}</div>
 
         {/* Edit badge — only show pending for Cash bills */}
@@ -1352,13 +1354,14 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
               💸 Refund Pending
             </span>
           )}
-      </StickyTd>
-      <StickyTd $left={COL.uhid.left} $width={COL.uhid.width}>
+      </NoWrapTd>
+      <NoWrapTd $width={COL.uhid.width}>
         {bill.uhid}
-      </StickyTd>
-      <StickyTd $left={COL.ipNo.left} $width={COL.ipNo.width}>
+      </NoWrapTd>
+      <NoWrapTd $width={COL.ipNo.width}>
         {bill.ipNumber}
-      </StickyTd>
+      </NoWrapTd>
+      {/* ── Frozen Patient Name column ── */}
       <StickyTd
         $left={COL.patientName.left}
         $width={COL.patientName.width}
@@ -1439,7 +1442,7 @@ const BillRow = memo(function BillRow({ bill, index, onOpenActions }) {
         })()}
       </Td>
       <Td>{bill.doctorName}</Td>
-      <Td>{bill.created_by}</Td>
+      <Td>{bill.created_by_name || bill.created_by || "—"}</Td>
       <Td>
         {bill.history && bill.history.length > 0
           ? bill.history[bill.history.length - 1].modified_by || "—"
@@ -2171,7 +2174,7 @@ const BillsReport = () => {
           "Payment Mode": mode,
           "Payment Details": bText || mode,
           Doctor: bill.doctorName || bill.doctor || "",
-          "Billed By": bill.created_by || "",
+          "Billed By": bill.created_by_name || bill.created_by || "",
           Status: getBillStatus(bill),
         };
       });
@@ -2753,25 +2756,23 @@ const BillsReport = () => {
             <table>
               <thead>
                 <tr>
-                  {/* ── Frozen header cells ── */}
-                  <StickyTh $left={COL.slNo.left} $width={COL.slNo.width}>
+                  {/* ── Scrollable left header cells ── */}
+                  <ScrollableTh style={{ minWidth: COL.slNo.width }}>
                     Sl.No
-                  </StickyTh>
-                  <StickyTh
-                    $left={COL.dateTime.left}
-                    $width={COL.dateTime.width}
-                  >
+                  </ScrollableTh>
+                  <ScrollableTh style={{ minWidth: COL.dateTime.width }}>
                     Date / Time
-                  </StickyTh>
-                  <StickyTh $left={COL.billNo.left} $width={COL.billNo.width}>
+                  </ScrollableTh>
+                  <ScrollableTh style={{ minWidth: COL.billNo.width }}>
                     Bill No
-                  </StickyTh>
-                  <StickyTh $left={COL.uhid.left} $width={COL.uhid.width}>
+                  </ScrollableTh>
+                  <ScrollableTh style={{ minWidth: COL.uhid.width }}>
                     UHID No
-                  </StickyTh>
-                  <StickyTh $left={COL.ipNo.left} $width={COL.ipNo.width}>
+                  </ScrollableTh>
+                  <ScrollableTh style={{ minWidth: COL.ipNo.width }}>
                     IP No
-                  </StickyTh>
+                  </ScrollableTh>
+                  {/* ── Frozen Patient Name header cell ── */}
                   <StickyTh
                     $left={COL.patientName.left}
                     $width={COL.patientName.width}
@@ -2827,41 +2828,13 @@ const BillsReport = () => {
               </tbody>
               <tfoot>
                 <tr style={{ background: "#f8fafc", fontWeight: "bold" }}>
-                  <StickyTd
-                    $left={COL.slNo.left}
-                    $width={COL.slNo.width}
-                    style={{ background: "#f8fafc", fontWeight: 700 }}
-                  >
+                  <Td style={{ background: "#f8fafc", fontWeight: 700 }}>
                     Total
-                  </StickyTd>
-                  <StickyTd
-                    $left={COL.dateTime.left}
-                    $width={COL.dateTime.width}
-                    style={{ background: "#f8fafc" }}
-                  >
-                    —
-                  </StickyTd>
-                  <StickyTd
-                    $left={COL.billNo.left}
-                    $width={COL.billNo.width}
-                    style={{ background: "#f8fafc" }}
-                  >
-                    —
-                  </StickyTd>
-                  <StickyTd
-                    $left={COL.uhid.left}
-                    $width={COL.uhid.width}
-                    style={{ background: "#f8fafc" }}
-                  >
-                    —
-                  </StickyTd>
-                  <StickyTd
-                    $left={COL.ipNo.left}
-                    $width={COL.ipNo.width}
-                    style={{ background: "#f8fafc" }}
-                  >
-                    —
-                  </StickyTd>
+                  </Td>
+                  <Td style={{ background: "#f8fafc" }}>—</Td>
+                  <Td style={{ background: "#f8fafc" }}>—</Td>
+                  <Td style={{ background: "#f8fafc" }}>—</Td>
+                  <Td style={{ background: "#f8fafc" }}>—</Td>
                   <StickyTd
                     $left={COL.patientName.left}
                     $width={COL.patientName.width}

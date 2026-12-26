@@ -406,6 +406,7 @@ const VelavanItemList = () => {
   const [categoryFilter, setCategoryFilter] = useState("ALL"); // ALL | DRUG | IMPLANT | UNCATEGORIZED
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState({});
+  const [categories, setCategories] = useState([]);
 
   // History modal state
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -426,7 +427,7 @@ const VelavanItemList = () => {
     injectPrintStyles();
   }, []);
 
-  // ── Fetch items ────────────────────────────────────────────────────────────
+  // ── Fetch items & categories ──────────────────────────────────────────────
   const fetchItems = async () => {
     try {
       const listRes = await apiRequest(`${HMSURL}velavan_get_items/`, "GET");
@@ -438,8 +439,20 @@ const VelavanItemList = () => {
     }
   };
 
+  const fetchCategories = async () => {
+    try {
+      const res = await apiRequest(`${HMSURL}velavan_categories/`, "GET");
+      if (res.success && Array.isArray(res.data?.data)) {
+        setCategories(res.data.data);
+      }
+    } catch (err) {
+      console.error("Fetch categories error", err);
+    }
+  };
+
   useEffect(() => {
     fetchItems();
+    fetchCategories();
   }, []); // eslint-disable-line
 
   // ── Combined filter: search + category + alphabetical sort ────────────────
@@ -906,8 +919,19 @@ const VelavanItemList = () => {
                           }}
                         >
                           <option value="">Select</option>
-                          <option value="DRUG">DRUG</option>
-                          <option value="IMPLANT">IMPLANT</option>
+                          {categories.map((cat) => (
+                            <option key={cat.category_id} value={cat.category_name}>
+                              {cat.category_name}
+                            </option>
+                          ))}
+                          {form.category &&
+                            !categories.some(
+                              (cat) => cat.category_name === form.category,
+                            ) && (
+                              <option value={form.category}>
+                                {form.category}
+                              </option>
+                            )}
                         </select>
                       ) : (
                         <CategoryBadge cat={item.category}>
