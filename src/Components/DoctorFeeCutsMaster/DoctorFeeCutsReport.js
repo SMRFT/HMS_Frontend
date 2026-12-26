@@ -135,8 +135,8 @@ const DoctorFeeCutsReport = () => {
         const printWindow = window.open('', '_blank');
         
         const doctorSectionsHtml = doctorwiseReports.map(doc => `
-            <div style="margin-bottom: 25px; page-break-inside: avoid;">
-                <div style="background: #f1f5f9; padding: 10px 14px; border-left: 5px solid #0f766e; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: bold; margin-bottom: 10px;">
+            <div style="margin-bottom: 18px;">
+                <div style="background: #f1f5f9; padding: 8px 12px; border-left: 5px solid #0f766e; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; font-weight: bold; margin-bottom: 6px; page-break-after: avoid; break-after: avoid;">
                     <div>
                         <span>👨‍⚕️ ${doc.doctor_name}</span> 
                         <span style="color: #64748b; font-size: 12px; font-weight: normal; margin-left: 8px;">(ID: ${doc.doctor_id})</span>
@@ -146,7 +146,7 @@ const DoctorFeeCutsReport = () => {
                         <span style="color: #166534; font-weight: bold;">Total Approved: ₹${parseFloat(doc.total_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                     </div>
                 </div>
-                <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <table class="report-table" style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
                     <thead>
                         <tr style="background: #f8fafc; text-align: left; color: #334155;">
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1;">Date</th>
@@ -154,10 +154,9 @@ const DoctorFeeCutsReport = () => {
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1;">IP Number</th>
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1;">Company / Insurance</th>
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1;">Role</th>
-                            <th style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">Billed Fee</th>
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">Requested Fee</th>
                             <th style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">Approved Fee</th>
-                            <th style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">Status</th>
+                            <th style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">Approved By</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -168,27 +167,14 @@ const DoctorFeeCutsReport = () => {
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.ip_number}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.company_name}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.role}</td>
-                                <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right;">₹${parseFloat(p.billed_fee || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right;">₹${parseFloat(p.requested_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: bold; color: #166534;">₹${parseFloat(p.approved_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                                <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center;">
-                                    <span style="padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; background: ${p.status === 'Approved' ? '#dcfce7' : '#fef3c7'}; color: ${p.status === 'Approved' ? '#166534' : '#92400e'};">
-                                        ${p.status || 'Pending'}
-                                    </span>
-                                    ${(p.approved_by_name || (p.approved_by && p.approved_by !== '-' ? p.approved_by : '')) ? `<div style="margin-top:3px; font-size:10px; color:#475569;">By: <strong style="color:#166534;">${p.approved_by_name || p.approved_by}</strong></div>` : ''}
+                                <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: 600; color: #166534;">
+                                    ${p.approved_by_name || (p.approved_by && p.approved_by !== '-' ? p.approved_by : '-')}
                                 </td>
                             </tr>
                         `).join('')}
                     </tbody>
-                    <tfoot>
-                        <tr style="background: #f1f5f9; font-weight: bold; border-top: 2px solid #cbd5e1;">
-                            <td colspan="5" style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">Doctor Subtotal:</td>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">₹${parseFloat(doc.total_billed || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">₹${parseFloat(doc.total_requested || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; color: #166534;">₹${parseFloat(doc.total_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                            <td style="padding: 6px 8px; border: 1px solid #cbd5e1;"></td>
-                        </tr>
-                    </tfoot>
                 </table>
             </div>
         `).join('');
@@ -198,12 +184,16 @@ const DoctorFeeCutsReport = () => {
                 <head>
                     <title>Doctor Fee Cuts Report (${fromDate} to ${toDate})</title>
                     <style>
-                        body { font-family: sans-serif; padding: 30px; color: #1e293b; }
-                        .header { text-align: center; border-bottom: 2px solid #0f766e; margin-bottom: 20px; padding-bottom: 10px; }
-                        .meta-info { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; color: #475569; background: #f8fafc; padding: 10px; border-radius: 6px; }
-                        .summary-box { display: flex; justify-content: space-around; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px; margin-bottom: 25px; }
+                        @page { size: A4; margin: 10mm; }
+                        * { box-sizing: border-box; }
+                        body { font-family: sans-serif; padding: 16px 20px; margin: 0; color: #1e293b; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                        .header { text-align: center; border-bottom: 2px solid #0f766e; margin-bottom: 14px; padding-bottom: 8px; }
+                        .meta-info { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 12.5px; color: #475569; background: #f8fafc; padding: 8px 10px; border-radius: 6px; }
+                        .summary-box { display: flex; justify-content: space-around; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px; border-radius: 8px; margin-bottom: 18px; }
                         .sum-item { text-align: center; }
-                        .sum-val { font-size: 16px; font-weight: bold; color: #166534; }
+                        .sum-val { font-size: 15px; font-weight: bold; color: #166534; }
+                        .report-table thead { display: table-header-group; }
+                        .report-table tr { page-break-inside: avoid; break-inside: avoid; }
                     </style>
                 </head>
                 <body>
@@ -239,7 +229,7 @@ const DoctorFeeCutsReport = () => {
 
                     ${doctorSectionsHtml || '<p style="text-align:center; color:#94a3b8;">No doctor fee cuts records found for selected criteria.</p>'}
 
-                    <div style="margin-top: 60px; display: flex; justify-content: space-between; font-size: 13px; color: #64748b;">
+                    <div style="margin-top: 40px; display: flex; justify-content: space-between; font-size: 13px; color: #64748b; page-break-inside: avoid; break-inside: avoid;">
                         <div>Prepared By: ____________</div>
                         <div>Verified By: ____________</div>
                         <div>Authorized Signatory: ____________</div>
@@ -349,14 +339,6 @@ const DoctorFeeCutsReport = () => {
             render: text => <Tag color="cyan" style={{ fontWeight: 600 }}>{text}</Tag>
         },
         {
-            title: "Billed Fee (₹)",
-            dataIndex: "billed_fee",
-            key: "billed_fee",
-            align: 'right',
-            width: 130,
-            render: val => <span style={{ fontWeight: 600, color: '#475569' }}>₹{parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-        },
-        {
             title: "Requested Amount (₹)",
             dataIndex: "requested_amount",
             key: "requested_amount",
@@ -373,24 +355,16 @@ const DoctorFeeCutsReport = () => {
             render: val => <span style={{ fontWeight: 700, color: '#166534', fontSize: '0.9rem' }}>₹{parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
         },
         {
-            title: "Status",
-            dataIndex: "status",
-            key: "status",
+            title: "Approved By",
+            key: "approved_by",
             align: 'center',
-            width: 170,
-            render: (status, record) => {
-                const appBy = record.approved_by_name || (record.approved_by && record.approved_by !== '-' ? record.approved_by : '');
+            width: 190,
+            render: (text, record) => {
+                const appBy = record.approved_by_name || (record.approved_by && record.approved_by !== '-' ? record.approved_by : '-');
                 return (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                        <Tag color={status === 'Approved' ? 'green' : status === 'Requested' ? 'orange' : 'default'} style={{ fontWeight: 700, margin: 0 }}>
-                            {status || 'Pending'}
-                        </Tag>
-                        {appBy && (
-                            <div style={{ fontSize: '0.7rem', color: '#475569', lineHeight: 1.25 }}>
-                                Approved by: <strong style={{ color: '#15803d' }}>{appBy}</strong>
-                            </div>
-                        )}
-                    </div>
+                    <span style={{ fontWeight: 600, color: '#15803d', fontSize: '0.82rem' }}>
+                        {appBy}
+                    </span>
                 );
             }
         }
@@ -577,26 +551,6 @@ const DoctorFeeCutsReport = () => {
                                 rowKey={(r, idx) => `${r.ip_number}_${r.role}_${idx}`}
                                 pagination={false}
                                 size="small"
-                                summary={() => (
-                                    <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 700 }}>
-                                        <Table.Summary.Cell index={0} colSpan={4}>
-                                            <span style={{ color: '#475569' }}>Doctor Total ({doc.doctor_name}):</span>
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={4}>
-                                            <Tag color="cyan" style={{ fontWeight: 700 }}>{doc.patient_count} Records</Tag>
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={5} align="right">
-                                            <span style={{ color: '#2563eb' }}>₹{parseFloat(doc.total_billed || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={6} align="right">
-                                            <span style={{ color: '#0284c7' }}>₹{parseFloat(doc.total_requested || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={7} align="right">
-                                            <span style={{ color: '#166534', fontSize: '0.95rem' }}>₹{parseFloat(doc.total_approved || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                                        </Table.Summary.Cell>
-                                        <Table.Summary.Cell index={8} />
-                                    </Table.Summary.Row>
-                                )}
                             />
                         </DoctorCard>
                     ))
