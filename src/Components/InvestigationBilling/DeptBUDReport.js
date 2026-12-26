@@ -775,6 +775,7 @@ const FIELD_LABELS = {
   EstBillNo: "Estimate Bill No",
   investBillDate: "Bill Date & Time",
   doctor: "Doctor / Consultant",
+  referredBy: "Referred By",
   paymentMethod: "Payment Method",
   discount: "Discount (₹)",
   concession: "Concession (₹)",
@@ -843,7 +844,29 @@ const getEditedBy = (bill) => {
   };
 };
 
-const renderVal = (v, isNew) => {
+const resolveChangePair = (bill, key, changeVal) => {
+  const isOldNewObj =
+    changeVal &&
+    typeof changeVal === "object" &&
+    !Array.isArray(changeVal) &&
+    ("old" in changeVal || "new" in changeVal);
+  const oldVal = isOldNewObj
+    ? (changeVal.old_name ?? changeVal.old)
+    : changeVal;
+  let newVal;
+  if (isOldNewObj) {
+    newVal = changeVal.new_name ?? changeVal.new;
+  } else if (key === "doctor") {
+    newVal = bill.doctorName || bill[key];
+  } else if (key === "referredBy") {
+    newVal = bill.referredByName || bill[key];
+  } else {
+    newVal = bill[key];
+  }
+  return { oldVal, newVal };
+};
+
+const renderVal = (v, isNew, fieldKey) => {
   if (
     v === null ||
     v === undefined ||
@@ -877,7 +900,12 @@ const renderVal = (v, isNew) => {
   }
 
   // If comma-separated tests string for item
-  if (typeof v === "string" && v.includes(",") && !v.includes("T")) {
+  if (
+    (fieldKey === "item" || fieldKey === "items") &&
+    typeof v === "string" &&
+    v.includes(",") &&
+    !v.includes("T")
+  ) {
     const parts = v.split(",").map((s) => s.trim()).filter(Boolean);
     if (parts.length > 1) {
       return (
@@ -1463,13 +1491,11 @@ const DeptBUDReport = () => {
                   </thead>
                   <tbody>
                     {changeEntries.map(([key, changeVal]) => {
-                      const isOldNewObj =
-                        changeVal &&
-                        typeof changeVal === "object" &&
-                        !Array.isArray(changeVal) &&
-                        ("old" in changeVal || "new" in changeVal);
-                      const oldVal = isOldNewObj ? changeVal.old : changeVal;
-                      const newVal = isOldNewObj ? changeVal.new : bill[key];
+                      const { oldVal, newVal } = resolveChangePair(
+                        bill,
+                        key,
+                        changeVal,
+                      );
                       return (
                         <tr key={key}>
                           <td
@@ -1481,10 +1507,10 @@ const DeptBUDReport = () => {
                             {formatFieldName(key)}
                           </td>
                           <td style={{ background: "#fffafb" }}>
-                            <DiffBox>{renderVal(oldVal, false)}</DiffBox>
+                            <DiffBox>{renderVal(oldVal, false, key)}</DiffBox>
                           </td>
                           <td style={{ background: "#fcfdfc" }}>
-                            <DiffBox>{renderVal(newVal, true)}</DiffBox>
+                            <DiffBox>{renderVal(newVal, true, key)}</DiffBox>
                           </td>
                         </tr>
                       );
@@ -1495,13 +1521,11 @@ const DeptBUDReport = () => {
 
               <MobileChangesWrap>
                 {changeEntries.map(([key, changeVal]) => {
-                  const isOldNewObj =
-                    changeVal &&
-                    typeof changeVal === "object" &&
-                    !Array.isArray(changeVal) &&
-                    ("old" in changeVal || "new" in changeVal);
-                  const oldVal = isOldNewObj ? changeVal.old : changeVal;
-                  const newVal = isOldNewObj ? changeVal.new : bill[key];
+                  const { oldVal, newVal } = resolveChangePair(
+                    bill,
+                    key,
+                    changeVal,
+                  );
                   return (
                     <MobileDiffCard key={key}>
                       <MobileDiffField>{formatFieldName(key)}</MobileDiffField>
@@ -1511,7 +1535,7 @@ const DeptBUDReport = () => {
                             ? "Before Deletion"
                             : "Previous Value"}
                         </span>
-                        <DiffBox>{renderVal(oldVal, false)}</DiffBox>
+                        <DiffBox>{renderVal(oldVal, false, key)}</DiffBox>
                       </MobileDiffRow>
                       <MobileDiffRow $isNew={true}>
                         <span className="diff-tag">
@@ -1519,7 +1543,7 @@ const DeptBUDReport = () => {
                             ? "Deletion Status"
                             : "Updated Value"}
                         </span>
-                        <DiffBox>{renderVal(newVal, true)}</DiffBox>
+                        <DiffBox>{renderVal(newVal, true, key)}</DiffBox>
                       </MobileDiffRow>
                     </MobileDiffCard>
                   );
