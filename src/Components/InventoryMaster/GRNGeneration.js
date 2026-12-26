@@ -1945,6 +1945,8 @@ const GRNGeneration = () => {
       const f = TAX_RATES.find(t => t.label === value)
       const rateVal = f ? f.rate : 0
       u.purchase_tax_rate = String(rateVal)
+      u.selling_tax_label = value
+      u.selling_tax_rate = String(rateVal)
       if (rateVal !== 5) {
         setGstConfirmInfo({ field: "purchase_tax_label", rateField: "purchase_tax_rate", label: value, rate: rateVal, taxType: "Purchase Tax" })
       }
@@ -3424,7 +3426,10 @@ const GRNGeneration = () => {
             const reverted = {
               ...curItem,
               [gstConfirmInfo.field]: "RATE OF 5%",
-              [gstConfirmInfo.rateField]: "5"
+              [gstConfirmInfo.rateField]: "5",
+              ...(gstConfirmInfo.field === "purchase_tax_label"
+                ? { selling_tax_label: "RATE OF 5%", selling_tax_rate: "5" }
+                : {})
             }
             setCurItem(recalcItem(reverted, gstConfirmInfo.field))
           }
