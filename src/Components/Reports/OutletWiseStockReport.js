@@ -195,8 +195,6 @@ const OutletWiseStockReport = () => {
             'CATEGORY': item.category,
             'STOCK': item.stock,
             'MRP (₹)': item.mrp,
-            'SALES VALUE (₹)': item.sales_value,
-            'PURCHASE VALUE (₹)': item.purchase_value,
             'BATCHES COUNT': (item.batches || []).length
         }));
 
@@ -352,7 +350,7 @@ const OutletWiseStockReport = () => {
                 <th style="width: 75px;" class="text-right">STOCK</th>
                 <th style="width: 80px;" class="text-right">MRP</th>
                 <th style="width: 105px;" class="text-right">SALES VALUE</th>
-                <th style="width: 110px;" class="text-right">PURCHASE VALUE</th>
+                <th style="width: 110px;" class="text-right">MRP</th>
             </tr>
         </thead>
         <tbody>
@@ -362,16 +360,12 @@ const OutletWiseStockReport = () => {
                     <td class="text-left" style="font-weight: 600;">${item.item_name}</td>
                     <td class="text-right" style="font-weight: 700;">${item.stock}</td>
                     <td class="text-right">${fmt(item.mrp)}</td>
-                    <td class="text-right">${fmt(item.sales_value)}</td>
-                    <td class="text-right">${fmt(item.purchase_value)}</td>
                 </tr>
             `).join('')}
             <tr class="total-row">
                 <td colspan="2" class="text-left" style="padding-left: 10px;">TOTAL SUMMARY (${filteredItems.length} ITEMS)</td>
                 <td class="text-right">${filteredItems.reduce((acc, curr) => acc + curr.stock, 0)}</td>
                 <td class="text-right">-</td>
-                <td class="text-right">${fmt(filteredItems.reduce((acc, curr) => acc + curr.sales_value, 0))}</td>
-                <td class="text-right">${fmt(filteredItems.reduce((acc, curr) => acc + curr.purchase_value, 0))}</td>
             </tr>
         </tbody>
     </table>
@@ -401,6 +395,120 @@ const OutletWiseStockReport = () => {
         const printDoc = iframe.contentWindow.document;
         printDoc.open();
         printDoc.write(printHtml);
+        printDoc.close();
+    };
+
+    const handleAuditPrint = () => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const auditItems = filteredItems.filter(item => {
+            const batches = item.batches || [];
+            if (batches.length === 0) return true;
+            // Exclude items whose batches are all expired
+            return batches.some(b => {
+                const exp = String(b.expiry_date || "").trim().slice(0, 10);
+                return !exp || exp === "-" || exp > todayStr;
+            });
+        });
+
+        if (!auditItems.length) {
+            alert("No non-expired items available to print for audit.");
+            return;
+        }
+
+        const outletObj = outlets.find(o => o.code === selectedOutlet);
+        const outletLabel = outletObj ? outletObj.name : selectedOutlet;
+        const nowStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const totalPurchaseCost = auditItems.reduce((acc, curr) => acc + (Number(curr.purchase_value) || 0), 0);
+        const totalMrpValue = auditItems.reduce((acc, curr) => acc + ((Number(curr.mrp) || 0) * (Number(curr.stock) || 0)), 0);
+
+        const rowsHtml = auditItems.map((item, idx) => `
+            <tr>
+                <td class="text-center">${idx + 1}</td>
+                <td class="text-center">${item.item_id || '-'}</td>
+                <td class="text-left" style="font-weight: 600;">${item.item_name}</td>
+                <td class="text-right" style="font-weight: 700;">${item.stock}</td>
+                <td></td>
+                <td></td>
+                <td></td>
+            </tr>
+        `).join('');
+
+        const auditHtml = `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Stock Audit Sheet - ${outletLabel}</title>
+    <style>
+        @page { size: A4 portrait; margin: 8mm; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #000; margin: 0; padding: 0; font-size: 9px; }
+        .header-wrap { text-align: center; margin-bottom: 5px; border-bottom: 1.5px solid #000; padding-bottom: 4px; }
+        .hosp-name { font-size: 13px; font-weight: 800; }
+        .report-title { font-size: 11px; font-weight: 700; margin-top: 2px; }
+        .meta-bar { display: flex; justify-content: space-between; font-size: 9px; margin-top: 4px; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        tr { page-break-inside: avoid; break-inside: avoid; }
+        th { border: 1px solid #000; background: #f1f5f9; padding: 3.5px 5px; font-weight: 700; font-size: 8.5px; }
+        td { border: 1px solid #64748b; padding: 2.5px 5px; font-size: 8.5px; height: 14px; }
+        .text-left { text-align: left; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+    </style>
+</head>
+<body>
+    <table>
+        <thead>
+            <tr>
+                <th colspan="7" style="background: #fff; border: none; padding: 0 0 4px 0;">
+                    <div class="header-wrap">
+                        <div class="hosp-name">SHANMUGA HOSPITAL LIMITED</div>
+                        <div class="report-title">STOCK AUDIT SHEET &mdash; ${outletLabel} (${selectedOutlet})</div>
+                        <div class="meta-bar">
+                            <span><strong>Date:</strong> ${nowStr} (${auditItems.length} Items)</span>
+                            <span><strong>Total Purchase Cost:</strong> ₹ ${fmt(totalPurchaseCost)}</span>
+                            <span><strong>Total MRP Value:</strong> ₹ ${fmt(totalMrpValue)}</span>
+                        </div>
+                    </div>
+                </th>
+            </tr>
+            <tr>
+                <th style="width: 36px;" class="text-center">S.No</th>
+                <th style="width: 65px;" class="text-center">Item ID</th>
+                <th class="text-left">Item Name</th>
+                <th style="width: 75px;" class="text-right">System Stock</th>
+                <th style="width: 85px;" class="text-center">Current Stock</th>
+                <th style="width: 75px;" class="text-center">Difference</th>
+                <th style="width: 85px;" class="text-center">Expiry Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            ${rowsHtml}
+        </tbody>
+    </table>
+    <script>
+        window.onload = function() {
+            setTimeout(function() {
+                window.focus();
+                window.print();
+                setTimeout(function() { if (window.frameElement) window.frameElement.remove(); }, 1000);
+            }, 400);
+        }
+    </script>
+</body>
+</html>`;
+
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+        const printDoc = iframe.contentWindow.document;
+        printDoc.open();
+        printDoc.write(auditHtml);
         printDoc.close();
     };
 
@@ -442,12 +550,30 @@ const OutletWiseStockReport = () => {
                                 Outlet Wise Stock Listing
                             </h2>
                             <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                                Current live stock listing with Stock Qty, MRP, Sales Value, and Purchase Value.
+                                Current live stock listing with Stock Qty and MRP.
                             </div>
                         </div>
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Button 
+                            onClick={handleAuditPrint}
+                            style={{ 
+                                background: '#7c3aed', 
+                                color: '#ffffff', 
+                                border: 'none', 
+                                display: 'flex', 
+                                alignItems: 'center', 
+                                gap: '6px',
+                                padding: '8px 14px',
+                                borderRadius: '6px',
+                                fontWeight: '600',
+                                fontSize: '12px',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <Printer size={15} /> Audit Print
+                        </Button>
                         <Button 
                             onClick={handlePrint}
                             style={{ 
@@ -557,33 +683,15 @@ const OutletWiseStockReport = () => {
                         gap: '14px',
                         boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
                     }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#f0fdfa', color: '#0d9488', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#f5f3ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <DollarSign size={20} />
                         </div>
                         <div>
-                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase' }}>Total Sales Value</div>
-                            <div style={{ fontSize: '20px', fontWeight: '800', color: '#0d9488' }}>₹ {fmt(summary.total_sales_value)}</div>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase' }}>Total MRP Value</div>
+                            <div style={{ fontSize: '20px', fontWeight: '800', color: '#7c3aed' }}>₹ {fmt(filteredItems.reduce((acc, curr) => acc + ((Number(curr.mrp) || 0) * (Number(curr.stock) || 0)), 0))}</div>
                         </div>
                     </div>
 
-                    <div style={{
-                        background: '#ffffff',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '8px',
-                        padding: '14px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '14px',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
-                    }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Layers size={20} />
-                        </div>
-                        <div>
-                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase' }}>Total Purchase Value</div>
-                            <div style={{ fontSize: '20px', fontWeight: '800', color: '#b45309' }}>₹ {fmt(summary.total_purchase_value)}</div>
-                        </div>
-                    </div>
                 </div>
 
                 {/* Filters & Controls */}
@@ -640,6 +748,7 @@ const OutletWiseStockReport = () => {
                             <option value="in_stock">In Stock (&gt; 0)</option>
                             <option value="all">All Items</option>
                             <option value="zero_stock">Zero Stock</option>
+                            <option value="expired">Expired Medicine</option>
                         </Select>
                     </div>
 
@@ -696,22 +805,6 @@ const OutletWiseStockReport = () => {
                                         MRP <ArrowUpDown size={12} color="#94a3b8" />
                                     </div>
                                 </Th>
-                                <Th 
-                                    onClick={() => handleSort('sales_value')}
-                                    style={{ textAlign: 'right', width: '120px', fontSize: '11px', cursor: 'pointer', userSelect: 'none' }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
-                                        SALES VALUE <ArrowUpDown size={12} color="#94a3b8" />
-                                    </div>
-                                </Th>
-                                <Th 
-                                    onClick={() => handleSort('purchase_value')}
-                                    style={{ textAlign: 'right', width: '130px', fontSize: '11px', cursor: 'pointer', userSelect: 'none' }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
-                                        PURCHASE VALUE <ArrowUpDown size={12} color="#94a3b8" />
-                                    </div>
-                                </Th>
                                 <Th style={{ width: '40px', textAlign: 'center' }}></Th>
                             </Tr>
                         </thead>
@@ -765,12 +858,6 @@ const OutletWiseStockReport = () => {
                                                 <Td style={{ textAlign: 'right', fontSize: '12px', color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
                                                     {fmt(item.mrp)}
                                                 </Td>
-                                                <Td style={{ textAlign: 'right', fontWeight: '700', fontSize: '12.5px', color: '#0d9488', fontVariantNumeric: 'tabular-nums' }}>
-                                                    {fmt(item.sales_value)}
-                                                </Td>
-                                                <Td style={{ textAlign: 'right', fontWeight: '700', fontSize: '12.5px', color: '#b45309', fontVariantNumeric: 'tabular-nums' }}>
-                                                    {fmt(item.purchase_value)}
-                                                </Td>
                                                 <Td style={{ textAlign: 'center' }}>
                                                     {batchList.length > 0 && (
                                                         <button 
@@ -800,9 +887,6 @@ const OutletWiseStockReport = () => {
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>Stock Qty</th>
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>MRP (₹)</th>
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>Selling Price (₹)</th>
-                                                                        <th style={{ padding: '6px 10px', textAlign: 'right' }}>Purchase Cost (₹)</th>
-                                                                        <th style={{ padding: '6px 10px', textAlign: 'right' }}>Sales Val (₹)</th>
-                                                                        <th style={{ padding: '6px 10px', textAlign: 'right' }}>Purchase Val (₹)</th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
@@ -813,9 +897,6 @@ const OutletWiseStockReport = () => {
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: '700' }}>{b.stock}</td>
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right' }}>{fmt(b.mrp)}</td>
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right' }}>{fmt(b.selling_price)}</td>
-                                                                            <td style={{ padding: '5px 10px', textAlign: 'right' }}>{fmt(b.purchase_cost)}</td>
-                                                                            <td style={{ padding: '5px 10px', textAlign: 'right', color: '#0d9488', fontWeight: '600' }}>{fmt(b.sales_value)}</td>
-                                                                            <td style={{ padding: '5px 10px', textAlign: 'right', color: '#b45309', fontWeight: '600' }}>{fmt(b.purchase_value)}</td>
                                                                         </tr>
                                                                     ))}
                                                                 </tbody>

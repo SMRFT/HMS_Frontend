@@ -1393,7 +1393,7 @@ export default function WardReturnApprovals() {
         <ModalBackdrop onClick={() => setSelectedViewItem(null)}>
           <ModalContent $maxWidth="980px" onClick={(e) => e.stopPropagation()}>
             <ModalHeader>
-              <h3>Returned Items Details ({formatBillNo(selectedViewItem.ward_return_bill_no) || "Return"})</h3>
+              <h3>Returned Items Details</h3>
               <button onClick={() => setSelectedViewItem(null)}>✕</button>
             </ModalHeader>
 
