@@ -330,7 +330,9 @@ export default function IntentDepartmentAssignmentTab({
     try {
       const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-department-approval/`;
       const res = await apiRequest(url, "GET");
-      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      const list = Array.isArray(res?.data?.data)
+        ? res.data.data
+        : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
       setConfiguredAssignments(list);
     } catch (err) {
       console.warn("Could not fetch configured department assignments:", err);
@@ -349,7 +351,7 @@ export default function IntentDepartmentAssignmentTab({
           setLoading(true);
           const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-department-approval/${selectedEmployee.employeeId}/`;
           const res = await apiRequest(url, "GET");
-          const data = res?.data || res || {};
+          const data = res?.data?.data || res?.data || res || {};
           const depts = data.departments || [];
           setSelectedDepts(Array.isArray(depts) ? [...depts] : []);
         } catch (err) {
