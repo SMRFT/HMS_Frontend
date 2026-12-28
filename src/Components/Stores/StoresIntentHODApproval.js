@@ -478,7 +478,7 @@ export default function StoresIntentHODApproval() {
       try {
         const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-department-approval/${loggedInEmpId}/`;
         const res = await apiRequest(url, "GET");
-        const doc = res?.data || res || {};
+        const doc = res?.data?.data || res?.data || res || {};
         const depts = doc.departments || [];
         setAssignedDeptCodes(Array.isArray(depts) ? depts : []);
       } catch (err) {
