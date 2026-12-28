@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
-    Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty, Tooltip
+    Table, Button, Select, Input, message, Row, Col, Card, Checkbox, Pagination, Spin, Empty, Tooltip, Popover
 } from "antd";
 import {
     FaSearch, FaShieldAlt, FaCheck, FaSync, FaPrint, FaSave, FaUserMd, FaEdit, FaClock, FaPaperPlane, FaCheckCircle
@@ -151,6 +151,7 @@ const DoctorFeeCuts = () => {
     const [loading, setLoading] = useState(false);
     const [savingIp, setSavingIp] = useState(null);
     const [approvingIp, setApprovingIp] = useState(null);
+    const [expandedDiagIps, setExpandedDiagIps] = useState({});
     const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 992 : false));
     const [mobilePage, setMobilePage] = useState(1);
     const [mobilePageSize, setMobilePageSize] = useState(10);
@@ -185,11 +186,16 @@ const DoctorFeeCuts = () => {
     }, [admittedPatients]);
 
     const filteredPatients = useMemo(() => {
-        if (!filterStatus || filterStatus === "ALL") {
-            return admittedPatients;
-        }
-        const target = filterStatus.toLowerCase();
-        return admittedPatients.filter(r => String(r.status || "Pending").trim().toLowerCase() === target);
+        const list = (!filterStatus || filterStatus === "ALL")
+            ? admittedPatients
+            : admittedPatients.filter(r => String(r.status || "Pending").trim().toLowerCase() === filterStatus.toLowerCase());
+        return [...list].sort((a, b) => {
+            const nameA = String(a.patient_name || "").trim();
+            const nameB = String(b.patient_name || "").trim();
+            const cmp = nameA.localeCompare(nameB, undefined, { sensitivity: "base" });
+            if (cmp !== 0) return cmp;
+            return String(a.ipNumber || "").localeCompare(String(b.ipNumber || ""), undefined, { sensitivity: "base" });
+        });
     }, [admittedPatients, filterStatus]);
 
     useEffect(() => {
@@ -329,7 +335,7 @@ const DoctorFeeCuts = () => {
                     const breakdown = p.doctor_breakdown || [];
                     const updatedBreakdown = breakdown.map(doc => ({
                         ...doc,
-                        approved_amount: checked ? doc.requested_amount : doc.approved_amount
+                        approved_amount: checked ? (doc.requested_amount === "" || doc.requested_amount === undefined ? 0 : doc.requested_amount) : doc.approved_amount
                     }));
                     const sumApp = updatedBreakdown.reduce((sum, d) => sum + (parseFloat(d.approved_amount || 0)), 0);
 
@@ -337,7 +343,7 @@ const DoctorFeeCuts = () => {
                         ...p,
                         same_as_requested: checked,
                         doctor_breakdown: updatedBreakdown,
-                        doctor_fee_approved: checked ? p.doctor_fee_requested : sumApp
+                        doctor_fee_approved: checked ? (p.doctor_fee_requested === "" || p.doctor_fee_requested === undefined ? 0 : p.doctor_fee_requested) : sumApp
                     };
                 }
                 return p;
@@ -393,33 +399,57 @@ const DoctorFeeCuts = () => {
 
     // Approve Doctor Fee Cut
     const handleApprove = async (record) => {
-        // Validation: Ensure approved amounts are entered and > 0 for each doctor
         const breakdown = record.doctor_breakdown || [];
-        let invalidApproved = false;
+        let invalidNegative = false;
 
-        if (breakdown.length > 0) {
-            for (const doc of breakdown) {
-                const val = parseFloat(doc.approved_amount);
-                if (doc.approved_amount === undefined || doc.approved_amount === null || doc.approved_amount === "" || isNaN(val) || val <= 0) {
-                    invalidApproved = true;
-                    break;
-                }
-            }
-        } else {
-            const val = parseFloat(record.doctor_fee_approved);
-            if (record.doctor_fee_approved === undefined || record.doctor_fee_approved === null || record.doctor_fee_approved === "" || isNaN(val) || val <= 0) {
-                invalidApproved = true;
-            }
+        const normalizeVal = (raw) => {
+            if (raw === undefined || raw === null || raw === "") return 0;
+            const parsed = parseFloat(raw);
+            return isNaN(parsed) ? 0 : parsed;
+        };
+
+        const normalizedBreakdown = breakdown.map(doc => {
+            const val = normalizeVal(doc.approved_amount);
+            if (val < 0) invalidNegative = true;
+            return { ...doc, approved_amount: val };
+        });
+
+        const normalizedTotalApproved = normalizedBreakdown.length > 0
+            ? normalizedBreakdown.reduce((sum, d) => sum + d.approved_amount, 0)
+            : normalizeVal(record.doctor_fee_approved);
+
+        if (normalizedTotalApproved < 0) {
+            invalidNegative = true;
         }
 
-        if (invalidApproved) {
+        if (invalidNegative) {
             Swal.fire({
                 icon: "warning",
                 title: "Invalid Approved Amount",
-                text: "Approved amount must be greater than 0 for each doctor. Please enter approved amounts or check 'Sanction Same as Requested' before approving.",
+                text: "Approved amount must be 0 or greater for each doctor.",
                 confirmButtonColor: "#0284c7"
             });
             return;
+        }
+
+        const hasZeroApproved = normalizedBreakdown.length > 0
+            ? normalizedBreakdown.some(doc => doc.approved_amount === 0)
+            : normalizedTotalApproved === 0;
+
+        if (hasZeroApproved) {
+            const confirmZero = await Swal.fire({
+                icon: "question",
+                title: "Approve with 0 Amount?",
+                text: "Are you sure you want to approve with ₹0 amount?",
+                showCancelButton: true,
+                confirmButtonText: "OK",
+                cancelButtonText: "Cancel",
+                confirmButtonColor: colors.primary,
+                cancelButtonColor: "#64748b"
+            });
+            if (!confirmZero.isConfirmed) {
+                return;
+            }
         }
 
         setApprovingIp(record.ipNumber);
@@ -427,9 +457,9 @@ const DoctorFeeCuts = () => {
             const payload = {
                 ipNumber: record.ipNumber,
                 uhid: record.uhid,
-                doctor_breakdown: record.doctor_breakdown || [],
+                doctor_breakdown: normalizedBreakdown,
                 doctor_fee_requested: parseFloat(record.doctor_fee_requested || 0),
-                doctor_fee_approved: parseFloat(record.doctor_fee_approved || 0),
+                doctor_fee_approved: normalizedTotalApproved,
                 company_code: record.company_code || "",
                 company_name: record.company_name || "",
                 customer_type: record.customer_type || "",
@@ -447,13 +477,20 @@ const DoctorFeeCuts = () => {
                 Swal.fire({
                     icon: "success",
                     title: "Fee Approved!",
-                    text: `Doctor Fee Cut for IP ${record.ipNumber} approved successfully with ₹${parseFloat(record.doctor_fee_approved || 0).toFixed(2)}.`,
+                    text: `Doctor Fee Cut for IP ${record.ipNumber} approved successfully with ₹${normalizedTotalApproved.toFixed(2)}.`,
                     timer: 2000,
                     showConfirmButton: false
                 });
 
                 setAdmittedPatients(prev =>
-                    prev.filter(p => p.ipNumber !== record.ipNumber)
+                    prev.map(p => p.ipNumber === record.ipNumber
+                        ? {
+                            ...p,
+                            status: "Approved",
+                            doctor_breakdown: normalizedBreakdown,
+                            doctor_fee_approved: normalizedTotalApproved
+                        }
+                        : p)
                 );
             } else {
                 Swal.fire("Error", res.error || "Failed to approve fee cut", "error");
@@ -705,8 +742,9 @@ const DoctorFeeCuts = () => {
                                 <div class="kv-row"><span class="kv-label">IP Number</span><span class="kv-value">${record.ipNumber || '-'}</span></div>
                                 <div class="kv-row"><span class="kv-label">DOA</span><span class="kv-value">${(record.doa || record.admission_date) ? dayjs(record.doa || record.admission_date).format('DD/MM/YYYY') : '-'}</span></div>
                                 <div class="kv-row"><span class="kv-label">DOD</span><span class="kv-value">${(record.dod || record.discharge_date || record.bill_date) ? dayjs(record.dod || record.discharge_date || record.bill_date).format('DD/MM/YYYY') : '-'}</span></div>
-                                ${record.surgery_name ? `<div class="kv-row"><span class="kv-label">Surgery</span><span class="kv-value" style="color:#0f766e;">${record.surgery_name}</span></div>` : ''}
-                                ${record.diagnosis ? `<div class="kv-row"><span class="kv-label">Diagnosis</span><span class="kv-value">${record.diagnosis}</span></div>` : ''}
+                                ${record.surgery_name ? `<div class="kv-row"><span class="kv-label">Surgery</span><span class="kv-value" style="color:#c026d3; font-weight:700;">${record.surgery_name}</span></div>` : ''}
+                                ${record.diagnosis ? `<div class="kv-row"><span class="kv-label">Diagnosis</span><span class="kv-value">${String(record.diagnosis).split(/\r?\n+/).map(s => s.trim()).filter(Boolean).map(s => `<div>• ${s}</div>`).join('')}</span></div>` : ''}
+                                ${record.disease ? `<div class="kv-row"><span class="kv-label">Disease</span><span class="kv-value" style="color:#9f1239;">${record.disease}</span></div>` : ''}
                                 <div class="kv-row"><span class="kv-label">Customer Type</span><span class="kv-value">${record.customer_type || '-'}</span></div>
                                 <div class="kv-row"><span class="kv-label">Company / Insurer</span><span class="kv-value">${record.company_name || '-'} (${record.company_code || 'N/A'})</span></div>
                             </div>
@@ -782,8 +820,35 @@ const DoctorFeeCuts = () => {
         allowedActions.includes("HMS-P-DFCE-R") ||
         allowedActions.some(a => typeof a === 'string' && a.startsWith("HMS-P-DFCE"));
 
-    const renderPatientDetails = (record, showStatus = false) => (
-        <div>
+    const renderPatientDetails = (record, showStatus = false) => {
+        const isDiagExpanded = Boolean(expandedDiagIps[record.ipNumber]);
+        const diagLines = String(record.diagnosis || "").split(/\r?\n+/).map(s => s.trim()).filter(Boolean);
+        const hasMoreDiag = diagLines.length > 2 || diagLines.some(l => l.length > 32);
+        const visibleDiagLines = (!isDiagExpanded && diagLines.length > 2) ? diagLines.slice(0, 2) : diagLines;
+        const diagPopoverContent = (
+            <div style={{ maxWidth: 420, maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}>
+                {diagLines.map((line, idx) => (
+                    <div
+                        key={idx}
+                        style={{
+                            fontSize: '0.78rem',
+                            color: '#1e293b',
+                            lineHeight: 1.45,
+                            marginBottom: idx < diagLines.length - 1 ? 5 : 0,
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 6,
+                            wordBreak: 'break-word'
+                        }}
+                    >
+                        <span style={{ color: '#d97706', fontWeight: 700, flexShrink: 0 }}>•</span>
+                        <span>{line}</span>
+                    </div>
+                ))}
+            </div>
+        );
+        return (
+            <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
                 <div style={{ fontWeight: 700, color: colors.primary, fontSize: '0.92rem', lineHeight: 1.25 }}>
                     {record.patient_name || "N/A"}
@@ -820,17 +885,120 @@ const DoctorFeeCuts = () => {
                 </div>
             )}
             {record.surgery_name ? (
-                <div style={{ fontSize: '0.78rem', color: '#0f766e', marginTop: 3, lineHeight: 1.3 }}>
-                    <span style={{ fontWeight: 600 }}>🩺 Surgery:</span> {record.surgery_name}
+                <div style={{
+                    fontSize: '0.79rem',
+                    color: '#a21caf',
+                    background: '#fdf4ff',
+                    border: '1px solid #f0abfc',
+                    borderRadius: 6,
+                    padding: '3px 7px',
+                    marginTop: 4,
+                    lineHeight: 1.35,
+                    fontWeight: 600
+                }}>
+                    <span style={{ fontWeight: 700, color: '#c026d3' }}>🩺 Surgery:</span> {record.surgery_name}
                 </div>
             ) : null}
-            {record.diagnosis ? (
-                <div style={{ fontSize: '0.78rem', color: '#b45309', marginTop: 2, lineHeight: 1.3 }}>
-                    <span style={{ fontWeight: 600 }}>📋 Diagnosis:</span> {record.diagnosis}
+            {diagLines.length > 0 ? (() => {
+                const diagCard = (
+                    <div style={{
+                        background: '#fffbeb',
+                        border: '1px solid #fde68a',
+                        borderLeft: '3px solid #d97706',
+                        borderRadius: 6,
+                        padding: '4px 8px',
+                        marginTop: 4,
+                        maxWidth: '100%'
+                    }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b45309', marginBottom: 2 }}>
+                            📋 Diagnosis
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            {visibleDiagLines.map((line, idx) => (
+                                <div
+                                    key={idx}
+                                    style={{
+                                        fontSize: '0.73rem',
+                                        color: '#78350f',
+                                        lineHeight: 1.32,
+                                        display: 'flex',
+                                        alignItems: 'flex-start',
+                                        gap: 4,
+                                        minWidth: 0
+                                    }}
+                                >
+                                    <span style={{ color: '#d97706', fontWeight: 700, flexShrink: 0 }}>•</span>
+                                    <span style={isDiagExpanded ? { wordBreak: 'break-word' } : {
+                                        flex: 1,
+                                        minWidth: 0,
+                                        whiteSpace: 'nowrap',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis'
+                                    }}>
+                                        {line}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                        {hasMoreDiag && (
+                            <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedDiagIps(prev => ({ ...prev, [record.ipNumber]: !prev[record.ipNumber] }));
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setExpandedDiagIps(prev => ({ ...prev, [record.ipNumber]: !prev[record.ipNumber] }));
+                                    }
+                                }}
+                                style={{
+                                    display: 'inline-block',
+                                    marginTop: 3,
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    color: '#d97706',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                {isDiagExpanded ? 'Show less' : 'Show more'}
+                            </span>
+                        )}
+                    </div>
+                );
+                return isDiagExpanded ? diagCard : (
+                    <Popover
+                        trigger="hover"
+                        placement="rightTop"
+                        title={<span style={{ color: '#b45309', fontWeight: 700 }}>📋 Diagnosis — {record.patient_name || record.ipNumber}</span>}
+                        content={diagPopoverContent}
+                        overlayInnerStyle={{ borderRadius: 10, border: '1px solid #fde68a', boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)' }}
+                    >
+                        {diagCard}
+                    </Popover>
+                );
+            })() : null}
+            {record.disease ? (
+                <div style={{
+                    fontSize: '0.76rem',
+                    color: '#9f1239',
+                    background: '#fff1f2',
+                    border: '1px solid #fecdd3',
+                    borderRadius: 6,
+                    padding: '3px 7px',
+                    marginTop: 4,
+                    lineHeight: 1.3,
+                    fontWeight: 600
+                }}>
+                    <span style={{ fontWeight: 700 }}>🦠 Disease:</span> {record.disease}
                 </div>
             ) : null}
         </div>
-    );
+        );
+    };
 
     const renderBillingExpenses = (record) => {
         const totalBilledDoctorFee = (record.discharge_doctor_fees || []).reduce((sum, d) => sum + (parseFloat(d.doctor_fee) || 0), 0);

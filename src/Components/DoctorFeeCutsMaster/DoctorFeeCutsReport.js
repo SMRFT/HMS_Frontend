@@ -165,7 +165,7 @@ const DoctorFeeCutsReport = () => {
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.date || '-'}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;"><strong>${p.patient_name}</strong><br/><span style="color:#64748b; font-size:10px;">UHID: ${p.uhid}</span></td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.ip_number}</td>
-                                <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.company_name}</td>
+                                <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${(p.company_name && p.company_name !== 'N/A') ? p.company_name : (p.customer_type || '-')}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">${p.role}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right;">₹${parseFloat(p.requested_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                                 <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: bold; color: #166534;">₹${parseFloat(p.approved_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
@@ -324,12 +324,17 @@ const DoctorFeeCutsReport = () => {
             title: "Customer / Insurance",
             key: "company_name",
             width: 180,
-            render: (text, record) => (
-                <div>
-                    <Tag color="blue" style={{ fontSize: '0.7rem', fontWeight: 600 }}>{record.customer_type || 'General'}</Tag>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155' }}>{record.company_name}</div>
-                </div>
-            )
+            render: (text, record) => {
+                const companyName = record.company_name && record.company_name !== 'N/A' ? record.company_name : '';
+                return (
+                    <div>
+                        <Tag color="blue" style={{ fontSize: '0.7rem', fontWeight: 600 }}>{record.customer_type || 'General'}</Tag>
+                        {companyName && (
+                            <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginTop: 2 }}>{companyName}</div>
+                        )}
+                    </div>
+                );
+            }
         },
         {
             title: "Doctor Role",
