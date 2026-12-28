@@ -488,13 +488,15 @@ export default function StoresIntentHODApproval() {
     fetchAssignedDepartments();
   }, [loggedInEmpId, Hmsbaseurl]);
 
-  // 2. Fetch Departments Master
+  // 2. Fetch Departments Master (includes HMS.hospital_department)
   useEffect(() => {
     const fetchDepartments = async () => {
       try {
         const url = `${Hmsbaseurl.replace(/\/$/, '')}/department-master/`;
         const res = await apiRequest(url, "GET");
-        const list = Array.isArray(res) ? res : (res?.data || res?.data?.data || []);
+        const list = Array.isArray(res?.data?.data)
+          ? res.data.data
+          : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
         if (Array.isArray(list)) {
           setDepartments(list);
         }
