@@ -617,14 +617,19 @@ const ActiveBanner = styled.div`
 const BASE = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
-const EMPTY_FORM = {
-  advance_amount: "", sales_return: "", medicines: "", implant_amount: "", package_amount: "", lab_amount: "", taxable: "", non_tax: "",
-  gst_amount: "", room_tax: "",
-  discount_percent: "", discount_amount: "", disc_reason: "", remarks: "",
-  next_visit_date: "",
-  discharge_date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-  bill_date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-  bill_upto: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+const getTodayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+const getEmptyForm = () => {
+  const today = getTodayIST();
+  return {
+    advance_amount: "", sales_return: "", medicines: "", implant_amount: "", package_amount: "", lab_amount: "", taxable: "", non_tax: "",
+    gst_amount: "", room_tax: "",
+    discount_percent: "", discount_amount: "", disc_reason: "", remarks: "",
+    next_visit_date: "",
+    discharge_date: today,
+    bill_date: today,
+    bill_upto: today,
+  };
 };
 const EMPTY_ITEM = {
   itemName: "", code: "", nabh_code: "", nabh_rate: null, non_nabh_rate: null,
@@ -917,31 +922,32 @@ export const parseDateToYMD = (dStr) => {
   return "";
 };
 
-const estToForm = e => ({
-  advance_amount: String(parseFloat(e.advance_amount) || ""),
-  sales_return: String(parseFloat(e.sales_return) || ""),
-  medicines: String(parseFloat(e.medicines_amount) || ""),
-  implant_amount: String(parseFloat(e.implant_amount) || ""),
-  package_amount: String(parseFloat(e.package_amount) || ""),
-  lab_amount: String(parseFloat(e.lab_amount) || ""),
-  taxable: String(parseFloat(e.taxable_amount) || ""),
-  non_tax: String(parseFloat(e.non_tax_amount) || ""),
-  gst_amount: String(parseFloat(e.gst_amount) || ""),
-  room_tax: String(parseFloat(e.room_tax) || ""),
-  discount_percent: String(parseFloat(e.discount_percent) || ""),
-  discount_amount: String(parseFloat(e.discount_amount) || ""),
-  disc_reason: e.disc_reason || "",
-  remarks: e.remarks || "",
-  next_visit_date: e.next_visit_date
-    ? new Date(e.next_visit_date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
-    : "",
-  discharge_date: parseDateToYMD(e.discharge_date || e.dischargeDateTime) ||
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-  bill_date: parseDateToYMD(e.bill_date) ||
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-  bill_upto: parseDateToYMD(e.bill_date || e.discharge_date) ||
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-});
+const estToForm = e => {
+  const today = getTodayIST();
+  const isFinalized = ["Billed", "Paid", "Partial"].includes(e.status);
+  return {
+    advance_amount: String(parseFloat(e.advance_amount) || ""),
+    sales_return: String(parseFloat(e.sales_return) || ""),
+    medicines: String(parseFloat(e.medicines_amount) || ""),
+    implant_amount: String(parseFloat(e.implant_amount) || ""),
+    package_amount: String(parseFloat(e.package_amount) || ""),
+    lab_amount: String(parseFloat(e.lab_amount) || ""),
+    taxable: String(parseFloat(e.taxable_amount) || ""),
+    non_tax: String(parseFloat(e.non_tax_amount) || ""),
+    gst_amount: String(parseFloat(e.gst_amount) || ""),
+    room_tax: String(parseFloat(e.room_tax) || ""),
+    discount_percent: String(parseFloat(e.discount_percent) || ""),
+    discount_amount: String(parseFloat(e.discount_amount) || ""),
+    disc_reason: e.disc_reason || "",
+    remarks: e.remarks || "",
+    next_visit_date: e.next_visit_date
+      ? new Date(e.next_visit_date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+      : "",
+    discharge_date: isFinalized ? (parseDateToYMD(e.discharge_date || e.dischargeDateTime) || today) : today,
+    bill_date: isFinalized ? (parseDateToYMD(e.bill_date) || today) : today,
+    bill_upto: isFinalized ? (parseDateToYMD(e.bill_date || e.discharge_date) || today) : today,
+  };
+};
 
 // ─── Normalise items from API ─────────────────────────────────────────────────
 const normaliseItems = (list) =>
@@ -1871,7 +1877,7 @@ const DischargeBilling = () => {
   const [items, setItems] = useState([]);
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [newItem, setNewItem] = useState(EMPTY_ITEM);
-  const [form, setFormRaw] = useState(EMPTY_FORM);
+  const [form, setFormRaw] = useState(getEmptyForm);
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [editingEst, setEditingEst] = useState(null);
@@ -2390,7 +2396,12 @@ const DischargeBilling = () => {
         if (norm.uhid) setUhid(norm.uhid);
         if (norm.ip_number) setIpNumber(norm.ip_number);
         setPatientWard("SEMI-PRIVATE WARD");
-        if (norm.discharge_date || norm.dischargeDateTime) {
+        if (!isIns) {
+          const today = getTodayIST();
+          setForm("discharge_date", today);
+          setForm("bill_date", today);
+          setForm("bill_upto", today);
+        } else if (norm.discharge_date || norm.dischargeDateTime) {
           const parsedDod = parseDateToYMD(norm.discharge_date || norm.dischargeDateTime);
           if (parsedDod) setForm("discharge_date", parsedDod);
         }
@@ -2579,7 +2590,7 @@ const DischargeBilling = () => {
     setPatient(null); setItems([]); setNewItem(EMPTY_ITEM);
     setSelectedKeys([]);
     setPatientWard("SEMI-PRIVATE WARD");
-    setUhid(""); setIpNumber(""); setSearchErr(""); setFormRaw(EMPTY_FORM);
+    setUhid(""); setIpNumber(""); setSearchErr(""); setFormRaw(getEmptyForm());
     setEditingEst(null);
     setPatientWard("SEMI-PRIVATE WARD");
     setRateCategory("NABH");

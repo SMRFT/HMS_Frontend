@@ -1570,7 +1570,7 @@ const PharmacyItem = () => {
                           color: "#1e293b",
                           whiteSpace: "nowrap",
                           textAlign: "center",
-                          width: "6%",
+                          width: "9%",
                         }}
                       >
                         GST%
@@ -1695,7 +1695,38 @@ const PharmacyItem = () => {
                             ) : null}
                           </td>
                           <td style={{ padding: "8px 10px", textAlign: "center", color: "#1e293b", fontWeight: 600, whiteSpace: "nowrap" }}>
-                            {row.tax_percent || (row.p_cst ? `${Number(row.p_cst) + Number(row.p_tps)}%` : "0%")}
+                            {(() => {
+                              const pCgst = Number(row.p_cst || 0);
+                              const pSgst = Number(row.p_tps || 0);
+                              const pTotal = row.tax_percent || `${Number((pCgst + pSgst).toFixed(2))}%`;
+                              const sCgst = Number(row.selling_cgst || 0);
+                              const sSgst = Number(row.selling_sgst || 0);
+                              const sTotal = row.selling_tax_percent || (sCgst + sSgst > 0 ? `${Number((sCgst + sSgst).toFixed(2))}%` : "");
+                              return (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center" }}>
+                                  <div>
+                                    <span style={{ fontSize: "0.7rem", color: "#475569", fontWeight: 500 }}>Pur: </span>
+                                    <span>{pTotal}</span>
+                                    {(pCgst > 0 || pSgst > 0) && (
+                                      <span style={{ fontSize: "0.68rem", color: "#64748b", fontWeight: 500, marginLeft: 4 }}>
+                                        (C:{Number(pCgst.toFixed(2))}% | S:{Number(pSgst.toFixed(2))}%)
+                                      </span>
+                                    )}
+                                  </div>
+                                  {sTotal && (
+                                    <div>
+                                      <span style={{ fontSize: "0.7rem", color: "#0f766e", fontWeight: 500 }}>Sell: </span>
+                                      <span style={{ color: "#0f766e" }}>{sTotal}</span>
+                                      {(sCgst > 0 || sSgst > 0) && (
+                                        <span style={{ fontSize: "0.68rem", color: "#64748b", fontWeight: 500, marginLeft: 4 }}>
+                                          (C:{Number(sCgst.toFixed(2))}% | S:{Number(sSgst.toFixed(2))}%)
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
                             <span
