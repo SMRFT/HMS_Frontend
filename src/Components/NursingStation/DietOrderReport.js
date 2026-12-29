@@ -9,6 +9,8 @@ import {
     FiChevronDown, FiAlertCircle, FiInbox, FiEdit2
 } from "react-icons/fi";
 import * as XLSX from "xlsx";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 const HmsBaseUrl = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
@@ -65,19 +67,20 @@ const GlobalStyle = createGlobalStyle`
 
 // ─── Page Shell ──────────────────────────────────────────────────────────────
 const Shell = styled.div`
-  height: calc(100vh - 110px);
+  height: calc(100vh - 105px);
   background: ${C.bg};
-  padding: 0; /* Removing padding here to let the table fill better */
+  padding: 10px 16px;
   font-family: 'Satoshi', -apple-system, BlinkMacSystemFont, sans-serif;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
   overflow: hidden;
   box-sizing: border-box;
 
   @media (max-width: 768px) {
     height: calc(100vh - 80px);
-    gap: 16px;
+    gap: 10px;
+    padding: 8px 10px;
   }
 `;
 
@@ -184,11 +187,11 @@ const IconBtn = styled.button`
 const FilterCard = styled.div`
   background: ${C.surface};
   border: 1px solid ${C.borderStrong};
-  border-radius: 16px;
-  padding: 18px 20px;
+  border-radius: 14px;
+  padding: 14px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
   align-items: end;
   box-shadow: 0 1px 4px rgba(0,0,0,0.03);
 `;
@@ -486,6 +489,16 @@ const RotatingIcon = styled(FiRefreshCcw)`
   `}
 `;
 
+const getCurrentDefaultSession = () => {
+    const h = new Date().getHours();
+    if (h < 7) return "Morning";
+    if (h < 10) return "Breakfast";
+    if (h < 12) return "Mid morning";
+    if (h < 16) return "Lunch";
+    if (h < 19) return "Evening";
+    return "Dinner";
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 const DietOrderReport = () => {
     const today = new Date().toISOString().split("T")[0];
@@ -493,7 +506,7 @@ const DietOrderReport = () => {
     const [fromDate, setFromDate] = useState(today);
     const [toDate, setToDate] = useState(today);
     const [statusFilter, setStatusFilter] = useState("");
-    const [sessionFilter, setSessionFilter] = useState("");
+    const [sessionFilter, setSessionFilter] = useState(getCurrentDefaultSession);
     const [dietTypeFilter, setDietTypeFilter] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -503,6 +516,10 @@ const DietOrderReport = () => {
     const [showEditModal, setShowEditModal] = useState(false);
     const [dietMasters, setDietMasters] = useState([]);
     const [refreshing, setRefreshing] = useState(false);
+    const [activeTab, setActiveTab] = useState("issue"); // "issue" | "prep" | "plans"
+    const [prepData, setPrepData] = useState({ items: [], diet_type_counts: {}, total_orders: 0, weekday: "" });
+    const [activePlans, setActivePlans] = useState([]);
+    const [tabLoading, setTabLoading] = useState(false);
 
     // ── Fetch masters once ─────────────────────────────────────────────────────
     const fetchMasters = useCallback(async () => {
@@ -525,7 +542,7 @@ const DietOrderReport = () => {
                 `from_date=${fromDate}`,
                 `to_date=${toDate}`,
                 statusFilter ? `status=${statusFilter}` : "",
-                sessionFilter ? `meal_time=${sessionFilter}` : "",
+                (sessionFilter && sessionFilter !== "Liquids") ? `meal_time=${sessionFilter}` : "",
                 dietTypeFilter ? `diet_type=${dietTypeFilter}` : "",
             ].filter(Boolean).join("&");
             const res = await apiRequest(`${HmsBaseUrl}get_all_diet_orders/?${q}`, "GET");
@@ -539,6 +556,46 @@ const DietOrderReport = () => {
     useEffect(() => { fetchMasters(); }, [fetchMasters]);
     useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
+    const fetchPrepSummary = useCallback(async () => {
+        setTabLoading(true);
+        try {
+            const q = `date=${fromDate}&session=${encodeURIComponent(sessionFilter || "ALL")}`;
+            const res = await apiRequest(`${HmsBaseUrl}get_diet_preparation_summary/?${q}`, "GET");
+            if (res.success && res.data) {
+                setPrepData({
+                    items: res.data.items || [],
+                    diet_type_counts: res.data.diet_type_counts || {},
+                    total_orders: res.data.total_orders || 0,
+                    weekday: res.data.weekday || "",
+                });
+            }
+        } catch (e) { console.error(e); }
+        finally { setTabLoading(false); }
+    }, [fromDate, sessionFilter]);
+
+    const fetchActivePlans = useCallback(async () => {
+        setTabLoading(true);
+        try {
+            const res = await apiRequest(`${HmsBaseUrl}get_active_diet_plans/`, "GET");
+            if (res.success && res.data) {
+                setActivePlans(Array.isArray(res.data) ? res.data : (res.data.data || []));
+            }
+        } catch (e) { console.error(e); }
+        finally { setTabLoading(false); }
+    }, []);
+
+    useEffect(() => {
+        if (activeTab === "prep") fetchPrepSummary();
+        else if (activeTab === "plans") fetchActivePlans();
+    }, [activeTab, fetchPrepSummary, fetchActivePlans]);
+
+    const handleBulkStatus = async (fromStatus, toStatus) => {
+        const ids = filteredOrders.filter(o => o.status === fromStatus).map(o => o.diet_id);
+        if (!ids.length) return;
+        const res = await apiRequest(`${HmsBaseUrl}bulk_update_diet_status/`, "POST", { diet_ids: ids, status: toStatus });
+        if (res.success) fetchOrders({ refresh: true });
+    };
+
     // ── Body Scroll Lock ───────────────────────────────────────────────────────
     useEffect(() => {
         document.body.classList.add("diet-report-active");
@@ -549,13 +606,20 @@ const DietOrderReport = () => {
     const filteredOrders = useMemo(() => {
         if (!searchTerm) return orders;
         const t = searchTerm.toLowerCase();
-        return orders.filter(o =>
-            (o.patient_name || "").toLowerCase().includes(t) ||
-            (o.uhid || "").toLowerCase().includes(t) ||
-            (o.inpatient_number || "").toLowerCase().includes(t) ||
-            (o.room_no || "").toLowerCase().includes(t)
-        );
-    }, [orders, searchTerm]);
+        return orders.filter(o => {
+            if (sessionFilter === "Liquids") {
+                const isLiq = o.schedule_type === "liquid" || /\b\d{1,2}\.\d{2}(am|pm)\b/i.test(o.meal_time || "");
+                if (!isLiq) return false;
+            }
+            if (!t) return true;
+            return (
+                (o.patient_name || "").toLowerCase().includes(t) ||
+                (o.uhid || "").toLowerCase().includes(t) ||
+                (o.inpatient_number || "").toLowerCase().includes(t) ||
+                (o.room_no || "").toLowerCase().includes(t)
+            );
+        });
+    }, [orders, searchTerm, sessionFilter]);
 
     // ── Stats counters ─────────────────────────────────────────────────────────
     const stats = useMemo(() => {
@@ -573,6 +637,75 @@ const DietOrderReport = () => {
     const updateStatus = async (id, s) => {
         const res = await apiRequest(`${HmsBaseUrl}update_diet_status/`, "PATCH", { diet_id: id, status: s });
         if (res.success) fetchOrders();
+    };
+
+    // ── Export PDF (Dietician Report) ─────────────────────────────────────────
+    const handleExportDieticianPDF = () => {
+        const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+        doc.setFontSize(14);
+        doc.setTextColor(15, 118, 110);
+        doc.text("SHANMUGA HOSPITAL - DIETICIAN DAILY DIET REPORT", 14, 14);
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(71, 85, 105);
+        const dateLabel = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`;
+        doc.text(`Date: ${dateLabel}   |   Session: ${sessionFilter || "All"}   |   Diet Type: ${dietTypeFilter || "All"}   |   Total Requests: ${filteredOrders.length}`, 14, 20);
+
+        const dietSummary = Object.entries(
+            filteredOrders.reduce((acc, o) => {
+                if (o.status === "Cancelled") return acc;
+                const k = o.diet_type || "Unknown";
+                acc[k] = (acc[k] || 0) + 1;
+                return acc;
+            }, {})
+        ).map(([k, v]) => `${k}: ${v}`).join("  |  ");
+
+        if (dietSummary) {
+            doc.setFontSize(8.5);
+            doc.text(`Summary: ${dietSummary}`, 14, 25.5, { maxWidth: 268 });
+        }
+
+        const rows = filteredOrders.map((o, idx) => {
+            const extrasTxt = Array.isArray(o.extra_items) && o.extra_items.length > 0
+                ? `\n+ Extras: ${o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}`
+                : "";
+            const noteTxt = (o.special_diet_note || o.special_instructions)
+                ? `\nNote: ${[o.special_diet_note, o.special_instructions].filter(Boolean).join(" | ")}`
+                : "";
+            return [
+                idx + 1,
+                `${o.meal_time || "-"}\n${o.order_date || ""} ${o.order_time || ""}`,
+                `${o.ward_name || "-"}\nRoom ${o.room_no || "-"}`,
+                `${o.inpatient_number || "-"}\n${o.uhid || "-"}`,
+                o.patient_name || "-",
+                o.diet_type || "-",
+                `${o.food_items || "-"}${extrasTxt}${noteTxt}`,
+                o.status || "-",
+                o.remarks || "",
+            ];
+        });
+
+        autoTable(doc, {
+            startY: dietSummary ? 31 : 24,
+            head: [["#", "Time / Session", "Ward / Room", "IP No / UHID", "Patient Name", "Diet Type", "Menu / Extras / Notes", "Status", "Remarks"]],
+            body: rows,
+            styles: { fontSize: 8, cellPadding: 2.2, overflow: "linebreak", valign: "top" },
+            headStyles: { fillColor: [13, 148, 136], textColor: 255, fontStyle: "bold" },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            columnStyles: {
+                0: { cellWidth: 8 },
+                1: { cellWidth: 28 },
+                2: { cellWidth: 28 },
+                3: { cellWidth: 28 },
+                4: { cellWidth: 35 },
+                5: { cellWidth: 28 },
+                6: { cellWidth: 66 },
+                7: { cellWidth: 18 },
+                8: { cellWidth: 30 },
+            },
+        });
+
+        doc.save(`Dietician_Diet_Report_${fromDate}_to_${toDate}.pdf`);
     };
 
     // ── Export XLS ─────────────────────────────────────────────────────────────
@@ -755,8 +888,115 @@ const DietOrderReport = () => {
                         >
                             <FiFileText size={14} /> Export XLSX
                         </Btn>
+                        <Btn
+                            variant="primary"
+                            onClick={handleExportDieticianPDF}
+                            disabled={filteredOrders.length === 0}
+                        >
+                            <FiFileText size={14} /> Export PDF
+                        </Btn>
                     </HeaderActions>
                 </TopBar>
+
+                {/* ── Workflow Tabs (Segmented Bar) ── */}
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+                    <div style={{
+                        display: "inline-flex",
+                        gap: "4px",
+                        flexWrap: "wrap",
+                        background: "#e2e8f0",
+                        padding: "4px",
+                        borderRadius: "12px",
+                    }}>
+                        {[
+                            { id: "issue", label: "🍽️ Canteen Issue", count: filteredOrders.length },
+                            { id: "prep", label: "👨‍🍳 Diet Preparation", count: prepData.items.length },
+                            { id: "plans", label: "🔄 Active Diet Requests", count: activePlans.length },
+                            { id: "dietician", label: "📋 Dietician Report", count: filteredOrders.length },
+                        ].map(t => {
+                            const isAct = activeTab === t.id;
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(t.id)}
+                                    style={{
+                                        padding: "7px 14px",
+                                        borderRadius: "9px",
+                                        border: "none",
+                                        background: isAct ? "#ffffff" : "transparent",
+                                        color: isAct ? C.primaryDark : C.textMuted,
+                                        fontWeight: isAct ? 800 : 600,
+                                        fontSize: "0.82rem",
+                                        cursor: "pointer",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "7px",
+                                        boxShadow: isAct ? "0 1px 3px rgba(15,23,42,0.1)" : "none",
+                                        transition: "all 0.15s ease",
+                                    }}
+                                >
+                                    <span>{t.label}</span>
+                                    {t.count > 0 && (
+                                        <span style={{
+                                            fontSize: "0.7rem",
+                                            padding: "1px 7px",
+                                            borderRadius: "999px",
+                                            background: isAct ? C.primaryTint : "rgba(255,255,255,0.65)",
+                                            color: isAct ? C.primaryDark : C.textMuted,
+                                            fontWeight: 800,
+                                        }}>
+                                            {t.count}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    {activeTab === "issue" && stats.ordered > 0 && (
+                        <div style={{ display: "flex", gap: "8px" }}>
+                            <Btn variant="outline" onClick={() => handleBulkStatus("Ordered", "Delivered")}>
+                                <FiCheckSquare size={14} /> Mark {stats.ordered} Ordered → Delivered
+                            </Btn>
+                        </div>
+                    )}
+                </div>
+
+                {/* ── Quick Session Pills ── */}
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                    {[
+                        { value: "", label: "All Sessions" },
+                        { value: "Morning", label: "🌅 Morning" },
+                        { value: "Breakfast", label: "🍳 Breakfast" },
+                        { value: "Mid morning", label: "🍎 Mid morning" },
+                        { value: "Lunch", label: "🍛 Lunch" },
+                        { value: "Evening", label: "☕ Evening" },
+                        { value: "Dinner", label: "🌙 Dinner" },
+                        { value: "Liquids", label: "🥤 Liquids (2-hr)" },
+                    ].map(pill => {
+                        const active = sessionFilter === pill.value;
+                        return (
+                            <button
+                                key={pill.value || "ALL"}
+                                type="button"
+                                onClick={() => setSessionFilter(pill.value)}
+                                style={{
+                                    padding: "6px 12px",
+                                    borderRadius: "999px",
+                                    border: `1px solid ${active ? C.primary : C.border}`,
+                                    background: active ? C.primary : "#ffffff",
+                                    color: active ? "#ffffff" : C.textMuted,
+                                    fontWeight: active ? 700 : 600,
+                                    fontSize: "0.78rem",
+                                    cursor: "pointer",
+                                    transition: "all 0.15s ease",
+                                }}
+                            >
+                                {pill.label}
+                            </button>
+                        );
+                    })}
+                </div>
 
                 {/* ── Filters ──────────────────────────────────────────────────────── */}
                 <FilterCard>
@@ -772,11 +1012,23 @@ const DietOrderReport = () => {
                         <Label>Meal Session</Label>
                         <StyledSelect value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}>
                             <option value="">All Meals</option>
+                            <option>Morning</option>
                             <option>Breakfast</option>
+                            <option>Mid morning</option>
                             <option>Lunch</option>
                             <option>Snacks</option>
+                            <option>Evening</option>
                             <option>Dinner</option>
                             <option>Liquids</option>
+                            <option>6.00am</option>
+                            <option>8.00am</option>
+                            <option>10.00am</option>
+                            <option>12.00pm</option>
+                            <option>2.00pm</option>
+                            <option>4.00pm</option>
+                            <option>6.00pm</option>
+                            <option>8.00pm</option>
+                            <option>10.00pm</option>
                         </StyledSelect>
                     </FormGroup>
                     <FormGroup>
@@ -798,7 +1050,7 @@ const DietOrderReport = () => {
                             <option>Cancelled</option>
                         </StyledSelect>
                     </FormGroup>
-                    <FormGroup style={{ minWidth: "180px" }}>
+                    <FormGroup>
                         <Label>Search</Label>
                         <SearchWrapper>
                             <FiSearch size={14} className="search-icon" />
@@ -852,6 +1104,265 @@ const DietOrderReport = () => {
                 )}
 
                 {/* ── Table ────────────────────────────────────────────────────────── */}
+                {activeTab === "prep" ? (
+                    <TableCard>
+                        <div style={{ padding: "12px 18px", borderBottom: `1px solid ${C.borderStrong}`, display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: "#f8fafc" }}>
+                            <div style={{ fontWeight: 700, fontSize: "0.9rem", color: C.text }}>
+                                Kitchen Preparation — {fromDate} ({prepData.weekday || "Today"}) · {prepData.total_orders} Meal Orders
+                            </div>
+                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                {Object.entries(prepData.diet_type_counts || {}).map(([dt, cnt]) => (
+                                    <Tag key={dt} style={{ background: C.primaryTint, color: C.primaryDark, border: `1px solid ${C.primaryBorder}` }}>
+                                        {dt}: <strong>{cnt}</strong>
+                                    </Tag>
+                                ))}
+                            </div>
+                        </div>
+                        <TableScrollArea>
+                            <Table>
+                                <Thead>
+                                    <tr>
+                                        <Th>Session</Th>
+                                        <Th>Food Item</Th>
+                                        <Th>Portion / Qty</Th>
+                                        <Th>Total Patients</Th>
+                                        <Th>Diet Types</Th>
+                                    </tr>
+                                </Thead>
+                                <tbody>
+                                    {tabLoading ? (
+                                        Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
+                                    ) : prepData.items.length === 0 ? (
+                                        <tr>
+                                            <Td colSpan="5" style={{ padding: 0, border: "none" }}>
+                                                <EmptyWrap>
+                                                    <div className="icon-box"><FiInbox size={22} color={C.textFaint} /></div>
+                                                    <h4>No items to prepare</h4>
+                                                    <p>Assign standing diets to admitted patients or select a different date/session.</p>
+                                                </EmptyWrap>
+                                            </Td>
+                                        </tr>
+                                    ) : (
+                                        prepData.items.map((row, idx) => (
+                                            <Tr key={idx}>
+                                                <Td><Tag>{row.session}</Tag></Td>
+                                                <Td style={{ fontWeight: 700, color: C.text }}>{row.item}</Td>
+                                                <Td style={{ color: C.textMuted }}>{row.qty || "Standard"}</Td>
+                                                <Td>
+                                                    <span style={{ background: C.primaryTint, color: C.primaryDark, padding: "3px 10px", borderRadius: "999px", fontWeight: 800, fontSize: "0.85rem" }}>
+                                                        {row.patient_count}
+                                                    </span>
+                                                </Td>
+                                                <Td style={{ fontSize: "0.78rem", color: C.textMuted }}>{(row.diet_types || []).join(", ")}</Td>
+                                            </Tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </Table>
+                        </TableScrollArea>
+                    </TableCard>
+                ) : activeTab === "plans" ? (
+                    <TableCard>
+                        <TableScrollArea>
+                            <Table>
+                                <Thead>
+                                    <tr>
+                                        <Th>Patient</Th>
+                                        <Th>Ward / Room</Th>
+                                        <Th>Active Standing Diet</Th>
+                                        <Th>Started</Th>
+                                        <Th style={{ textAlign: "right" }}>Edit Diet</Th>
+                                    </tr>
+                                </Thead>
+                                <tbody>
+                                    {tabLoading ? (
+                                        Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
+                                    ) : activePlans.length === 0 ? (
+                                        <tr>
+                                            <Td colSpan="5" style={{ padding: 0, border: "none" }}>
+                                                <EmptyWrap>
+                                                    <div className="icon-box"><FiInbox size={22} color={C.textFaint} /></div>
+                                                    <h4>No active standing diet plans</h4>
+                                                    <p>Assign a standing diet from Ward Management → Diet Request.</p>
+                                                </EmptyWrap>
+                                            </Td>
+                                        </tr>
+                                    ) : (
+                                        activePlans
+                                            .filter(p => !searchTerm || (p.patient_name || "").toLowerCase().includes(searchTerm.toLowerCase()) || (p.inpatient_number || "").toLowerCase().includes(searchTerm.toLowerCase()) || (p.uhid || "").toLowerCase().includes(searchTerm.toLowerCase()))
+                                            .map(p => (
+                                                <Tr key={p.plan_id}>
+                                                    <Td>
+                                                        <div style={{ fontWeight: 700, color: C.text }}>{p.patient_name}</div>
+                                                        <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                                                            <Tag>{p.uhid}</Tag>
+                                                            <Tag>{p.inpatient_number}</Tag>
+                                                        </div>
+                                                    </Td>
+                                                    <Td>
+                                                        <div style={{ fontWeight: 700, color: C.textMuted, fontSize: "0.82rem" }}>{p.ward_name}</div>
+                                                        <Tag>Room {p.room_no || "—"}</Tag>
+                                                    </Td>
+                                                    <Td>
+                                                        <span style={{ background: C.primaryTint, color: C.primaryDark, border: `1px solid ${C.primaryBorder}`, padding: "4px 10px", borderRadius: 8, fontWeight: 800, fontSize: "0.82rem" }}>
+                                                            🔄 {p.diet_type}
+                                                        </span>
+                                                    </Td>
+                                                    <Td style={{ fontSize: "0.8rem", color: C.textMuted }}>{p.started_at}</Td>
+                                                    <Td style={{ textAlign: "right" }}>
+                                                        <IconBtn
+                                                            onClick={() => {
+                                                                setEditingOrder({
+                                                                    uhid: p.uhid,
+                                                                    ipNumber: p.inpatient_number,
+                                                                    firstName: p.patient_name,
+                                                                    wardName: p.ward_name,
+                                                                    roomNo: p.room_no,
+                                                                });
+                                                                setShowEditModal(true);
+                                                            }}
+                                                            title="Change Standing Diet"
+                                                        >
+                                                            <FiEdit2 size={14} />
+                                                        </IconBtn>
+                                                    </Td>
+                                                </Tr>
+                                            ))
+                                    )}
+                                </tbody>
+                            </Table>
+                        </TableScrollArea>
+                    </TableCard>
+                ) : activeTab === "dietician" ? (
+                    <TableCard>
+                        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${C.borderStrong}`, display: "flex", flexDirection: "column", gap: "8px", background: "#f8fafc" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                                <div style={{ fontWeight: 800, fontSize: "0.92rem", color: C.text }}>
+                                    📋 Dietician Daily Report — {fromDate}{toDate !== fromDate ? ` to ${toDate}` : ""} ({filteredOrders.length} Requests)
+                                </div>
+                                {dietTypeFilter && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setDietTypeFilter("")}
+                                        style={{ fontSize: "0.74rem", fontWeight: 700, border: `1px solid ${C.borderStrong}`, background: "#fff", borderRadius: "6px", padding: "3px 8px", cursor: "pointer", color: C.textMuted }}
+                                    >
+                                        Clear Diet Filter ✕
+                                    </button>
+                                )}
+                            </div>
+                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                {Object.entries(
+                                    filteredOrders.reduce((acc, o) => {
+                                        if (o.status === "Cancelled") return acc;
+                                        const k = o.diet_type || "Unknown";
+                                        acc[k] = (acc[k] || 0) + 1;
+                                        return acc;
+                                    }, {})
+                                ).map(([dt, cnt]) => {
+                                    const activeChip = dietTypeFilter.toUpperCase() === dt.toUpperCase();
+                                    return (
+                                        <button
+                                            key={dt}
+                                            type="button"
+                                            onClick={() => setDietTypeFilter(activeChip ? "" : dt)}
+                                            style={{
+                                                background: activeChip ? C.primary : "#ffffff",
+                                                color: activeChip ? "#ffffff" : C.primaryDark,
+                                                border: `1px solid ${activeChip ? C.primary : C.primaryBorder}`,
+                                                padding: "3px 10px",
+                                                borderRadius: "999px",
+                                                fontSize: "0.74rem",
+                                                fontWeight: 700,
+                                                cursor: "pointer",
+                                                transition: "all 0.15s",
+                                            }}
+                                        >
+                                            {dt}: <strong>{cnt}</strong>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                        <TableScrollArea>
+                            <Table>
+                                <Thead>
+                                    <tr>
+                                        <Th>Time / Session</Th>
+                                        <Th>Ward / Room</Th>
+                                        <Th>IP No & UHID</Th>
+                                        <Th>Patient Name</Th>
+                                        <Th>Diet Type</Th>
+                                        <Th>Menu / Extras</Th>
+                                        <Th>Status</Th>
+                                    </tr>
+                                </Thead>
+                                <tbody>
+                                    {loading ? (
+                                        Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
+                                    ) : filteredOrders.length === 0 ? (
+                                        <tr>
+                                            <Td colSpan="7" style={{ padding: 0, border: "none" }}>
+                                                <EmptyWrap>
+                                                    <div className="icon-box"><FiInbox size={22} color={C.textFaint} /></div>
+                                                    <h4>No diet requests found</h4>
+                                                    <p>Try adjusting date, session, or diet filters.</p>
+                                                </EmptyWrap>
+                                            </Td>
+                                        </tr>
+                                    ) : (
+                                        filteredOrders.map(o => {
+                                            const sameWardRoom = String(o.ward_name || "").trim().toUpperCase() === String(o.room_no || "").trim().toUpperCase();
+                                            return (
+                                            <Tr key={o.diet_id}>
+                                                <Td>
+                                                    <div style={{ fontWeight: 800, color: C.primaryDark }}>{o.meal_time}</div>
+                                                    <div style={{ fontSize: "0.73rem", color: C.textFaint }}>{o.order_date} · {o.order_time}</div>
+                                                </Td>
+                                                <Td>
+                                                    <div style={{ fontWeight: 700, color: C.text, fontSize: "0.82rem" }}>{o.ward_name || o.room_no || "-"}</div>
+                                                    {!sameWardRoom && o.room_no && <Tag>Room {o.room_no}</Tag>}
+                                                </Td>
+                                                <Td>
+                                                    <div style={{ fontWeight: 700, color: C.text }}>{o.inpatient_number || "-"}</div>
+                                                    <div style={{ fontSize: "0.73rem", color: C.textFaint }}>{o.uhid}</div>
+                                                </Td>
+                                                <Td style={{ fontWeight: 700, color: C.text }}>{o.patient_name}</Td>
+                                                <Td>
+                                                    <span style={{ background: C.primaryTint, color: C.primaryDark, border: `1px solid ${C.primaryBorder}`, padding: "3px 9px", borderRadius: 7, fontWeight: 800, fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                                                        {o.diet_type}
+                                                    </span>
+                                                </Td>
+                                                <Td style={{ maxWidth: "280px" }}>
+                                                    {o.food_items ? (
+                                                        <div style={{ fontSize: "0.78rem", color: C.textMuted }}>{o.food_items}</div>
+                                                    ) : (
+                                                        <span style={{ fontSize: "0.74rem", color: C.textFaint }}>Standard diet</span>
+                                                    )}
+                                                    {Array.isArray(o.extra_items) && o.extra_items.length > 0 && (
+                                                        <div style={{ fontSize: "0.74rem", color: C.indigo, fontWeight: 700, marginTop: "2px" }}>
+                                                            + {o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}
+                                                        </div>
+                                                    )}
+                                                    {(o.special_diet_note || o.special_instructions) && (
+                                                        <div style={{ fontSize: "0.72rem", color: "#b45309", marginTop: "2px" }}>
+                                                            Note: {[o.special_diet_note, o.special_instructions].filter(Boolean).join(" · ")}
+                                                        </div>
+                                                    )}
+                                                </Td>
+                                                <Td>
+                                                    <StatusBadge status={o.status}>
+                                                        <Dot /> {o.status}
+                                                    </StatusBadge>
+                                                </Td>
+                                            </Tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </Table>
+                        </TableScrollArea>
+                    </TableCard>
+                ) : (
                 <TableCard>
                     <TableScrollArea>
                         <Table>
@@ -1025,6 +1536,7 @@ const DietOrderReport = () => {
                         </TableFooter>
                     )}
                 </TableCard>
+                )}
             </Shell>
 
             {showEditModal && editingOrder && (
@@ -1035,6 +1547,8 @@ const DietOrderReport = () => {
                     onSaved={() => {
                         setShowEditModal(false);
                         fetchOrders();
+                        if (activeTab === "prep") fetchPrepSummary();
+                        if (activeTab === "plans") fetchActivePlans();
                     }}
                 />
             )}
