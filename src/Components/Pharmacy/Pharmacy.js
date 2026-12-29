@@ -1925,6 +1925,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     dob: "",
     cashier_id: localStorage.getItem("employeeId") || "",
     is_shanmuga360: false,
+    order_ID: "",
   });
 
   // Auto-focus Medicine Search Box whenever patient details are autofilled/ready
@@ -2700,7 +2701,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
     const list = (doctor_names || []).map((doc) => ({
       value: String(doc.employeeId),
       label: doc.employeeName,
-      sub: doc.employeeId ? `ID: ${doc.employeeId}` : "",
     }));
 
     if (
@@ -2710,7 +2710,6 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       list.unshift({
         value: String(formData.doctor_id),
         label: formatDoctorDisplay(formData.doctor_id, formData.doctor_name),
-        sub: `ID: ${formData.doctor_id}`,
       });
     }
 
@@ -3505,6 +3504,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
       dob: "",
       cashier_id: localStorage.getItem("employeeId") || "",
       is_shanmuga360: false,
+      order_ID: "",
     });
     addedMedicinesRef.current = [];
     setAddedMedicines([]);
@@ -4291,6 +4291,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         customer_type: patientType || formData.customer_type || "",
         is_insurance: Boolean(formData.is_insurance || String(patientType || "").toLowerCase() === "insurance"),
         is_shanmuga360: Boolean(formData.is_shanmuga360),
+        order_ID: formData.is_shanmuga360 ? (formData.order_ID || "").trim() || null : null,
         medicine_particulars: finalItems,
         total_cgst_amount: totalCgstVal,
         total_sgst_amount: totalSgstVal,
@@ -5956,6 +5957,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                   setFormData((prev) => ({
                     ...prev,
                     is_shanmuga360: !prev.is_shanmuga360,
+                    order_ID: !prev.is_shanmuga360 ? prev.order_ID : "",
                   }))
                 }
                 role="switch"
@@ -5967,6 +5969,7 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                     setFormData((prev) => ({
                       ...prev,
                       is_shanmuga360: !prev.is_shanmuga360,
+                      order_ID: !prev.is_shanmuga360 ? prev.order_ID : "",
                     }));
                   }
                 }}
@@ -6020,6 +6023,23 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
                 </span>
               </div>
             </InputWrapper>
+
+            {formData.is_shanmuga360 && (
+              <InputWrapper style={{ minWidth: "160px", maxWidth: "220px" }}>
+                <Label>Order ID</Label>
+                <Input
+                  type="text"
+                  placeholder="Enter Order ID"
+                  value={formData.order_ID || ""}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      order_ID: e.target.value,
+                    }))
+                  }
+                />
+              </InputWrapper>
+            )}
           </FormRow>
         </FormSection>
 
