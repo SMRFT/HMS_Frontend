@@ -2514,7 +2514,7 @@ const OPDoctorlogin = () => {
 
   const fetchReferralDoctors = async () => {
     try {
-      const res = await apiRequest(`${Hmsbaseurl}OPEMR_get_referral_doctors/`, "GET");
+      const res = await apiRequest(`${Hmsbaseurl}doctor_list_diagnostics/`, "GET");
       if (res.success) {
         if (Array.isArray(res.data)) {
           setReferralDoctors(res.data);
