@@ -36,7 +36,7 @@ import {
     Stethoscope
 } from "lucide-react";
 import apiRequest from "../../Auth/apiRequest";
-import { fetchCachedOutlets, cachedApiRequest } from "./masterAccountsHelper";
+import { fetchCachedOutlets, cachedApiRequest, setExcludeShanmuga360 } from "./masterAccountsHelper";
 import { fetchMyReportPermissions, fetchReportMasters } from "../../Auth/reportConfigApi";
 import A4MultiPageViewer from "../Reports/A4MultiPageViewer";
 
@@ -74,6 +74,7 @@ const MasterOPPharmacyGSTReport = lazy(() => import("./MasterOPPharmacyGSTReport
 const MasterPurchaseGSTReport = lazy(() => import("./MasterPurchaseGSTReport"));
 const MasterStockReportIpOp = lazy(() => import("./MasterStockReportIpOp"));
 const MasterSalesReturnReport = lazy(() => import("./MasterSalesReturnReport"));
+const MasterShanmuga360PharmacyReport = lazy(() => import("./MasterShanmuga360PharmacyReport"));
 
 const { RangePicker } = DatePicker;
 const { Option } = Select;
@@ -458,6 +459,11 @@ const MasterAccountsDashboard = () => {
 
     const [dateRange, setDateRange] = useState([dayjs().startOf("month"), dayjs()]);
     const [selectedOutlet, setSelectedOutlet] = useState("all");
+    const [excludeShanmuga360, setExcludeShanmuga360State] = useState(false);
+    const handleToggleExclude360 = (checked) => {
+        setExcludeShanmuga360State(checked);
+        setExcludeShanmuga360(checked);
+    };
     const [outletsList, setOutletsList] = useState([]);
     const [billTypesList, setBillTypesList] = useState([]);
     const [billType, setBillType] = useState("All");
@@ -894,6 +900,17 @@ const MasterAccountsDashboard = () => {
             fullPageRoute: "/MasterAllConsolidatedBillReport"
         },
         {
+            id: "op_pharmacy_shanmuga360",
+            title: "OP Pharmacy — Shanmuga 360",
+            category: "GST & Pharmacy",
+            cluster: "inventory_stock",
+            description: "Separate report for OP Pharmacy bills flagged with is_shanmuga360: true.",
+            icon: <Receipt size={24} />,
+            color: "#0d9488",
+            component: MasterShanmuga360PharmacyReport,
+            fullPageRoute: "/MasterShanmuga360PharmacyReport"
+        },
+        {
             id: "misc_payment",
             title: "Miscellaneous Payment Report",
             category: "Audit & Sundry",
@@ -1243,7 +1260,8 @@ const MasterAccountsDashboard = () => {
         return (
             <Suspense fallback={<div style={{ padding: "80px", textAlign: "center" }}><Spin size="large" /></div>}>
                 <Component
-                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${consolidatedStatus}-${cardMachine}-${selectedDoctor}-${insSortBy}-${insSortOrder}-${insWithBillPrefix}`}
+                    key={`${activeModalReport.id}-${dateRange[0]?.format('YYYY-MM-DD')}-${dateRange[1]?.format('YYYY-MM-DD')}-${selectedOutlet}-${selectedFloor}-${selectedCompany}-${billType}-${consolidatedStatus}-${cardMachine}-${selectedDoctor}-${insSortBy}-${insSortOrder}-${insWithBillPrefix}-${excludeShanmuga360}`}
+                    excludeShanmuga360={excludeShanmuga360}
                     isModalView={true}
                     startDate={dateRange[0]?.format("YYYY-MM-DD")}
                     endDate={dateRange[1]?.format("YYYY-MM-DD")}
@@ -1338,6 +1356,33 @@ const MasterAccountsDashboard = () => {
                             </Option>
                         ))}
                     </Select>
+                    <label
+                        style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            height: 32,
+                            padding: "0 12px",
+                            borderRadius: 8,
+                            border: `1px solid ${excludeShanmuga360 ? "#0d9488" : "#cbd5e1"}`,
+                            background: excludeShanmuga360 ? "#f0fdfa" : "#ffffff",
+                            color: excludeShanmuga360 ? "#0f766e" : "#334155",
+                            fontSize: "0.82rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            userSelect: "none",
+                            whiteSpace: "nowrap"
+                        }}
+                        title="Exclude OP Pharmacy bills with is_shanmuga360: true from other reports"
+                    >
+                        <input
+                            type="checkbox"
+                            checked={excludeShanmuga360}
+                            onChange={(e) => handleToggleExclude360(e.target.checked)}
+                            style={{ cursor: "pointer" }}
+                        />
+                        Exclude Shanmuga 360
+                    </label>
                 </div>
 
                 <div className="search-right">
@@ -1810,6 +1855,30 @@ const MasterAccountsDashboard = () => {
                                 <option value="Return">Return</option>
                                 <option value="Refund">Refund</option>
                             </select>
+                        </div>
+                    )}
+
+                    {activeModalReport?.id !== "op_pharmacy_shanmuga360" && (
+                        <div className="field-group" style={{ marginTop: "12px" }}>
+                            <label
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    cursor: "pointer",
+                                    fontWeight: 600,
+                                    color: excludeShanmuga360 ? "#0f766e" : "#334155",
+                                    userSelect: "none"
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={excludeShanmuga360}
+                                    onChange={(e) => handleToggleExclude360(e.target.checked)}
+                                    style={{ width: 16, height: 16, cursor: "pointer" }}
+                                />
+                                Exclude Shanmuga 360 (is_shanmuga360: true)
+                            </label>
                         </div>
                     )}
 

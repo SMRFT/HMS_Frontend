@@ -30,7 +30,8 @@ import {
   Layers,
   Edit2,
   Plus,
-  Trash2
+  Trash2,
+  Package
 } from "lucide-react";
 
 const { RangePicker } = DatePicker;
@@ -460,12 +461,212 @@ export default function StoresIntentHODApproval() {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingIntent, setEditingIntent] = useState(null);
   const [editItems, setEditItems] = useState([]);
+  const [pkgModalVisible, setPkgModalVisible] = useState(false);
+  const [intentPackages, setIntentPackages] = useState([]);
+  const [nursingStations, setNursingStations] = useState([]);
+  const [pkgSaving, setPkgSaving] = useState(false);
+  const [editingPkgId, setEditingPkgId] = useState(null);
+  const [expandedPkgId, setExpandedPkgId] = useState(null);
+  const [pkgForm, setPkgForm] = useState({
+    package_name: "",
+    departments: [],
+    nursing_stations: [],
+    items: []
+  });
+
+  const isNursingDept = (deptVal) => {
+    const raw = String(deptVal || "").trim().toLowerCase();
+    if (!raw) return false;
+    if (raw.includes("nurs") || raw === "dept003") return true;
+    const match = departments.find(d => getDeptCode(d).toLowerCase() === raw);
+    return Boolean(match && getDeptName(match).toLowerCase().includes("nurs"));
+  };
+
+  const hasNursingSelected = (deptList) =>
+    Array.isArray(deptList) && deptList.some(d => isNursingDept(d));
+
+  const hodAllowedDepartments = useMemo(() => {
+    if (!assignedDeptCodes || assignedDeptCodes.length === 0) return [];
+    const upperSet = new Set(assignedDeptCodes.map(c => String(c).trim().toUpperCase()));
+    return departments.filter(d => {
+      const code = getDeptCode(d).toUpperCase();
+      const name = getDeptName(d).toUpperCase();
+      return upperSet.has(code) || upperSet.has(name);
+    });
+  }, [departments, assignedDeptCodes]);
+
+  const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "";
+
+  const fetchIntentPackages = useCallback(async () => {
+    try {
+      const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-packages/`, "GET");
+      const list = Array.isArray(res?.data?.data)
+        ? res.data.data
+        : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+      setIntentPackages(list);
+    } catch (err) {
+      console.warn("Failed to load intent packages:", err);
+    }
+  }, [Hmsbaseurl]);
+
+  const loadPkgMasters = async () => {
+    const tasks = [];
+    if (itemMasters.length === 0) {
+      tasks.push(
+        apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/item-master/`, "GET")
+          .then(res => {
+            const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []);
+            setItemMasters(list.filter(i => !i.is_VM));
+          })
+          .catch(() => {})
+      );
+    }
+    if (nursingStations.length === 0) {
+      tasks.push(
+        apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/hospital_nursingstation/`, "GET")
+          .catch(() => apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/get_wards_list/`, "GET"))
+          .then(res => {
+            const arr = Array.isArray(res?.data?.data)
+              ? res.data.data
+              : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+            setNursingStations(arr);
+          })
+          .catch(() => {})
+      );
+    }
+    await Promise.all(tasks);
+  };
+
+  const resetPkgForm = () => {
+    setEditingPkgId(null);
+    const defaultDepts = hodAllowedDepartments.length === 1 ? [getDeptCode(hodAllowedDepartments[0])] : [];
+    setPkgForm({
+      package_name: "",
+      departments: defaultDepts,
+      nursing_stations: [],
+      items: []
+    });
+  };
+
+  const handleOpenPkgModal = async () => {
+    resetPkgForm();
+    setPkgModalVisible(true);
+    await Promise.all([fetchIntentPackages(), loadPkgMasters()]);
+  };
+
+  const handleAddPkgItem = (val) => {
+    const itm = itemMasters.find(i => i.item_id === val);
+    if (!itm) return;
+    if (pkgForm.items.some(x => String(x.item_id) === String(val))) {
+      toast.info("Item already added in this package");
+      return;
+    }
+    setPkgForm(prev => ({
+      ...prev,
+      items: [...prev.items, { item_id: itm.item_id, name: itm.itemName, hsn: itm.hsn || "-", quantity: 1 }]
+    }));
+  };
+
+  const handleSavePkg = async () => {
+    if (!pkgForm.package_name.trim()) return toast.warning("Please enter a package name");
+    if (!Array.isArray(pkgForm.departments) || pkgForm.departments.length === 0) {
+      return toast.warning("Please select at least one department");
+    }
+    const validItems = (pkgForm.items || []).filter(it => Number(it.quantity || 0) > 0);
+    if (validItems.length === 0) return toast.warning("Add at least one item with quantity > 0");
+
+    const deptNames = pkgForm.departments.map(code => {
+      const obj = departments.find(d => getDeptCode(d) === code);
+      return obj ? getDeptName(obj) : code;
+    });
+    const showNs = hasNursingSelected(pkgForm.departments);
+    const nsNames = showNs ? (pkgForm.nursing_stations || []) : [];
+    const nsIds = nsNames.map(nm => {
+      const found = nursingStations.find(ns => (ns.ward_name || ns.nursing_station_name) === nm);
+      return found ? String(found.ward_id ?? found.id ?? found.nursing_station_id ?? "") : "";
+    }).filter(Boolean);
+
+    const payload = {
+      package_name: pkgForm.package_name.trim(),
+      department: pkgForm.departments[0],
+      departments: pkgForm.departments,
+      department_name: deptNames[0] || pkgForm.departments[0],
+      department_names: deptNames,
+      nursing_station: nsNames[0] || "",
+      nursing_stations: nsNames,
+      nursing_station_id: nsIds[0] || "",
+      nursing_station_ids: nsIds,
+      items: validItems.map(it => ({
+        item_id: it.item_id,
+        name: it.name,
+        hsn: it.hsn || "-",
+        quantity: parseInt(String(it.quantity), 10) || 1
+      }))
+    };
+
+    try {
+      setPkgSaving(true);
+      const url = editingPkgId
+        ? `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-packages/${editingPkgId}/`
+        : `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-packages/`;
+      const method = editingPkgId ? "PATCH" : "POST";
+      const res = await apiRequest(url, method, payload);
+      if (res?.success || res?.data?.success) {
+        toast.success(editingPkgId ? "Package updated successfully" : "Package created successfully");
+        resetPkgForm();
+        fetchIntentPackages();
+      } else {
+        toast.error(res?.error || res?.data?.error || "Failed to save package");
+      }
+    } catch (err) {
+      toast.error("Failed to save package");
+    } finally {
+      setPkgSaving(false);
+    }
+  };
+
+  const handleEditPkg = (pkg) => {
+    setEditingPkgId(pkg.package_id);
+    const depts = Array.isArray(pkg.departments) && pkg.departments.length > 0
+      ? pkg.departments
+      : (pkg.department ? [pkg.department] : []);
+    const stations = Array.isArray(pkg.nursing_stations) && pkg.nursing_stations.length > 0
+      ? pkg.nursing_stations
+      : (pkg.nursing_station ? [pkg.nursing_station] : []);
+    setPkgForm({
+      package_name: pkg.package_name || "",
+      departments: depts,
+      nursing_stations: stations,
+      items: (pkg.items || []).map(it => ({
+        item_id: it.item_id,
+        name: it.name,
+        hsn: it.hsn || "-",
+        quantity: Number(it.quantity || 1)
+      }))
+    });
+  };
+
+  const handleDeletePkg = async (pkgId) => {
+    if (!window.confirm("Delete this intent package?")) return;
+    try {
+      const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-packages/${pkgId}/`, "DELETE");
+      if (res?.success || res?.data?.success) {
+        toast.success("Package deleted");
+        if (editingPkgId === pkgId) resetPkgForm();
+        fetchIntentPackages();
+      } else {
+        toast.error(res?.error || res?.data?.error || "Failed to delete package");
+      }
+    } catch (err) {
+      toast.error("Failed to delete package");
+    }
+  };
   const [editSaving, setEditSaving] = useState(false);
   const [itemMasters, setItemMasters] = useState([]);
   const [newItemId, setNewItemId] = useState("");
   const printRef = useRef(null);
 
-  const Hmsbaseurl = process.env.REACT_APP_BACKEND_HMS_BASE_URL || "";
+  // Base URL (declared above package callbacks)
   const loggedInEmpId =
     localStorage.getItem("employeeId") ||
     localStorage.getItem("auth-user-id") ||
@@ -967,6 +1168,11 @@ export default function StoresIntentHODApproval() {
           </p>
         </div>
         <div className="header-actions">
+          {assignedDeptCodes && assignedDeptCodes.length > 0 && (
+            <AntButton icon={<Package size={15} />} onClick={handleOpenPkgModal}>
+              Manage Packages
+            </AntButton>
+          )}
           <AntButton icon={<Download size={15} />} onClick={handleExportExcel}>
             Export Excel
           </AntButton>
@@ -1460,6 +1666,272 @@ export default function StoresIntentHODApproval() {
             </div>
           </ModalContent>
         )}
+      </Modal>
+
+      {/* HOD Intent Item Packages Modal */}
+      <Modal
+        title={
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Package size={18} color="#0284c7" />
+            <span>{editingPkgId ? `Edit Package (${editingPkgId})` : "Manage Intent Item Packages (HOD)"}</span>
+          </div>
+        }
+        open={pkgModalVisible}
+        onCancel={() => setPkgModalVisible(false)}
+        footer={null}
+        width={900}
+      >
+        <ModalContent>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 14 }}>
+            <div>
+              <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#475569", marginBottom: 4 }}>Package Name *</label>
+              <input
+                type="text"
+                placeholder="e.g. Ward Daily Stationery Kit"
+                value={pkgForm.package_name}
+                onChange={(e) => setPkgForm(prev => ({ ...prev, package_name: e.target.value }))}
+                style={{ width: "100%", height: 36, padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: 6 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#475569", marginBottom: 4 }}>Department(s) *</label>
+              <Select
+                mode="multiple"
+                showSearch
+                allowClear
+                placeholder="Select one or more departments"
+                value={pkgForm.departments}
+                onChange={(vals) => {
+                  const list = Array.isArray(vals) ? vals : [];
+                  setPkgForm(prev => ({
+                    ...prev,
+                    departments: list,
+                    ...(hasNursingSelected(list) ? {} : { nursing_stations: [] })
+                  }));
+                }}
+                style={{ width: "100%", minHeight: 36 }}
+                optionFilterProp="children"
+              >
+                {hodAllowedDepartments.map(d => (
+                  <Select.Option key={getDeptCode(d)} value={getDeptCode(d)}>
+                    {getDeptName(d)} ({getDeptCode(d)})
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            {hasNursingSelected(pkgForm.departments) && (
+              <div>
+                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#475569", marginBottom: 4 }}>Nursing Station(s) (Optional)</label>
+                <Select
+                  mode="multiple"
+                  showSearch
+                  allowClear
+                  placeholder="Select one or more stations (blank = all)"
+                  value={pkgForm.nursing_stations}
+                  onChange={(vals) => {
+                    setPkgForm(prev => ({
+                      ...prev,
+                      nursing_stations: Array.isArray(vals) ? vals : []
+                    }));
+                  }}
+                  style={{ width: "100%", minHeight: 36 }}
+                  optionFilterProp="children"
+                >
+                  {nursingStations.map(ns => {
+                    const idVal = String(ns.ward_id ?? ns.id ?? ns.nursing_station_id);
+                    const nameVal = ns.ward_name || ns.nursing_station_name || idVal;
+                    return (
+                      <Select.Option key={idVal} value={nameVal}>
+                        {nameVal}
+                      </Select.Option>
+                    );
+                  })}
+                </Select>
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginBottom: 12 }}>
+            <Select
+              showSearch
+              placeholder="+ Add Item to Package"
+              value={null}
+              onSelect={handleAddPkgItem}
+              style={{ width: "100%", height: 36 }}
+              filterOption={(input, option) =>
+                String(option?.children || "").toLowerCase().includes(input.toLowerCase())
+              }
+            >
+              {itemMasters.map(im => (
+                <Select.Option key={im.item_id} value={im.item_id}>
+                  {im.itemName} ({im.item_id})
+                </Select.Option>
+              ))}
+            </Select>
+          </div>
+
+          {pkgForm.items.length > 0 && (
+            <div className="items-table-container" style={{ maxHeight: 240, marginBottom: 14 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 45 }}>#</th>
+                    <th>Item Name</th>
+                    <th style={{ width: 100 }}>HSN</th>
+                    <th style={{ width: 110, textAlign: "center" }}>Qty</th>
+                    <th style={{ width: 60, textAlign: "center" }}>Del</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pkgForm.items.map((it, idx) => (
+                    <tr key={it.item_id}>
+                      <td>{idx + 1}</td>
+                      <td style={{ fontWeight: 600 }}>{it.name}</td>
+                      <td>{it.hsn || "-"}</td>
+                      <td style={{ textAlign: "center" }}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={it.quantity}
+                          onKeyDown={(e) => {
+                            if (["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                            if (!/^\d$/.test(e.key)) e.preventDefault();
+                          }}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, "");
+                            const val = digits === "" ? 0 : parseInt(digits, 10);
+                            setPkgForm(prev => ({
+                              ...prev,
+                              items: prev.items.map((row, i) => i === idx ? { ...row, quantity: val } : row)
+                            }));
+                          }}
+                          style={{ width: 80, padding: "4px 6px", border: "1px solid #cbd5e1", borderRadius: 6, textAlign: "center", fontWeight: 700 }}
+                        />
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        <AntButton
+                          danger
+                          size="small"
+                          icon={<Trash2 size={13} />}
+                          onClick={() => setPkgForm(prev => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }))}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 18 }}>
+            {editingPkgId && (
+              <AntButton onClick={resetPkgForm}>Cancel Edit</AntButton>
+            )}
+            <AntButton type="primary" loading={pkgSaving} onClick={handleSavePkg} style={{ background: "#0284c7" }}>
+              {editingPkgId ? "Update Package" : "Save Package"}
+            </AntButton>
+          </div>
+
+          <h4 style={{ margin: "0 0 8px", color: "#334155", fontWeight: 700 }}>Saved Packages</h4>
+          <div className="items-table-container" style={{ maxHeight: 240 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Package Name</th>
+                  <th>Department</th>
+                  <th>Nursing Station</th>
+                  <th style={{ width: 70, textAlign: "center" }}>Items</th>
+                  <th style={{ width: 130, textAlign: "center" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const visiblePkgs = intentPackages.filter(p => {
+                    const pDepts = Array.isArray(p.departments) && p.departments.length > 0
+                      ? p.departments
+                      : (p.department ? [p.department] : []);
+                    return pDepts.some(pd => hodAllowedDepartments.some(d => getDeptCode(d).toUpperCase() === String(pd || "").toUpperCase()));
+                  });
+                  if (visiblePkgs.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={5} style={{ textAlign: "center", padding: 18, color: "#64748b" }}>
+                          No packages created yet for your assigned department(s).
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return visiblePkgs.map(pkg => {
+                    const dNames = Array.isArray(pkg.department_names) && pkg.department_names.length > 0
+                      ? pkg.department_names.join(", ")
+                      : (pkg.department_name || pkg.department || "-");
+                    const sNames = Array.isArray(pkg.nursing_stations) && pkg.nursing_stations.length > 0
+                      ? pkg.nursing_stations.join(", ")
+                      : (pkg.nursing_station || "-");
+                    const isExpanded = expandedPkgId === pkg.package_id;
+                    return (
+                      <React.Fragment key={pkg.package_id}>
+                        <tr>
+                          <td style={{ fontWeight: 700 }}>{pkg.package_name}</td>
+                          <td>{dNames}</td>
+                          <td>{sNames}</td>
+                          <td style={{ textAlign: "center", fontWeight: 700 }}>
+                            <AntButton
+                              size="small"
+                              type="link"
+                              icon={<Eye size={13} />}
+                              onClick={() => setExpandedPkgId(isExpanded ? null : pkg.package_id)}
+                            >
+                              {pkg.items?.length || 0}
+                            </AntButton>
+                          </td>
+                          <td style={{ textAlign: "center", display: "flex", gap: 6, justifyContent: "center" }}>
+                            <AntButton
+                              size="small"
+                              icon={<Eye size={12} />}
+                              onClick={() => setExpandedPkgId(isExpanded ? null : pkg.package_id)}
+                            >
+                              {isExpanded ? "Hide" : "View"}
+                            </AntButton>
+                            <AntButton size="small" icon={<Edit2 size={12} />} onClick={() => handleEditPkg(pkg)}>Edit</AntButton>
+                            <AntButton danger size="small" icon={<Trash2 size={12} />} onClick={() => handleDeletePkg(pkg.package_id)} />
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr style={{ background: "#f8fafc" }}>
+                            <td colSpan={5} style={{ padding: "10px 16px" }}>
+                              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem", background: "#fff", border: "1px solid #e2e8f0" }}>
+                                <thead>
+                                  <tr style={{ background: "#f1f5f9" }}>
+                                    <th style={{ width: 40, padding: "6px 8px" }}>#</th>
+                                    <th style={{ padding: "6px 8px" }}>Item Name</th>
+                                    <th style={{ width: 100, padding: "6px 8px" }}>HSN</th>
+                                    <th style={{ width: 80, padding: "6px 8px", textAlign: "right" }}>Qty</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(pkg.items || []).map((it, idx) => (
+                                    <tr key={it.item_id || idx}>
+                                      <td style={{ padding: "5px 8px" }}>{idx + 1}</td>
+                                      <td style={{ padding: "5px 8px", fontWeight: 600 }}>{it.name || "-"}</td>
+                                      <td style={{ padding: "5px 8px", color: "#64748b" }}>{it.hsn || "-"}</td>
+                                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 700, color: "#0284c7" }}>{it.quantity || 0}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
+        </ModalContent>
       </Modal>
     </PageContainer>
   );
