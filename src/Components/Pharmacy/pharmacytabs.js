@@ -460,8 +460,22 @@ const OPPharmacyTabs = () => {
         const list = Array.isArray(res.data) ? res.data : (res.data.data || []);
         const activeCount = list.filter((bill) => {
           if (bill.is_cancelled || bill.is_deleted) return false;
+          if (activeOutlet) {
+            const billOutlet = bill.outlet_code || bill.outletCode;
+            if (billOutlet && String(billOutlet).trim().toUpperCase() !== String(activeOutlet).trim().toUpperCase()) {
+              return false;
+            }
+          }
+          const rawDt = bill.bill_date || bill.ward_request_date || bill.created_date;
+          if (rawDt) {
+            const d = new Date(rawDt);
+            if (!isNaN(d.getTime())) {
+              const billIstDate = d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+              if (billIstDate !== todayStr) return false;
+            }
+          }
           const s = String(bill.billing_status || "").trim().toLowerCase();
-          return s === "pending" || s === "processing";
+          return s === "pending" || s === "estimate" || !s;
         }).length;
 
         setMedichartCount(activeCount);
