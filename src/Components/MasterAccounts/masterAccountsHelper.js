@@ -12,6 +12,24 @@ let outletsPromise = null;
 const apiCache = new Map();
 const inFlightRequests = new Map();
 
+let excludeShanmuga360Flag = false;
+export const setExcludeShanmuga360 = (val) => {
+    const next = Boolean(val);
+    if (next !== excludeShanmuga360Flag) {
+        excludeShanmuga360Flag = next;
+        apiCache.clear();
+    }
+};
+export const getExcludeShanmuga360 = () => excludeShanmuga360Flag;
+
+const appendExclude360 = (url) => {
+    if (!excludeShanmuga360Flag) return url;
+    if (typeof url !== "string" || !url.includes("/master-accounts/")) return url;
+    if (url.includes("op-pharmacy-shanmuga360") || url.includes("exclude_shanmuga360=")) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}exclude_shanmuga360=true`;
+};
+
 /**
  * Fetches and globally caches hospital outlets.
  * Prevents redundant HTTP calls when switching between reports or mounting components.
@@ -57,37 +75,38 @@ export const getCachedOutlets = () => outletsCache || [];
 export const cachedApiRequest = async (url, method = "GET", data = null, options = {}) => {
     const m = (method || "GET").toUpperCase();
     const { ttl = 30000, forceRefresh = false } = options;
+    const targetUrl = m === "GET" ? appendExclude360(url) : url;
 
     if (m !== "GET" || forceRefresh) {
         if (forceRefresh) {
-            apiCache.delete(url);
+            apiCache.delete(targetUrl);
         }
-        return apiRequest(url, method, data);
+        return apiRequest(targetUrl, method, data);
     }
 
     const now = Date.now();
-    const cached = apiCache.get(url);
+    const cached = apiCache.get(targetUrl);
     if (cached && (now - cached.timestamp < ttl)) {
         return cached.response;
     }
 
-    if (inFlightRequests.has(url)) {
-        return inFlightRequests.get(url);
+    if (inFlightRequests.has(targetUrl)) {
+        return inFlightRequests.get(targetUrl);
     }
 
     const promise = (async () => {
         try {
-            const response = await apiRequest(url, method, data);
+            const response = await apiRequest(targetUrl, method, data);
             if (response && response.success) {
-                apiCache.set(url, { timestamp: Date.now(), response });
+                apiCache.set(targetUrl, { timestamp: Date.now(), response });
             }
             return response;
         } finally {
-            inFlightRequests.delete(url);
+            inFlightRequests.delete(targetUrl);
         }
     })();
 
-    inFlightRequests.set(url, promise);
+    inFlightRequests.set(targetUrl, promise);
     return promise;
 };
 
