@@ -1534,13 +1534,13 @@ export default function PharmacyBillAnalysis() {
       ) {
         return false;
       }
-      if (!searchTerm) return true;
-      const term = searchTerm.toLowerCase();
+      const term = searchTerm.trim().toLowerCase();
+      if (!term) return true;
       return (
-        (b.bill_number && b.bill_number.toLowerCase().includes(term)) ||
-        (b.uhid && b.uhid.toLowerCase().includes(term)) ||
-        (b.patient_name && b.patient_name.toLowerCase().includes(term)) ||
-        (b.inpatient_number && b.inpatient_number.toLowerCase().includes(term))
+        (b.bill_number && String(b.bill_number).toLowerCase().includes(term)) ||
+        (b.uhid && String(b.uhid).toLowerCase().includes(term)) ||
+        (b.patient_name && String(b.patient_name).toLowerCase().includes(term)) ||
+        (b.inpatient_number && String(b.inpatient_number).toLowerCase().includes(term))
       );
     });
   }, [bills, searchTerm]);
@@ -1775,6 +1775,9 @@ export default function PharmacyBillAnalysis() {
             placeholder="Search Bill No, UHID, Patient Name, IP No..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") fetchBillAnalysis();
+            }}
           />
         </SearchBox>
 
