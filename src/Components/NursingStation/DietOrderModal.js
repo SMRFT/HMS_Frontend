@@ -446,6 +446,30 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
     finally { setSaving(false); }
   };
 
+  const handleCancelStandingDiet = async () => {
+    if (!standingPlan) return;
+    if (!window.confirm(`Stop standing diet (${standingPlan.diet_type}) for ${rp.name}? Today's pending auto-orders will also be cancelled.`)) return;
+    setSavingPlan(true);
+    try {
+      const res = await apiRequest(`${HmsBaseUrl}cancel_patient_diet_plan/`, "POST", {
+        inpatient_number: rp.ipNo,
+        uhid: rp.uhid,
+        cancel_reason: changeReason || "Stopped by Nursing Station",
+      });
+      if (res.success || res.data?.success) {
+        setStandingPlan(null);
+        setSelectedDiet("");
+        setChangeReason("");
+        await fetchStandingPlan();
+        await fetchHistory();
+        onSaved && onSaved();
+      } else {
+        alert(res.data?.error || res.error || "Failed to stop standing diet");
+      }
+    } catch (err) { console.error(err); }
+    finally { setSavingPlan(false); }
+  };
+
   const handleCancelOrder = async (orderId) => {
     if (!window.confirm("Are you sure you want to cancel this diet order?")) return;
     try {
@@ -552,6 +576,26 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                       : "Pick a Diet Type below once — Morning to Dinner / Liquid feeds will auto-schedule every day."}
                   </div>
                 </div>
+                {standingPlan && (
+                  <button
+                    type="button"
+                    disabled={savingPlan}
+                    onClick={handleCancelStandingDiet}
+                    style={{
+                      padding: "7px 13px",
+                      borderRadius: "10px",
+                      border: "1px solid #fca5a5",
+                      background: "#fef2f2",
+                      color: "#b91c1c",
+                      fontWeight: 700,
+                      fontSize: "0.78rem",
+                      cursor: savingPlan ? "not-allowed" : "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {savingPlan ? "Stopping..." : "🛑 Stop Diet"}
+                  </button>
+                )}
               </div>
 
               {/* Quick Pick Diet Chips + Searchable Dropdown */}

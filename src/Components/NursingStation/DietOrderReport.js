@@ -489,6 +489,16 @@ const RotatingIcon = styled(FiRefreshCcw)`
   `}
 `;
 
+const getCurrentDefaultSession = () => {
+    const h = new Date().getHours();
+    if (h < 7) return "Morning";
+    if (h < 10) return "Breakfast";
+    if (h < 12) return "Mid morning";
+    if (h < 16) return "Lunch";
+    if (h < 19) return "Evening";
+    return "Dinner";
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 const DietOrderReport = () => {
     const today = new Date().toISOString().split("T")[0];
@@ -496,7 +506,7 @@ const DietOrderReport = () => {
     const [fromDate, setFromDate] = useState(today);
     const [toDate, setToDate] = useState(today);
     const [statusFilter, setStatusFilter] = useState("");
-    const [sessionFilter, setSessionFilter] = useState("");
+    const [sessionFilter, setSessionFilter] = useState(getCurrentDefaultSession);
     const [dietTypeFilter, setDietTypeFilter] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -532,7 +542,7 @@ const DietOrderReport = () => {
                 `from_date=${fromDate}`,
                 `to_date=${toDate}`,
                 statusFilter ? `status=${statusFilter}` : "",
-                sessionFilter ? `meal_time=${sessionFilter}` : "",
+                (sessionFilter && sessionFilter !== "Liquids") ? `meal_time=${sessionFilter}` : "",
                 dietTypeFilter ? `diet_type=${dietTypeFilter}` : "",
             ].filter(Boolean).join("&");
             const res = await apiRequest(`${HmsBaseUrl}get_all_diet_orders/?${q}`, "GET");
@@ -596,13 +606,20 @@ const DietOrderReport = () => {
     const filteredOrders = useMemo(() => {
         if (!searchTerm) return orders;
         const t = searchTerm.toLowerCase();
-        return orders.filter(o =>
-            (o.patient_name || "").toLowerCase().includes(t) ||
-            (o.uhid || "").toLowerCase().includes(t) ||
-            (o.inpatient_number || "").toLowerCase().includes(t) ||
-            (o.room_no || "").toLowerCase().includes(t)
-        );
-    }, [orders, searchTerm]);
+        return orders.filter(o => {
+            if (sessionFilter === "Liquids") {
+                const isLiq = o.schedule_type === "liquid" || /\b\d{1,2}\.\d{2}(am|pm)\b/i.test(o.meal_time || "");
+                if (!isLiq) return false;
+            }
+            if (!t) return true;
+            return (
+                (o.patient_name || "").toLowerCase().includes(t) ||
+                (o.uhid || "").toLowerCase().includes(t) ||
+                (o.inpatient_number || "").toLowerCase().includes(t) ||
+                (o.room_no || "").toLowerCase().includes(t)
+            );
+        });
+    }, [orders, searchTerm, sessionFilter]);
 
     // ── Stats counters ─────────────────────────────────────────────────────────
     const stats = useMemo(() => {
@@ -664,25 +681,27 @@ const DietOrderReport = () => {
                 o.diet_type || "-",
                 `${o.food_items || "-"}${extrasTxt}${noteTxt}`,
                 o.status || "-",
+                o.remarks || "",
             ];
         });
 
         autoTable(doc, {
             startY: dietSummary ? 31 : 24,
-            head: [["#", "Time / Session", "Ward / Room", "IP No / UHID", "Patient Name", "Diet Type", "Menu / Extras / Notes", "Status"]],
+            head: [["#", "Time / Session", "Ward / Room", "IP No / UHID", "Patient Name", "Diet Type", "Menu / Extras / Notes", "Status", "Remarks"]],
             body: rows,
             styles: { fontSize: 8, cellPadding: 2.2, overflow: "linebreak", valign: "top" },
             headStyles: { fillColor: [13, 148, 136], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [248, 250, 252] },
             columnStyles: {
-                0: { cellWidth: 9 },
-                1: { cellWidth: 30 },
-                2: { cellWidth: 32 },
-                3: { cellWidth: 30 },
-                4: { cellWidth: 38 },
-                5: { cellWidth: 32 },
-                6: { cellWidth: 78 },
-                7: { cellWidth: 20 },
+                0: { cellWidth: 8 },
+                1: { cellWidth: 28 },
+                2: { cellWidth: 28 },
+                3: { cellWidth: 28 },
+                4: { cellWidth: 35 },
+                5: { cellWidth: 28 },
+                6: { cellWidth: 66 },
+                7: { cellWidth: 18 },
+                8: { cellWidth: 30 },
             },
         });
 
@@ -941,6 +960,42 @@ const DietOrderReport = () => {
                             </Btn>
                         </div>
                     )}
+                </div>
+
+                {/* ── Quick Session Pills ── */}
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                    {[
+                        { value: "", label: "All Sessions" },
+                        { value: "Morning", label: "🌅 Morning" },
+                        { value: "Breakfast", label: "🍳 Breakfast" },
+                        { value: "Mid morning", label: "🍎 Mid morning" },
+                        { value: "Lunch", label: "🍛 Lunch" },
+                        { value: "Evening", label: "☕ Evening" },
+                        { value: "Dinner", label: "🌙 Dinner" },
+                        { value: "Liquids", label: "🥤 Liquids (2-hr)" },
+                    ].map(pill => {
+                        const active = sessionFilter === pill.value;
+                        return (
+                            <button
+                                key={pill.value || "ALL"}
+                                type="button"
+                                onClick={() => setSessionFilter(pill.value)}
+                                style={{
+                                    padding: "6px 12px",
+                                    borderRadius: "999px",
+                                    border: `1px solid ${active ? C.primary : C.border}`,
+                                    background: active ? C.primary : "#ffffff",
+                                    color: active ? "#ffffff" : C.textMuted,
+                                    fontWeight: active ? 700 : 600,
+                                    fontSize: "0.78rem",
+                                    cursor: "pointer",
+                                    transition: "all 0.15s ease",
+                                }}
+                            >
+                                {pill.label}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 {/* ── Filters ──────────────────────────────────────────────────────── */}
