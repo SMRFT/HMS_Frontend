@@ -626,9 +626,45 @@ const AdmissionBadge = styled.span`
   font-size: 0.71rem;
   font-weight: 600;
   background: ${({ a }) =>
-    a === "Admitted" ? "#dcfce7" : a === "Discharged" ? "#dbeafe" : "#fee2e2"};
+    a === "Admitted"
+      ? "#dcfce7"
+      : a === "Discharged"
+        ? "#dbeafe"
+        : a === "OP"
+          ? "#f3e8ff"
+          : "#fee2e2"};
   color: ${({ a }) =>
-    a === "Admitted" ? "#16a34a" : a === "Discharged" ? "#1d4ed8" : "#dc2626"};
+    a === "Admitted"
+      ? "#16a34a"
+      : a === "Discharged"
+        ? "#1d4ed8"
+        : a === "OP"
+          ? "#6d28d9"
+          : "#dc2626"};
+`;
+
+const StickyPatientTh = styled(Th)`
+  position: sticky;
+  left: 0;
+  top: 0;
+  z-index: 25;
+  background: ${colors.tabBg};
+  box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.12);
+  border-right: 1px solid ${colors.border};
+  min-width: 180px;
+`;
+
+const StickyPatientTd = styled(Td)`
+  position: sticky;
+  left: 0;
+  z-index: 15;
+  background: #ffffff;
+  box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.12);
+  border-right: 1px solid ${colors.border};
+  min-width: 180px;
+  tr:hover & {
+    background: #f1f5f9;
+  }
 `;
 
 const StickyActionTh = styled(Th)`
@@ -828,13 +864,15 @@ const emptyForm = {
   scheduled_date: today(),
   startTime: "",
   endTime: "",
-  surgery_type: "Minor",
+  surgery_type: "",
+  ipop_type: "IP",
   is_emergency: false,
   anaesthetist_id: "",
   anesthesia_id: "",
   diagnosis: "",
   remarks: "",
   billTypeNo: "",
+  surgery_category: "",
   is_pack_request_CSSD: false,
   is_pack_return_CSSD: false,
 };
@@ -1430,6 +1468,13 @@ const SurgerySchedule = () => {
           is_emergency: !!s.is_emergency,
           doctor: s.surgeon_name || s.surgeonName || s.surgeon_id || s.surgeonId || "",
           surgeryRef: s.reference_no || s.surgeryRef || "",
+          billTypeNo: s.billTypeNo || "",
+          surgeryCategory:
+            s.billTypeNo === "CAT01"
+              ? "Cath Lab"
+              : s.billTypeNo === "SUR01"
+                ? "Surgery"
+                : s.surgery_category || "",
         },
       },
     });
@@ -1516,6 +1561,13 @@ const SurgerySchedule = () => {
           roomNo: s.ot_name || s.ot_id || "",
           bedNo: s.bedNo || "",
           surgeryRef: s.reference_no || s.surgeryRef || "",
+          billTypeNo: s.billTypeNo || "",
+          surgeryCategory:
+            s.billTypeNo === "CAT01"
+              ? "Cath Lab"
+              : s.billTypeNo === "SUR01"
+                ? "Surgery"
+                : s.surgery_category || "",
         },
       },
     });
@@ -1598,25 +1650,41 @@ const SurgerySchedule = () => {
   const [isSubmittingPostpone, setIsSubmittingPostpone] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ── Print Pending Medicine Tab State ────────────────────────────────────
-  const [activeTab, setActiveTab] = useState("schedule"); // "schedule" | "pendingMedicine"
+  // ── Print Pending Medicine / Implant Pending Tab State ────────────────────
+  const [activeTab, setActiveTab] = useState("schedule"); // "schedule" | "pendingMedicine" | "pendingImplant"
   const [pendingMedicineList, setPendingMedicineList] = useState([]);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingSearch, setPendingSearch] = useState("");
   const [expandedPendingReqs, setExpandedPendingReqs] = useState(new Set());
 
+  const [pendingImplantList, setPendingImplantList] = useState([]);
+  const [pendingImplantLoading, setPendingImplantLoading] = useState(false);
+  const [pendingImplantSearch, setPendingImplantSearch] = useState("");
+  const [expandedImplantReqs, setExpandedImplantReqs] = useState(new Set());
+
   // ── Mandatory fields required to enable Quick Requisition buttons ─────────
+  const isOpMode =
+    formData.surgery_type === "Minor" && formData.ipop_type === "OP";
+
   const missingRequisitionFields = useMemo(() => {
     const missing = [];
-    if (!String(formData.ip_number || "").trim()) missing.push("IP No");
+    if (!String(formData.surgery_type || "").trim()) missing.push("Surgery Type");
+    if (isOpMode) {
+      if (!String(formData.uhid_no || "").trim()) missing.push("UHID No");
+    } else {
+      if (!String(formData.ip_number || "").trim()) missing.push("IP No");
+    }
     if (!String(formData.ot_id || "").trim()) missing.push("Operation Theater");
-    if (!String(formData.billTypeNo || "").trim()) missing.push("Surgery Type");
+    if (!String(formData.billTypeNo || "").trim()) missing.push("Category");
     if (!String(formData.surgery_name || "").trim()) missing.push("Surgery Name");
     if (!String(formData.surgeon_id || "").trim()) missing.push("Scheduled Surgeon");
     if (!formData.scheduled_date) missing.push("Scheduled Date");
     return missing;
   }, [
+    isOpMode,
+    formData.uhid_no,
     formData.ip_number,
+    formData.surgery_type,
     formData.ot_id,
     formData.billTypeNo,
     formData.surgery_name,
@@ -2228,22 +2296,25 @@ const SurgerySchedule = () => {
     const addressParts = [p.area, p.city, p.state, p.zipcode, p.permanent_address].filter(Boolean);
     const addressLine = addressParts.join(", ");
 
-    setFormData((prev) => ({
-      ...prev,
-      uhid_no: p.uhid || p.UHID || prev.uhid_no || "",
-      ip_number: p.ipNumber || p.ip_number || prev.ip_number || "",
-      patient_name:
-        `${p.salutation || ""} ${p.firstName || p.first_name || ""} ${p.lastName || p.last_name || ""}`.trim(),
-      gender: p.gender || "",
-      age: String(calculatedAge || ""),
-      age_type: String(ageType || ""),
-      customer_type: p.customer_type || p.customerType || "",
-      company_name: p.company_name || p.insuranceCompanyName || "",
-      company_code: p.company_code || "",
-      address: addressLine || prev.address || "",
-      is_high_risk: Boolean(p.is_high_risk),
-      high_risk_reason: p.high_risk_reason || "",
-    }));
+    setFormData((prev) => {
+      const keepOp = prev.surgery_type === "Minor" && prev.ipop_type === "OP";
+      return {
+        ...prev,
+        uhid_no: p.uhid || p.UHID || prev.uhid_no || "",
+        ip_number: keepOp ? "" : p.ipNumber || p.ip_number || prev.ip_number || "",
+        patient_name:
+          `${p.salutation || ""} ${p.firstName || p.first_name || ""} ${p.lastName || p.last_name || ""}`.trim(),
+        gender: p.gender || "",
+        age: String(calculatedAge || ""),
+        age_type: String(ageType || ""),
+        customer_type: p.customer_type || p.customerType || "",
+        company_name: p.company_name || p.insuranceCompanyName || "",
+        company_code: p.company_code || "",
+        address: addressLine || prev.address || "",
+        is_high_risk: Boolean(p.is_high_risk),
+        high_risk_reason: p.high_risk_reason || "",
+      };
+    });
   };
 
   const lookupByUHID = () => {
@@ -2299,7 +2370,7 @@ const SurgerySchedule = () => {
     setDocInput("");
 
     setFormData({
-      uhid_no: item.uhid_no || "",
+      uhid_no: item.uhid || item.uhid_no || "",
       ip_number: item.ip_number || "",
       patient_name: item.patient_name || "",
       customer_type: item.customer_type || "",
@@ -2308,8 +2379,8 @@ const SurgerySchedule = () => {
       is_high_risk: Boolean(item.is_high_risk),
       high_risk_reason: item.high_risk_reason || "",
       address: item.address || "",
-      age: "",
-      age_type: "",
+      age: item.age ? String(item.age) : "",
+      age_type: item.age_type ? String(item.age_type) : "",
       gender: item.gender || "",
       ot_id: item.ot_id || "",
       surgery_name: item.surgery_name || "",
@@ -2317,7 +2388,11 @@ const SurgerySchedule = () => {
       scheduled_date: item.scheduled_date || today(),
       startTime: item.startTime || "",
       endTime: item.endTime || "",
-      surgery_type: item.surgery_type || "Minor",
+      surgery_type: item.surgery_type || "",
+      ipop_type:
+        item.surgery_type === "Major"
+          ? "IP"
+          : item.ipop_type || (item.ip_number ? "IP" : "OP"),
       is_emergency: !!item.is_emergency,
       anaesthetist_id: item.anaesthetist_id || "",
       anesthesia_id: item.anesthesia_id || "",
@@ -2329,6 +2404,13 @@ const SurgerySchedule = () => {
           ? "CAT01"
           : item.surgery_category === "Surgery"
             ? "SUR01"
+            : ""),
+      surgery_category:
+        item.surgery_category ||
+        (item.billTypeNo === "CAT01"
+          ? "Cath Lab"
+          : item.billTypeNo === "SUR01"
+            ? "Surgery"
             : ""),
       is_pack_request_CSSD: !!item.is_pack_request_CSSD,
       is_pack_return_CSSD: !!item.is_pack_return_CSSD,
@@ -2356,19 +2438,30 @@ const SurgerySchedule = () => {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setErrorMsg("");
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
+    setFormData((prev) => {
+      const nextVal = type === "checkbox" ? checked : value;
+      const updated = { ...prev, [name]: nextVal };
+      if (name === "surgery_type" && nextVal === "Major") {
+        updated.ipop_type = "IP";
+      } else if (name === "surgery_type" && nextVal === "Minor" && !updated.ipop_type) {
+        updated.ipop_type = "IP";
+      } else if (name === "ipop_type" && nextVal === "OP") {
+        updated.ip_number = "";
+      }
+      return updated;
+    });
   };
-  // Changing Bill Type clears the selected surgery, since the item list changes
+  // Changing Category clears the selected surgery, since the item list changes
   const handleBillTypeChange = (e) => {
     const { value } = e.target;
+    const matchedCat =
+      BILL_TYPE_OPTIONS.find((b) => b.value === value)?.label || "";
     setErrorMsg("");
     setSurgicalItems([]);
     setFormData((prev) => ({
       ...prev,
       billTypeNo: value,
+      surgery_category: matchedCat,
       surgery_name: "",
     }));
   };
@@ -2419,10 +2512,17 @@ const SurgerySchedule = () => {
   // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
     if (isSubmitting) return;
+    const effIpopType =
+      formData.surgery_type === "Minor" ? formData.ipop_type || "IP" : "IP";
     const missing = [];
-    if (!formData.ip_number.trim()) missing.push("IP No");
+    if (!String(formData.surgery_type || "").trim()) missing.push("Surgery Type");
+    if (effIpopType === "OP") {
+      if (!String(formData.uhid_no || "").trim()) missing.push("UHID No");
+    } else {
+      if (!String(formData.ip_number || "").trim()) missing.push("IP No");
+    }
     if (!formData.ot_id.trim()) missing.push("Operation Theater");
-    if (!String(formData.billTypeNo || "").trim()) missing.push("Surgery Type");
+    if (!String(formData.billTypeNo || "").trim()) missing.push("Category");
     if (!formData.surgery_name.trim()) missing.push("Surgery Name");
     if (!formData.surgeon_id.trim()) missing.push("Scheduled Surgeon");
     if (!formData.scheduled_date) missing.push("Scheduled Date");
@@ -2431,8 +2531,17 @@ const SurgerySchedule = () => {
       return;
     }
 
+    const derivedCategory =
+      BILL_TYPE_OPTIONS.find((b) => b.value === formData.billTypeNo)?.label ||
+      formData.surgery_category ||
+      "";
+
     const payload = {
       ...formData,
+      uhid: String(formData.uhid_no || "").trim(),
+      ipop_type: effIpopType,
+      ip_number: effIpopType === "OP" ? "" : String(formData.ip_number || "").trim(),
+      surgery_category: derivedCategory,
       additional_anaesthetists: serializeStaff(addAnes),
       additional_doctors: serializeStaff(addDoctors),
     };
@@ -2669,6 +2778,8 @@ const SurgerySchedule = () => {
         s.reference_no,
         s.status,
         s.patient_name,
+        s.uhid,
+        s.uhid_no,
         s.customer_type,
         s.company_name,
         s.ip_number,
@@ -2678,6 +2789,9 @@ const SurgerySchedule = () => {
         s.ot_name,
         s.surgeon_name,
         s.anaesthetist_name,
+        s.request_status?.medicine ? `medicine ${s.request_status.medicine.status}` : "",
+        s.request_status?.lab ? `lab ${s.request_status.lab.status}` : "",
+        s.request_status?.implant ? `implant ${s.request_status.implant.status}` : "",
       ]
         .join(" ")
         .toLowerCase()
@@ -2692,6 +2806,7 @@ const SurgerySchedule = () => {
       "Reference No",
       "Status",
       "Patient Name",
+      "UHID",
       "IP No | SI No",
       "Scheduled Date & Time",
       "Postponed Date & Time",
@@ -2702,6 +2817,7 @@ const SurgerySchedule = () => {
       "Anesthesia",
       "Theater",
       "Assigned Staff",
+      "Request Status",
     ];
 
     const csvRows = [headers.join(",")];
@@ -2729,10 +2845,23 @@ const SurgerySchedule = () => {
         ? allStaff.map((st) => `${st.title}: ${st.name}`).join("; ")
         : "—";
 
+      const rsParts = [];
+      if (s.request_status?.medicine) {
+        rsParts.push(`Medicine (${s.request_status.medicine.count}): ${s.request_status.medicine.status}`);
+      }
+      if (s.request_status?.lab) {
+        rsParts.push(`Lab (${s.request_status.lab.count}): ${s.request_status.lab.status}`);
+      }
+      if (s.request_status?.implant) {
+        rsParts.push(`Implant (${s.request_status.implant.count}): ${s.request_status.implant.status}`);
+      }
+      const rsStr = rsParts.length ? rsParts.join(" | ") : "—";
+
       const row = [
         `"${(s.reference_no || "").replace(/"/g, '""')}"`,
         `"${(s.status || "").replace(/"/g, '""')}"`,
         `"${(s.patient_name || "").replace(/"/g, '""')}"`,
+        `"${(s.uhid || s.uhid_no || "").replace(/"/g, '""')}"`,
         `"${(s.ip_number || "").replace(/"/g, '""')}"`,
         `"${scheduledStr.replace(/"/g, '""')}"`,
         `"${postponedStr.replace(/"/g, '""')}"`,
@@ -2743,6 +2872,7 @@ const SurgerySchedule = () => {
         `"${(s.anesthesia_name || s.anesthesia_id || "").replace(/"/g, '""')}"`,
         `"${(s.ot_name || s.ot_id || "").replace(/"/g, '""')}"`,
         `"${staffStr.replace(/"/g, '""')}"`,
+        `"${rsStr.replace(/"/g, '""')}"`,
       ];
       csvRows.push(row.join(","));
     });
@@ -2809,10 +2939,23 @@ const SurgerySchedule = () => {
     }
   };
 
+  const isFloorNurseOnlyConfirm = (target) => {
+    if (!target) return false;
+    const isMinor =
+      String(target.surgery_type || "").trim().toLowerCase() === "minor";
+    const bt = String(target.billTypeNo || "").trim().toUpperCase();
+    const cat = getSurgeryTypeLabel(target).toLowerCase();
+    const isCath = bt === "CAT01" || cat.includes("cath");
+    return isMinor && !isCath;
+  };
+
   const submitConfirmSchedule = async () => {
+    const isMinorSurgeryOnly = isFloorNurseOnlyConfirm(confirmTarget);
     const missingCategories = [];
-    if (scrubNurses.length === 0) missingCategories.push("Scrub Nurse");
-    if (anesthesiaTechs.length === 0) missingCategories.push("Anesthesia Technician");
+    if (!isMinorSurgeryOnly) {
+      if (scrubNurses.length === 0) missingCategories.push("Scrub Nurse");
+      if (anesthesiaTechs.length === 0) missingCategories.push("Anesthesia Technician");
+    }
     if (floorNurses.length === 0) missingCategories.push("Floor Nurse");
 
     if (missingCategories.length > 0) {
@@ -2823,14 +2966,18 @@ const SurgerySchedule = () => {
     }
 
     const assignedStaffList = [
-      ...scrubNurses.map((s) => ({
-        title: "Scrub Nurse",
-        employee_id: s.id || s.employee_id,
-      })),
-      ...anesthesiaTechs.map((a) => ({
-        title: "Anesthesia Technician",
-        employee_id: a.id || a.employee_id,
-      })),
+      ...(isMinorSurgeryOnly
+        ? []
+        : scrubNurses.map((s) => ({
+            title: "Scrub Nurse",
+            employee_id: s.id || s.employee_id,
+          }))),
+      ...(isMinorSurgeryOnly
+        ? []
+        : anesthesiaTechs.map((a) => ({
+            title: "Anesthesia Technician",
+            employee_id: a.id || a.employee_id,
+          }))),
       ...floorNurses.map((f) => ({
         title: "Floor Nurse",
         employee_id: f.id || f.employee_id,
@@ -2904,12 +3051,14 @@ const SurgerySchedule = () => {
       "Reference No",
       "Status",
       "Patient Name",
+      "UHID",
       "IP No | SI No",
       "Date & Time",
       "Surgery Name",
       "Anesthesia",
       "Theater",
       "Assigned Staff",
+      "Request Status",
     ];
 
     const rows = filtered.map((s) => {
@@ -2946,7 +3095,8 @@ const SurgerySchedule = () => {
         s.reference_no || "",
         s.status || "",
         s.patient_name || "—",
-        s.ip_number || "",
+        s.uhid || s.uhid_no || "—",
+        s.ip_number || "—",
         dateTimeHtml,
         `${s.surgery_name || ""}${s.surgery_type ? ` <span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;border:1px solid #cbd5e1;margin-left:4px">${s.surgery_type}</span>` : ""}`,
         s.anesthesia_name || s.anesthesia_id || "—",
@@ -3008,6 +3158,7 @@ const SurgerySchedule = () => {
   };
 
   const getAdmissionStatus = (s) => {
+    if (s.ipop_type === "OP" || (!s.ip_number && s.uhid)) return "OP";
     if (s.is_admitted) return "Admitted";
     if (s.is_discharged) return "Discharged";
     return "Cancelled";
@@ -3043,14 +3194,64 @@ const SurgerySchedule = () => {
     fetchPendingMedicineRequests();
   }, [fetchPendingMedicineRequests]);
 
-  const togglePendingExpand = (id) => {
-    setExpandedPendingReqs((prev) => {
+  // ── Fetch Pending Implant Requests ──────────────────────────────────────
+  const fetchPendingImplantRequests = useCallback(
+    async (from = fromDate, to = toDate) => {
+      setPendingImplantLoading(true);
+      try {
+        let url = `${HMSURL}get_ot_implant_pending_requests/`;
+        const params = new URLSearchParams();
+        if (from) params.append("from_date", from);
+        if (to) params.append("to_date", to);
+        const qs = params.toString();
+        if (qs) url += `?${qs}`;
+        const res = await apiRequest(url, "GET");
+        const raw = res?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : [];
+        setPendingImplantList(list);
+      } catch (err) {
+        console.error("Error fetching pending implant requests:", err);
+        setPendingImplantList([]);
+      } finally {
+        setPendingImplantLoading(false);
+      }
+    },
+    [HMSURL, fromDate, toDate],
+  );
+
+  useEffect(() => {
+    fetchPendingImplantRequests();
+  }, [fetchPendingImplantRequests]);
+
+  const toggleExpandedInSet = (setter, id) => {
+    setter((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
   };
+
+  const togglePendingExpand = (id) => toggleExpandedInSet(setExpandedPendingReqs, id);
+  const toggleImplantExpand = (id) => toggleExpandedInSet(setExpandedImplantReqs, id);
+
+  const matchesSurgeryCategoryFilter = useCallback(
+    (rec) => {
+      if (!selectedSurgeryTypeFilter) return true;
+      const bm = String(rec?.billingMode || rec?.billing_mode || "").trim().toUpperCase();
+      const btn = String(rec?.surgeryBillTypeNo || rec?.billTypeNo || "").trim().toUpperCase();
+      const cat = String(rec?.surgeryCategory || rec?.surgery_category || "").trim().toLowerCase();
+      const isCath = bm.includes("CATH") || btn === "CAT01" || cat.includes("cath");
+      if (selectedSurgeryTypeFilter === "CAT01") return isCath;
+      if (selectedSurgeryTypeFilter === "SUR01") return !isCath;
+      return true;
+    },
+    [selectedSurgeryTypeFilter],
+  );
 
   const getEffectivePendingQty = (m) => {
     const calc = getPendingQty(m);
@@ -3100,6 +3301,7 @@ const SurgerySchedule = () => {
 
   const filteredPendingMedicine = useMemo(() => {
     return pendingMedicineList.filter((req) => {
+      if (!matchesSurgeryCategoryFilter(req)) return false;
       const listMeds = getPendingListDisplayMedsForReq(req);
       if (!listMeds.length) return false;
       if (!pendingSearch) return true;
@@ -3123,7 +3325,29 @@ const SurgerySchedule = () => {
         medMatch
       );
     });
-  }, [pendingMedicineList, pendingSearch]); // eslint-disable-line
+  }, [pendingMedicineList, pendingSearch, matchesSurgeryCategoryFilter]); // eslint-disable-line
+
+  const filteredPendingImplant = useMemo(() => {
+    return pendingImplantList.filter((req) => {
+      if (!matchesSurgeryCategoryFilter(req)) return false;
+      if (!pendingImplantSearch) return true;
+      const q = pendingImplantSearch.toLowerCase().trim();
+      const itemMatch = (req.items || []).some((it) =>
+        (it.itemName || "").toLowerCase().includes(q),
+      );
+      return (
+        (req.patientName || "").toLowerCase().includes(q) ||
+        (req.uhid || "").toLowerCase().includes(q) ||
+        (req.ipNumber || "").toLowerCase().includes(q) ||
+        String(req.request_id || "").toLowerCase().includes(q) ||
+        (req.surgeryRef || "").toLowerCase().includes(q) ||
+        (req.surgeonName || "").toLowerCase().includes(q) ||
+        (req.otName || "").toLowerCase().includes(q) ||
+        (req.surgeryCategory || "").toLowerCase().includes(q) ||
+        itemMatch
+      );
+    });
+  }, [pendingImplantList, pendingImplantSearch, matchesSurgeryCategoryFilter]);
 
   const handlePrintAllPendingMedicine = () => {
     const listToPrint = filteredPendingMedicine;
@@ -3219,10 +3443,17 @@ const SurgerySchedule = () => {
       })
       .join("");
 
+  const printHeadingLabel =
+      selectedSurgeryTypeFilter === "CAT01"
+        ? "CATH REQUEST — PENDING MEDICINE LIST"
+        : selectedSurgeryTypeFilter === "SUR01"
+          ? "OT REQUEST — PENDING MEDICINE LIST"
+          : "OT / CATH REQUEST — PENDING MEDICINE LIST";
+
     const printHtml = `<!DOCTYPE html>
 <html>
 <head>
-  <title>OT REQUEST Pending Medicine List</title>
+  <title>${printHeadingLabel}</title>
   <style>
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body { font-family: Arial, sans-serif; margin: 15px; color: #1e293b; font-size: 12px; }
@@ -3245,7 +3476,7 @@ const SurgerySchedule = () => {
   <div class="header">
     <div class="h-name">SHANMUGA HOSPITAL LIMITED</div>
     <div class="h-addr">51/24, Saradha College Road, Salem - 636007 | Phone: 0427-2706666</div>
-    <div class="title">OT REQUEST — PENDING MEDICINE LIST</div>
+    <div class="title">${printHeadingLabel}</div>
   </div>
   <div class="meta-bar">
     <span><b>Period:</b> ${fromDate} to ${toDate}</span>
@@ -3367,6 +3598,185 @@ const SurgerySchedule = () => {
     win.document.close();
   };
 
+  // ── Print Handlers: Pending Implant ─────────────────────────────────────
+  const handlePrintAllPendingImplant = () => {
+    const listToPrint = filteredPendingImplant;
+    if (!listToPrint.length) {
+      toast.info("No pending implant requests to print");
+      return;
+    }
+    const totalQty = listToPrint.reduce(
+      (sum, r) => sum + (r.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0),
+      0,
+    );
+    const titleLabel =
+      selectedSurgeryTypeFilter === "CAT01"
+        ? "CATH LAB — PENDING IMPLANT REQUESTS"
+        : selectedSurgeryTypeFilter === "SUR01"
+          ? "OT — PENDING IMPLANT REQUESTS"
+          : "OT / CATH LAB — PENDING IMPLANT REQUESTS";
+
+    const cardsHtml = listToPrint
+      .map((req) => {
+        const reqQty = (req.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+        const rows = (req.items || [])
+          .map(
+            (it, idx) => `
+          <tr>
+            <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1">${idx + 1}</td>
+            <td style="padding:5px 8px;border:1px solid #cbd5e1"><b>${it.itemName || "—"}</b></td>
+            <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1">${it.hsn || "—"}</td>
+            <td style="text-align:center;padding:5px 6px;border:1px solid #cbd5e1;font-weight:700;color:#b45309;background:#fffbeb">${it.quantity || 1}</td>
+          </tr>`,
+          )
+          .join("");
+
+        return `
+      <div style="margin-bottom:16px;border:1px solid #cbd5e1;border-radius:6px">
+        <div style="background:#f8fafc;padding:8px 12px;border-bottom:1px solid #cbd5e1;border-radius:6px 6px 0 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;page-break-after:avoid;break-after:avoid">
+          <div>
+            <span style="background:#fef3c7;color:#92400e;border:1.5px solid #d97706;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;margin-right:8px">#IMP-${req.request_id}</span>
+            <b style="font-size:12px;color:#0f172a">${req.patientName || "—"}</b>
+            <span style="font-size:11px;color:#475569;margin-left:8px">(UHID: <b>${req.uhid || "—"}</b> | IP: <b>${req.ipNumber || "—"}</b>)</span>
+          </div>
+          <div style="font-size:11px;color:#334155">
+            <span><b>Date:</b> ${req.reqDate} ${req.reqTime}</span>
+            ${req.surgeonName ? `<span style="margin-left:10px"><b>Surgeon:</b> ${req.surgeonName}</span>` : ""}
+            ${req.surgeryRef ? `<span style="margin-left:10px"><b>Ref:</b> ${req.surgeryRef}</span>` : ""}
+            <span style="margin-left:10px;background:#fef3c7;color:#b45309;padding:1px 6px;border-radius:3px;font-weight:600">${req.surgeryCategory || "Surgery"}</span>
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr style="background:#f1f5f9;color:#334155;font-size:11px">
+              <th style="width:35px;padding:6px;border:1px solid #cbd5e1;text-align:center">#</th>
+              <th style="padding:6px 8px;border:1px solid #cbd5e1;text-align:left">Implant Item</th>
+              <th style="width:95px;padding:6px;border:1px solid #cbd5e1;text-align:center">HSN</th>
+              <th style="width:70px;padding:6px;border:1px solid #cbd5e1;text-align:center;background:#fef3c7;color:#92400e">Req Qty</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr style="background:#fafafa;font-weight:700;font-size:11px">
+              <td colspan="3" style="text-align:right;padding:6px 10px;border:1px solid #cbd5e1">Request Total:</td>
+              <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;color:#b45309">${reqQty}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>`;
+      })
+      .join("");
+
+    const win = window.open("", "_blank", "width=1000,height=700");
+    win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <title>${titleLabel}</title>
+  <style>
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: Arial, sans-serif; margin: 15px; color: #1e293b; font-size: 12px; }
+    .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 8px; margin-bottom: 12px; }
+    .h-name { font-size: 16px; font-weight: bold; color: #0f766e; }
+    .h-addr { font-size: 11px; color: #475569; }
+    .title { font-size: 14px; font-weight: bold; color: #b45309; margin: 6px 0 2px; }
+    .meta-bar { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-bottom: 12px; }
+    .summary-card { background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 6px; padding: 8px 14px; display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 12px; font-weight: 600; }
+    thead { display: table-header-group; }
+    tfoot { display: table-row-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    @media print { body { margin: 8mm; } @page { size: A4 portrait; margin: 8mm; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="h-name">SHANMUGA HOSPITAL LIMITED</div>
+    <div class="h-addr">51/24, Saradha College Road, Salem - 636007 | Phone: 0427-2706666</div>
+    <div class="title">${titleLabel}</div>
+  </div>
+  <div class="meta-bar">
+    <span><b>Period:</b> ${fromDate} to ${toDate}</span>
+    <span><b>Printed:</b> ${new Date().toLocaleString()}</span>
+  </div>
+  <div class="summary-card">
+    <span>Pending Implant Requests: <b style="color:#b45309">${listToPrint.length}</b></span>
+    <span>Total Implant Qty: <b style="color:#dc2626">${totalQty}</b></span>
+  </div>
+  ${cardsHtml}
+  <script>window.onload = () => { window.print(); }</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
+  const handlePrintSinglePendingImplantSlip = (req) => {
+    if (!req || !req.items?.length) return;
+    const totalQty = req.items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+    const rows = req.items
+      .map(
+        (it, idx) => `
+      <tr>
+        <td style="text-align:center;padding:6px;border:1px solid #cbd5e1">${idx + 1}</td>
+        <td style="padding:6px 8px;border:1px solid #cbd5e1"><b>${it.itemName || "—"}</b></td>
+        <td style="text-align:center;padding:6px;border:1px solid #cbd5e1">${it.hsn || "—"}</td>
+        <td style="text-align:center;padding:6px;border:1px solid #cbd5e1;font-weight:bold;color:#b45309;background:#fffbeb">${it.quantity || 1}</td>
+      </tr>`,
+      )
+      .join("");
+    const win = window.open("", "_blank", "width=900,height=650");
+    win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <title>OT Implant Pending Slip - #IMP-${req.request_id}</title>
+  <style>
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: Arial, sans-serif; margin: 15px; font-size: 12px; color: #1e293b; }
+    .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 6px; margin-bottom: 10px; }
+    .h-name { font-size: 16px; font-weight: bold; color: #0f766e; }
+    .h-sub { font-size: 11px; color: #475569; }
+    .slip-title { font-size: 13px; font-weight: bold; margin: 6px 0; color: #b45309; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 11.5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #f1f5f9; color: #0f172a; padding: 6px 8px; border: 1px solid #cbd5e1; font-size: 11px; text-align: left; }
+    @media print { body { margin: 8mm; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="h-name">SHANMUGA HOSPITAL LIMITED</div>
+    <div class="h-sub">51/24, Saradha College Road, Salem - 636007</div>
+    <div class="slip-title">OT IMPLANT REQUISITION — PENDING SLIP</div>
+  </div>
+  <div class="meta-grid">
+    <div><b>Request ID:</b> #IMP-${req.request_id}</div>
+    <div><b>Date & Time:</b> ${req.reqDate} ${req.reqTime}</div>
+    <div><b>Patient Name:</b> ${req.patientName || "—"}</div>
+    <div><b>UHID:</b> ${req.uhid || "—"} &nbsp;|&nbsp; <b>IP No:</b> ${req.ipNumber || "—"}</div>
+    <div><b>Surgeon:</b> ${req.surgeonName || "—"}</div>
+    <div><b>Surgery Ref:</b> ${req.surgeryRef || "—"} (${req.surgeryCategory || "Surgery"})</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:35px;text-align:center">#</th>
+        <th>Implant Item</th>
+        <th style="width:95px;text-align:center">HSN</th>
+        <th style="width:75px;text-align:center;background:#fef3c7;color:#92400e">Req Qty</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+    <tfoot>
+      <tr style="background:#f1f5f9;font-weight:bold">
+        <td colspan="3" style="text-align:right;padding:7px;border:1px solid #cbd5e1">Total Qty:</td>
+        <td style="text-align:center;padding:7px;border:1px solid #cbd5e1;color:#b45309">${totalQty}</td>
+      </tr>
+    </tfoot>
+  </table>
+  <script>window.onload = () => { window.print(); }</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <Container>
@@ -3396,6 +3806,8 @@ const SurgerySchedule = () => {
                 setToDate(today());
                 if (activeTab === "pendingMedicine") {
                   fetchPendingMedicineRequests(today(), today());
+                } else if (activeTab === "pendingImplant") {
+                  fetchPendingImplantRequests(today(), today());
                 } else {
                   fetchSchedules(today(), today());
                 }
@@ -3407,6 +3819,8 @@ const SurgerySchedule = () => {
               onClick={() => {
                 if (activeTab === "pendingMedicine") {
                   fetchPendingMedicineRequests(fromDate, toDate);
+                } else if (activeTab === "pendingImplant") {
+                  fetchPendingImplantRequests(fromDate, toDate);
                 } else {
                   fetchSchedules(fromDate, toDate);
                 }
@@ -3423,7 +3837,7 @@ const SurgerySchedule = () => {
           )}
         </TopBar>
 
-        {/* ── Top Tabs: Surgery Schedule vs Print Pending Medicine ── */}
+        {/* ── Top Tabs: Surgery Schedule vs Pending Medicine / Implant ── */}
         <div style={{ display: "flex", gap: 10, margin: "14px 0 14px", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -3469,6 +3883,30 @@ const SurgerySchedule = () => {
             }}
           >
             💊 Print Pending Medicine ({pendingMedicineList.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("pendingImplant");
+              fetchPendingImplantRequests(fromDate, toDate);
+            }}
+            style={{
+              padding: "9px 20px",
+              borderRadius: 8,
+              border: `1.5px solid ${activeTab === "pendingImplant" ? "#b45309" : colors.border}`,
+              background: activeTab === "pendingImplant" ? "#b45309" : "#ffffff",
+              color: activeTab === "pendingImplant" ? "#ffffff" : colors.textMain,
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              transition: "all 0.2s",
+              boxShadow: activeTab === "pendingImplant" ? "0 2px 6px rgba(180, 83, 9, 0.25)" : "none",
+            }}
+          >
+            🔩 Implant Pending ({pendingImplantList.length})
           </button>
         </div>
 
@@ -3516,7 +3954,11 @@ const SurgerySchedule = () => {
                           padding: "2px 10px",
                         }}
                       >
-                        👤 {formData.patient_name} (IP: {formData.ip_number || "—"})
+                        👤 {formData.patient_name} (
+                        {isOpMode
+                          ? `OP · UHID: ${formData.uhid_no || "—"}`
+                          : `IP: ${formData.ip_number || "—"}`}
+                        )
                       </span>
                     )}
                   </div>
@@ -3644,10 +4086,104 @@ const SurgerySchedule = () => {
                 </div>
 
                 <FormGrid>
-                  {/* UHID */}
+                  {/* IP No — mandatory for IP, optional/disabled for OP */}
+                  <FormGroup span={2}>
+                    <Label>
+                      IP No {!isOpMode && <Required>*</Required>}
+                    </Label>
+                    <SearchIconInput style={{ background: isOpMode ? "#f1f5f9" : "#fff" }}>
+                      <input
+                        name="ip_number"
+                        placeholder={isOpMode ? "N/A (OP)" : "e.g. 022 or 22"}
+                        disabled={isOpMode}
+                        value={isOpMode ? "" : formData.ip_number}
+                        onChange={handleChange}
+                        onKeyDown={(e) => {
+                          if (!isOpMode && e.key === "Enter") {
+                            e.preventDefault();
+                            openIpModal();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isOpMode}
+                        onClick={() => !isOpMode && openIpModal()}
+                        style={{
+                          opacity: isOpMode ? 0.5 : 1,
+                          cursor: isOpMode ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <Search size={14} />
+                      </button>
+                    </SearchIconInput>
+                  </FormGroup>
+
+                  {/* Surgery Type (Mandatory Major / Minor) */}
+                  <FormGroup span={2}>
+                    <Label>
+                      Surgery Type <Required>*</Required>
+                    </Label>
+                    <RadioGroup>
+                      <label>
+                        <input
+                          type="radio"
+                          name="surgery_type"
+                          value="Major"
+                          checked={formData.surgery_type === "Major"}
+                          onChange={handleChange}
+                        />
+                        Major
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="surgery_type"
+                          value="Minor"
+                          checked={formData.surgery_type === "Minor"}
+                          onChange={handleChange}
+                        />
+                        Minor
+                      </label>
+                    </RadioGroup>
+                  </FormGroup>
+
+                  {/* IP / OP Radio — enabled only when Minor is selected */}
+                  <FormGroup span={2}>
+                    <Label style={{ color: formData.surgery_type === "Minor" ? colors.textMain : colors.textMuted }}>
+                      IP / OP {formData.surgery_type === "Minor" && <Required>*</Required>}
+                    </Label>
+                    <RadioGroup style={{ opacity: formData.surgery_type === "Minor" ? 1 : 0.55 }}>
+                      <label style={{ cursor: formData.surgery_type === "Minor" ? "pointer" : "not-allowed" }}>
+                        <input
+                          type="radio"
+                          name="ipop_type"
+                          value="IP"
+                          disabled={formData.surgery_type !== "Minor"}
+                          checked={(formData.ipop_type || "IP") === "IP"}
+                          onChange={handleChange}
+                        />
+                        IP
+                      </label>
+                      <label style={{ cursor: formData.surgery_type === "Minor" ? "pointer" : "not-allowed" }}>
+                        <input
+                          type="radio"
+                          name="ipop_type"
+                          value="OP"
+                          disabled={formData.surgery_type !== "Minor"}
+                          checked={formData.ipop_type === "OP"}
+                          onChange={handleChange}
+                        />
+                        OP
+                      </label>
+                    </RadioGroup>
+                  </FormGroup>
+
                   {/* UHID No */}
                   <FormGroup span={2}>
-                    <Label>UHID No</Label>
+                    <Label>
+                      UHID No {isOpMode && <Required>*</Required>}
+                    </Label>
                     <SearchIconInput>
                       <input
                         name="uhid_no"
@@ -3667,32 +4203,8 @@ const SurgerySchedule = () => {
                     </SearchIconInput>
                   </FormGroup>
 
-                  {/* IP No */}
-                  <FormGroup span={2}>
-                    <Label>
-                      IP No <Required>*</Required>
-                    </Label>
-                    <SearchIconInput>
-                      <input
-                        name="ip_number"
-                        placeholder="e.g. 022 or 22"
-                        value={formData.ip_number}
-                        onChange={handleChange}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            openIpModal();
-                          }
-                        }}
-                      />
-                      <button type="button" onClick={openIpModal}>
-                        <Search size={14} />
-                      </button>
-                    </SearchIconInput>
-                  </FormGroup>
-
                   {/* Patient Name */}
-                  <FormGroup span={3}>
+                  <FormGroup span={4}>
                     <Label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 4 }}>
                       <span>Patient Name</span>
                       {formData.is_high_risk && (
@@ -3746,10 +4258,10 @@ const SurgerySchedule = () => {
                     </Select>
                   </FormGroup>
 
-                  {/* Surgery Type — Surgery / Cath Lab */}
+                  {/* Category — Surgery / Cath Lab */}
                   <FormGroup span={2}>
                     <Label>
-                      Surgery Type <Required>*</Required>
+                      Category <Required>*</Required>
                     </Label>
                     <Select
                       name="billTypeNo"
@@ -3875,35 +4387,8 @@ const SurgerySchedule = () => {
                     </Select>
                   </FormGroup>
 
-                  {/* Surgery Type */}
-                  <FormGroup span={2}>
-                    <Label>Surgery Type</Label>
-                    <RadioGroup>
-                      <label>
-                        <input
-                          type="radio"
-                          name="surgery_type"
-                          value="Major"
-                          checked={formData.surgery_type === "Major"}
-                          onChange={handleChange}
-                        />
-                        Major
-                      </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name="surgery_type"
-                          value="Minor"
-                          checked={formData.surgery_type === "Minor"}
-                          onChange={handleChange}
-                        />
-                        Minor
-                      </label>
-                    </RadioGroup>
-                  </FormGroup>
-
                   {/* Emergency Case */}
-                  <FormGroup span={1}>
+                  <FormGroup span={2}>
                     <Label>&nbsp;</Label>
                     <CheckLabel>
                       <input
@@ -4258,13 +4743,14 @@ const SurgerySchedule = () => {
                 </div>
 
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                  {/* Filter by Surgery Type (Surgery / Cath Lab) */}
+                  {/* Filter by Category (Surgery / Cath Lab) */}
                   <Select
                     value={selectedSurgeryTypeFilter}
                     onChange={(e) => setSelectedSurgeryTypeFilter(e.target.value)}
                     style={{ width: 170, fontSize: "0.78rem" }}
+                    title="Filter by Category (Surgery / Cath Lab)"
                   >
-                    <option value="">-- All Surgery Types --</option>
+                    <option value="">-- All Categories --</option>
                     {BILL_TYPE_OPTIONS.map((b) => (
                       <option key={b.value} value={b.value}>
                         {b.label}
@@ -4311,7 +4797,7 @@ const SurgerySchedule = () => {
                   <TableSearchInput
                     value={tableSearch}
                     onChange={(e) => setTableSearch(e.target.value)}
-                    placeholder="Search By Patient Name, IP No, Surgery Name, Anesthesia, Theater"
+                    placeholder="Search By Patient Name, UHID, IP No, Surgery Name, Anesthesia, Theater"
                   />
 
                 </div>
@@ -4324,7 +4810,8 @@ const SurgerySchedule = () => {
                     <tr>
                       <Th>Reference No</Th>
                       <Th>Status</Th>
-                      <Th>Patient Name</Th>
+                      <StickyPatientTh>Patient Name</StickyPatientTh>
+                      <Th>UHID</Th>
                       <Th>IP No | SI No</Th>
                       <Th>Date &amp; Time</Th>
                       <Th>Admission Status</Th>
@@ -4332,6 +4819,7 @@ const SurgerySchedule = () => {
                       <Th>Anesthesia</Th>
                       <Th>Theater</Th>
                       <Th>Assigned Staff</Th>
+                      <Th>Request Status</Th>
                       <StickyActionTh>Action</StickyActionTh>
                     </tr>
                   </thead>
@@ -4339,7 +4827,7 @@ const SurgerySchedule = () => {
                     {loading ? (
                       <tr>
                         <Td
-                          colSpan={11}
+                          colSpan={13}
                           style={{ textAlign: "center", padding: 24 }}
                         >
                           Loading…
@@ -4347,7 +4835,7 @@ const SurgerySchedule = () => {
                       </tr>
                     ) : filtered.length === 0 ? (
                       <tr>
-                        <Td colSpan={11}>
+                        <Td colSpan={13}>
                           <NoResults>No data available in table</NoResults>
                         </Td>
                       </tr>
@@ -4375,7 +4863,7 @@ const SurgerySchedule = () => {
                               )}
                             </div>
                           </Td>
-                          <Td>
+                          <StickyPatientTd>
                             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                               <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                                 <span>{s.patient_name || "—"}</span>
@@ -4416,8 +4904,9 @@ const SurgerySchedule = () => {
                                 </div>
                               )}
                             </div>
-                          </Td>
-                          <Td>{s.ip_number}</Td>
+                          </StickyPatientTd>
+                          <Td>{s.uhid || s.uhid_no || "—"}</Td>
+                          <Td>{s.ip_number || "—"}</Td>
                           <Td style={{ minWidth: 160 }}>
                             {/* 1. Scheduled Date & Time */}
                             <div>
@@ -4680,7 +5169,72 @@ const SurgerySchedule = () => {
                             })()}
                           </Td>
 
-
+                          <Td style={{ minWidth: 165 }}>
+                            {(() => {
+                              const rs = s.request_status || {};
+                              const badges = [];
+                              if (rs.medicine) {
+                                const stL = String(rs.medicine.status || "").toLowerCase();
+                                const done = ["dispatched", "billed", "completed"].includes(stL);
+                                const part = stL.includes("partial");
+                                badges.push({
+                                  key: "med",
+                                  label: `💊 Med (${rs.medicine.count}): ${rs.medicine.status}`,
+                                  bg: done ? "#dcfce7" : part ? "#e0f2fe" : "#f3e8ff",
+                                  color: done ? "#15803d" : part ? "#0369a1" : "#7c3aed",
+                                  border: done ? "#86efac" : part ? "#bae6fd" : "#d8b4fe",
+                                });
+                              }
+                              if (rs.lab) {
+                                const stL = String(rs.lab.status || "").toLowerCase();
+                                const done = ["completed", "result entered"].includes(stL);
+                                const part = stL.includes("partial");
+                                badges.push({
+                                  key: "lab",
+                                  label: `🧪 Lab (${rs.lab.count}): ${rs.lab.status}`,
+                                  bg: done ? "#dcfce7" : part ? "#e0f2fe" : "#ecfeff",
+                                  color: done ? "#15803d" : part ? "#0369a1" : "#0e7490",
+                                  border: done ? "#86efac" : part ? "#bae6fd" : "#a5f3fc",
+                                });
+                              }
+                              if (rs.implant) {
+                                const stL = String(rs.implant.status || "").toLowerCase();
+                                const done = ["completed", "billed"].includes(stL);
+                                const inv = stL === "invoice generated";
+                                badges.push({
+                                  key: "imp",
+                                  label: `🔩 Implant (${rs.implant.count}): ${rs.implant.status}`,
+                                  bg: done ? "#dcfce7" : inv ? "#e0f2fe" : "#fef3c7",
+                                  color: done ? "#15803d" : inv ? "#0369a1" : "#b45309",
+                                  border: done ? "#86efac" : inv ? "#bae6fd" : "#fde68a",
+                                });
+                              }
+                              if (!badges.length) return "—";
+                              return (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                  {badges.map((b) => (
+                                    <span
+                                      key={b.key}
+                                      style={{
+                                        display: "inline-block",
+                                        padding: "2px 7px",
+                                        borderRadius: 10,
+                                        fontSize: "0.7rem",
+                                        fontWeight: 700,
+                                        background: b.bg,
+                                        color: b.color,
+                                        border: `1px solid ${b.border}`,
+                                        whiteSpace: "nowrap",
+                                        width: "fit-content",
+                                      }}
+                                    >
+                                      {b.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </Td>
 
                           <StickyActionTd style={{ textAlign: "center" }}>
                             <div
@@ -4873,6 +5427,21 @@ const SurgerySchedule = () => {
                   flexWrap: "wrap",
                 }}
               >
+                {/* Filter by Category (Surgery / Cath Lab) */}
+                <Select
+                  value={selectedSurgeryTypeFilter}
+                  onChange={(e) => setSelectedSurgeryTypeFilter(e.target.value)}
+                  style={{ width: 170, fontSize: "0.78rem" }}
+                  title="Filter by Category (Surgery / Cath Lab)"
+                >
+                  <option value="">-- All Categories --</option>
+                  {BILL_TYPE_OPTIONS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </Select>
+
                 <TealBtn
                   onClick={() => fetchPendingMedicineRequests(fromDate, toDate)}
                   style={{ padding: "5px 12px", fontSize: "0.78rem" }}
@@ -4983,20 +5552,35 @@ const SurgerySchedule = () => {
                             </div>
                           </Td>
                           <Td>
-                            <span
-                              style={{
-                                display: "inline-block",
-                                padding: "2px 8px",
-                                background: "#f3e8ff",
-                                color: "#7c3aed",
-                                border: "1px solid #d8b4fe",
-                                borderRadius: 4,
-                                fontWeight: 700,
-                                fontSize: "0.78rem",
-                              }}
-                            >
-                              {req.requestNo || req.bill_id}
-                            </span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+                              <span
+                                style={{
+                                  display: "inline-block",
+                                  padding: "2px 8px",
+                                  background: "#f3e8ff",
+                                  color: "#7c3aed",
+                                  border: "1px solid #d8b4fe",
+                                  borderRadius: 4,
+                                  fontWeight: 700,
+                                  fontSize: "0.78rem",
+                                }}
+                              >
+                                {req.requestNo || req.bill_id}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: "0.66rem",
+                                  fontWeight: 700,
+                                  padding: "1px 6px",
+                                  borderRadius: 10,
+                                  background: String(req.billingMode || "").toUpperCase().includes("CATH") ? "#fef3c7" : "#e0f2fe",
+                                  color: String(req.billingMode || "").toUpperCase().includes("CATH") ? "#b45309" : "#0369a1",
+                                  border: `1px solid ${String(req.billingMode || "").toUpperCase().includes("CATH") ? "#fcd34d" : "#bae6fd"}`,
+                                }}
+                              >
+                                {String(req.billingMode || "").toUpperCase().includes("CATH") ? "Cath Lab" : "Surgery"}
+                              </span>
+                            </div>
                           </Td>
                           <Td>
                             <div
@@ -5228,6 +5812,17 @@ const SurgerySchedule = () => {
                                         companyName: req.companyName || "",
                                         company_name: req.companyName || "",
                                         company_code: req.company_code || "",
+                                        billingMode: req.billingMode || "",
+                                        billTypeNo:
+                                          req.billTypeNo ||
+                                          (String(req.billingMode || "").toUpperCase().includes("CATH")
+                                            ? "CAT01"
+                                            : "SUR01"),
+                                        surgeryCategory:
+                                          req.surgeryCategory ||
+                                          (String(req.billingMode || "").toUpperCase().includes("CATH")
+                                            ? "Cath Lab"
+                                            : "Surgery"),
                                       },
                                     },
                                   })
@@ -5247,6 +5842,393 @@ const SurgerySchedule = () => {
                                 title="Go to OT Medicine Billing for this patient"
                               >
                                 💊 Bill
+                              </button>
+                            </div>
+                          </StickyActionTd>
+                        </Tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </Table>
+            </TableWrapper>
+          </TableCard>
+        )}
+
+        {/* ── Implant Pending Table Card ── */}
+        {activeTab === "pendingImplant" && (
+          <TableCard>
+            <TableTopRow>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
+                <span
+                  style={{
+                    padding: "4px 12px",
+                    borderRadius: 16,
+                    background: "#fffbeb",
+                    color: "#b45309",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    border: "1px solid #fde68a",
+                  }}
+                >
+                  Pending Implant Requests: {filteredPendingImplant.length}
+                </span>
+                <span
+                  style={{
+                    padding: "4px 12px",
+                    borderRadius: 16,
+                    background: "#fee2e2",
+                    color: "#b91c1c",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    border: "1px solid #fecaca",
+                  }}
+                >
+                  Total Pending Qty:{" "}
+                  {filteredPendingImplant.reduce(
+                    (sum, r) =>
+                      sum +
+                      (r.items || []).reduce(
+                        (s, it) => s + (Number(it.quantity) || 0),
+                        0,
+                      ),
+                    0,
+                  )}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                }}
+              >
+                {/* Filter by Category (Surgery / Cath Lab) */}
+                <Select
+                  value={selectedSurgeryTypeFilter}
+                  onChange={(e) => setSelectedSurgeryTypeFilter(e.target.value)}
+                  style={{ width: 170, fontSize: "0.78rem" }}
+                  title="Filter by Category (Surgery / Cath Lab)"
+                >
+                  <option value="">-- All Categories --</option>
+                  {BILL_TYPE_OPTIONS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </Select>
+
+                <TealBtn
+                  onClick={() => fetchPendingImplantRequests(fromDate, toDate)}
+                  style={{ padding: "5px 12px", fontSize: "0.78rem" }}
+                  title="Refresh implant pending list"
+                >
+                  <RotateCcw size={13} /> Refresh
+                </TealBtn>
+
+                <button
+                  type="button"
+                  onClick={handlePrintAllPendingImplant}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "5px 14px",
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    borderRadius: 6,
+                    border: "1px solid #92400e",
+                    background: "#b45309",
+                    color: "#ffffff",
+                    cursor: "pointer",
+                    boxShadow: "0 2px 4px rgba(180, 83, 9, 0.25)",
+                  }}
+                  title="Print all pending implant requests"
+                >
+                  <Printer size={13} /> Print Implant Pending List
+                </button>
+
+                <span style={{ fontSize: "0.82rem", color: colors.textMuted }}>
+                  Search:
+                </span>
+                <TableSearchInput
+                  value={pendingImplantSearch}
+                  onChange={(e) => setPendingImplantSearch(e.target.value)}
+                  placeholder="Search by Patient, UHID, IP, Req ID, Ref, Surgeon, Item"
+                  style={{ width: 280 }}
+                />
+              </div>
+            </TableTopRow>
+
+            <TableWrapper style={{ marginTop: 12 }}>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th style={{ width: 45, textAlign: "center" }}>Sl</Th>
+                    <Th style={{ width: 140 }}>Req Date & Time</Th>
+                    <Th style={{ width: 140 }}>Req ID / Ref</Th>
+                    <Th style={{ minWidth: 160 }}>Patient Details</Th>
+                    <Th style={{ minWidth: 130 }}>Surgeon</Th>
+                    <Th style={{ minWidth: 90 }}>OT</Th>
+                    <Th style={{ minWidth: 280 }}>Pending Implants</Th>
+                    <Th style={{ width: 100, textAlign: "center" }}>Status</Th>
+                    <StickyActionTh style={{ width: 140, textAlign: "center" }}>
+                      Action
+                    </StickyActionTh>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingImplantLoading ? (
+                    <tr>
+                      <Td colSpan={9} style={{ textAlign: "center", padding: 30 }}>
+                        Loading pending implant requests...
+                      </Td>
+                    </tr>
+                  ) : filteredPendingImplant.length === 0 ? (
+                    <tr>
+                      <Td
+                        colSpan={9}
+                        style={{
+                          textAlign: "center",
+                          padding: 30,
+                          color: colors.textMuted,
+                        }}
+                      >
+                        No pending implant requests found for the selected period.
+                      </Td>
+                    </tr>
+                  ) : (
+                    filteredPendingImplant.map((req, idx) => {
+                      const items = req.items || [];
+                      const isExpanded = expandedImplantReqs.has(
+                        req.request_id || idx,
+                      );
+                      const displayItems = isExpanded ? items : items.slice(0, 2);
+                      const isCath =
+                        req.billTypeNo === "CAT01" ||
+                        String(req.surgeryCategory || "").toLowerCase().includes("cath");
+
+                      return (
+                        <Tr key={req.request_id || idx}>
+                          <Td style={{ textAlign: "center" }}>{idx + 1}</Td>
+                          <Td>
+                            <div style={{ fontWeight: 600 }}>{req.reqDate || "—"}</div>
+                            <div style={{ fontSize: "0.75rem", color: colors.textMuted }}>
+                              {req.reqTime || ""}
+                            </div>
+                          </Td>
+                          <Td>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+                              <span
+                                style={{
+                                  display: "inline-block",
+                                  padding: "2px 8px",
+                                  background: "#fffbeb",
+                                  color: "#92400e",
+                                  border: "1px solid #fde68a",
+                                  borderRadius: 4,
+                                  fontWeight: 700,
+                                  fontSize: "0.78rem",
+                                }}
+                              >
+                                #IMP-{req.request_id}
+                              </span>
+                              {req.surgeryRef && (
+                                <span style={{ fontSize: "0.72rem", color: "#475569", fontWeight: 600 }}>
+                                  {req.surgeryRef}
+                                </span>
+                              )}
+                              <span
+                                style={{
+                                  fontSize: "0.66rem",
+                                  fontWeight: 700,
+                                  padding: "1px 6px",
+                                  borderRadius: 10,
+                                  background: isCath ? "#fef3c7" : "#e0f2fe",
+                                  color: isCath ? "#b45309" : "#0369a1",
+                                  border: `1px solid ${isCath ? "#fcd34d" : "#bae6fd"}`,
+                                }}
+                              >
+                                {isCath ? "Cath Lab" : "Surgery"}
+                              </span>
+                            </div>
+                          </Td>
+                          <Td>
+                            <div style={{ fontWeight: 700, color: colors.primary }}>
+                              {req.patientName || "—"}
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: colors.textMuted }}>
+                              UHID: <strong>{req.uhid || "—"}</strong>
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: colors.textMain }}>
+                              IP No: <strong>{req.ipNumber || "—"}</strong>
+                            </div>
+                          </Td>
+                          <Td>{req.surgeonName || "—"}</Td>
+                          <Td>{req.otName || "OT"}</Td>
+                          <Td>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                              {displayItems.map((it, iIdx) => (
+                                <div
+                                  key={iIdx}
+                                  style={{
+                                    fontSize: "0.78rem",
+                                    padding: "4px 8px",
+                                    borderRadius: 4,
+                                    background: "#f8fafc",
+                                    border: "1px solid #e2e8f0",
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    alignItems: "center",
+                                    gap: 6,
+                                  }}
+                                >
+                                  <div>
+                                    <span style={{ fontWeight: 600, color: "#1e293b" }}>
+                                      {it.itemName || "Implant"}
+                                    </span>
+                                    {it.hsn && (
+                                      <span style={{ color: "#64748b", marginLeft: 5, fontSize: "0.72rem" }}>
+                                        (HSN: {it.hsn})
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span
+                                    style={{
+                                      color: "#b45309",
+                                      fontWeight: 700,
+                                      background: "#fef3c7",
+                                      padding: "1px 6px",
+                                      borderRadius: 3,
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    Qty: {it.quantity || 1}
+                                  </span>
+                                </div>
+                              ))}
+                              {items.length > 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleImplantExpand(req.request_id || idx)}
+                                  style={{
+                                    background: "transparent",
+                                    border: "none",
+                                    color: "#b45309",
+                                    cursor: "pointer",
+                                    fontSize: "0.75rem",
+                                    fontWeight: 600,
+                                    padding: 2,
+                                    textAlign: "left",
+                                  }}
+                                >
+                                  {isExpanded
+                                    ? "▲ Show Less"
+                                    : `▼ +${items.length - 2} more items (${items.length} total)`}
+                                </button>
+                              )}
+                            </div>
+                          </Td>
+                          <Td style={{ textAlign: "center" }}>
+                            <span
+                              style={{
+                                display: "inline-block",
+                                padding: "2px 7px",
+                                borderRadius: 4,
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                background:
+                                  req.status === "Invoice Generated"
+                                    ? "#e0f2fe"
+                                    : "#fef3c7",
+                                color:
+                                  req.status === "Invoice Generated"
+                                    ? "#0369a1"
+                                    : "#b45309",
+                                border: `1px solid ${
+                                  req.status === "Invoice Generated"
+                                    ? "#bae6fd"
+                                    : "#fde68a"
+                                }`,
+                              }}
+                            >
+                              {req.status || "Pending"}
+                            </span>
+                          </Td>
+                          <StickyActionTd style={{ textAlign: "center" }}>
+                            <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                              <button
+                                type="button"
+                                onClick={() => handlePrintSinglePendingImplantSlip(req)}
+                                style={{
+                                  padding: "4px 8px",
+                                  borderRadius: 4,
+                                  background: "#f8fafc",
+                                  border: "1px solid #cbd5e1",
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  fontSize: "0.75rem",
+                                  color: colors.textMain,
+                                }}
+                                title="Print this pending implant slip"
+                              >
+                                <Printer size={13} color="#b45309" /> Print
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate("/OTImplantRequest", {
+                                    state: {
+                                      patientData: {
+                                        uhid: req.uhid,
+                                        ipNumber: req.ipNumber,
+                                        patient_name: req.patientName,
+                                        firstName: req.patientName,
+                                        age: req.age || "",
+                                        gender: req.gender || "",
+                                        surgeonName: req.surgeonName || "",
+                                        surgeonId: req.surgeonId || "",
+                                        ot_name: req.otName || "",
+                                        roomNo: req.otName || "",
+                                        customerType: req.customerType || "",
+                                        customer_type: req.customerType || "",
+                                        companyName: req.companyName || "",
+                                        company_name: req.companyName || "",
+                                        company_code: req.company_code || "",
+                                        surgeryRef: req.surgeryRef || "",
+                                        billTypeNo: req.billTypeNo || "SUR01",
+                                        surgeryCategory: req.surgeryCategory || "Surgery",
+                                      },
+                                    },
+                                  })
+                                }
+                                style={{
+                                  padding: "4px 8px",
+                                  borderRadius: 4,
+                                  background: "#fffbeb",
+                                  border: "1px solid #fde68a",
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  fontSize: "0.75rem",
+                                  color: "#b45309",
+                                  fontWeight: 600,
+                                }}
+                                title="Go to OT Implant Request for this patient"
+                              >
+                                🔩 View
                               </button>
                             </div>
                           </StickyActionTd>
@@ -5478,132 +6460,136 @@ const SurgerySchedule = () => {
               </div>
               <div>
                 Patient:{" "}
-                {confirmTarget.patient_name || confirmTarget.ip_number}
+                {confirmTarget.patient_name || confirmTarget.ip_number || confirmTarget.uhid}
               </div>
             </div>
 
-            {/* Scrub Nurse */}
-            <div style={{ marginBottom: 12 }}>
-              <Label style={{ fontSize: "0.82rem", fontWeight: 600 }}>
-                Scrub Nurse
-              </Label>
-              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                <Select
-                  value={scrubInput}
-                  onChange={(e) => setScrubInput(e.target.value)}
-                  style={{ flex: 1, fontSize: "0.82rem" }}
-                >
-                  <option value="">-- Select Scrub Nurse --</option>
-                  {otStaffOptions.map((st) => {
-                    const disabled = isStaffDisabledInModal(st.id);
-                    return (
-                      <option key={st.id} value={st.id} disabled={disabled}>
-                        {staffLabel(st.name, st.id)} {disabled ? "(Already Assigned)" : ""}
-                      </option>
-                    );
-                  })}
-                </Select>
+            {!isFloorNurseOnlyConfirm(confirmTarget) && (
+              <>
+                {/* Scrub Nurse */}
+                <div style={{ marginBottom: 12 }}>
+                  <Label style={{ fontSize: "0.82rem", fontWeight: 600 }}>
+                    Scrub Nurse
+                  </Label>
+                  <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                    <Select
+                      value={scrubInput}
+                      onChange={(e) => setScrubInput(e.target.value)}
+                      style={{ flex: 1, fontSize: "0.82rem" }}
+                    >
+                      <option value="">-- Select Scrub Nurse --</option>
+                      {otStaffOptions.map((st) => {
+                        const disabled = isStaffDisabledInModal(st.id);
+                        return (
+                          <option key={st.id} value={st.id} disabled={disabled}>
+                            {staffLabel(st.name, st.id)} {disabled ? "(Already Assigned)" : ""}
+                          </option>
+                        );
+                      })}
+                    </Select>
 
-                <GreenBtn
-                  onClick={() => {
-                    if (!scrubInput) return;
-                    if (scrubNurses.find((n) => n.id === scrubInput)) {
-                      toast.error("Already added");
-                      return;
-                    }
-                    const found = otStaffOptions.find(
-                      (o) => o.id === scrubInput,
-                    );
-                    setScrubNurses((prev) => [
-                      ...prev,
-                      { id: scrubInput, name: found ? found.name : scrubInput },
-                    ]);
-                    setScrubInput("");
-                  }}
-                  style={{ padding: "4px 10px", fontSize: "0.78rem" }}
-                >
-                  <Plus size={13} /> Add
-                </GreenBtn>
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 5,
-                  marginTop: 6,
-                }}
-              >
-                {scrubNurses.map((n) => (
-                  <TagChip key={n.id}>
-                    {staffLabel(n.name, n.id)}
-                    <button onClick={() => setScrubNurses((prev) => prev.filter((item) => item.id !== n.id))}>×</button>
-                  </TagChip>
-                ))}
-              </div>
-            </div>
+                    <GreenBtn
+                      onClick={() => {
+                        if (!scrubInput) return;
+                        if (scrubNurses.find((n) => n.id === scrubInput)) {
+                          toast.error("Already added");
+                          return;
+                        }
+                        const found = otStaffOptions.find(
+                          (o) => o.id === scrubInput,
+                        );
+                        setScrubNurses((prev) => [
+                          ...prev,
+                          { id: scrubInput, name: found ? found.name : scrubInput },
+                        ]);
+                        setScrubInput("");
+                      }}
+                      style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                    >
+                      <Plus size={13} /> Add
+                    </GreenBtn>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 5,
+                      marginTop: 6,
+                    }}
+                  >
+                    {scrubNurses.map((n) => (
+                      <TagChip key={n.id}>
+                        {staffLabel(n.name, n.id)}
+                        <button onClick={() => setScrubNurses((prev) => prev.filter((item) => item.id !== n.id))}>×</button>
+                      </TagChip>
+                    ))}
+                  </div>
+                </div>
 
-            {/* Anesthesia Technician */}
-            <div style={{ marginBottom: 12 }}>
-              <Label style={{ fontSize: "0.82rem", fontWeight: 600 }}>
-                Anesthesia / Cath Lab Technician
-              </Label>
-              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                <Select
-                  value={anesTechInput}
-                  onChange={(e) => setAnesTechInput(e.target.value)}
-                  style={{ flex: 1, fontSize: "0.82rem" }}
-                >
-                  <option value="">-- Select Anesthesia Tech --</option>
-                  {otStaffOptions.map((st) => {
-                    const disabled = isStaffDisabledInModal(st.id);
-                    return (
-                      <option key={st.id} value={st.id} disabled={disabled}>
-                        {staffLabel(st.name, st.id)} {disabled ? "(Already Assigned)" : ""}
-                      </option>
-                    );
-                  })}
-                </Select>
+                {/* Anesthesia Technician */}
+                <div style={{ marginBottom: 12 }}>
+                  <Label style={{ fontSize: "0.82rem", fontWeight: 600 }}>
+                    Anesthesia / Cath Lab Technician
+                  </Label>
+                  <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                    <Select
+                      value={anesTechInput}
+                      onChange={(e) => setAnesTechInput(e.target.value)}
+                      style={{ flex: 1, fontSize: "0.82rem" }}
+                    >
+                      <option value="">-- Select Anesthesia Tech --</option>
+                      {otStaffOptions.map((st) => {
+                        const disabled = isStaffDisabledInModal(st.id);
+                        return (
+                          <option key={st.id} value={st.id} disabled={disabled}>
+                            {staffLabel(st.name, st.id)} {disabled ? "(Already Assigned)" : ""}
+                          </option>
+                        );
+                      })}
+                    </Select>
 
-                <GreenBtn
-                  onClick={() => {
-                    if (!anesTechInput) return;
-                    if (anesthesiaTechs.find((n) => n.id === anesTechInput)) {
-                      toast.error("Already added");
-                      return;
-                    }
-                    const found = otStaffOptions.find(
-                      (o) => o.id === anesTechInput,
-                    );
-                    setAnesthesiaTechs((prev) => [
-                      ...prev,
-                      {
-                        id: anesTechInput,
-                        name: found ? found.name : anesTechInput,
-                      },
-                    ]);
-                    setAnesTechInput("");
-                  }}
-                  style={{ padding: "4px 10px", fontSize: "0.78rem" }}
-                >
-                  <Plus size={13} /> Add
-                </GreenBtn>
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 5,
-                  marginTop: 6,
-                }}
-              >
-                {anesthesiaTechs.map((n) => (
-                  <TagChip key={n.id}>
-                    {staffLabel(n.name, n.id)}
-                    <button onClick={() => setAnesthesiaTechs((prev) => prev.filter((item) => item.id !== n.id))}>×</button>
-                  </TagChip>
-                ))}
-              </div>
-            </div>
+                    <GreenBtn
+                      onClick={() => {
+                        if (!anesTechInput) return;
+                        if (anesthesiaTechs.find((n) => n.id === anesTechInput)) {
+                          toast.error("Already added");
+                          return;
+                        }
+                        const found = otStaffOptions.find(
+                          (o) => o.id === anesTechInput,
+                        );
+                        setAnesthesiaTechs((prev) => [
+                          ...prev,
+                          {
+                            id: anesTechInput,
+                            name: found ? found.name : anesTechInput,
+                          },
+                        ]);
+                        setAnesTechInput("");
+                      }}
+                      style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                    >
+                      <Plus size={13} /> Add
+                    </GreenBtn>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 5,
+                      marginTop: 6,
+                    }}
+                  >
+                    {anesthesiaTechs.map((n) => (
+                      <TagChip key={n.id}>
+                        {staffLabel(n.name, n.id)}
+                        <button onClick={() => setAnesthesiaTechs((prev) => prev.filter((item) => item.id !== n.id))}>×</button>
+                      </TagChip>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Floor Nurse */}
             <div style={{ marginBottom: 14 }}>

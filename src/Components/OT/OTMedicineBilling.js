@@ -8,6 +8,11 @@ import {
   Search,
   ClipboardList,
   Plus,
+  Minus,
+  Trash2,
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
   X,
 } from "lucide-react";
 import apiRequest from "../../Auth/apiRequest";
@@ -421,7 +426,7 @@ const ClearPackageBtn = styled.button`
 
 const RequestFormWrapper = styled.div`
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: 1fr 440px;
   gap: 0;
   border: 1px solid ${colors.border};
   border-radius: 10px;
@@ -429,36 +434,144 @@ const RequestFormWrapper = styled.div`
   margin-bottom: 25px;
   background: ${colors.white};
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+  @media (max-width: 1100px) {
+    grid-template-columns: 1fr;
+  }
 `;
 const FormPanel = styled.div`
-  padding: 24px;
+  padding: 20px 22px;
   border-right: 1px solid ${colors.border};
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 `;
 const SidePanel = styled.div`
-  background: #fdfdfd;
+  background: #f8fafc;
   display: flex;
   flex-direction: column;
 `;
 const SidePanelHeader = styled.div`
-  background: #f1f5f7;
-  padding: 12px 20px;
-  font-size: 0.9rem;
+  background: #f1f5f9;
+  padding: 12px 16px;
+  font-size: 0.88rem;
   font-weight: 700;
   color: ${colors.dark};
   border-bottom: 1px solid ${colors.border};
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
 `;
 const SidePanelContent = styled.div`
   flex: 1;
-  padding: 10px 20px;
-  max-height: 500px;
+  padding: 10px 12px;
+  max-height: 460px;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 `;
 const SidePanelFooter = styled.div`
-  padding: 20px;
+  padding: 14px 16px;
   border-top: 1px solid ${colors.border};
-  background: #f9fbfc;
+  background: #ffffff;
+`;
+const MedCard = styled.div`
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  &:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+`;
+const QtyStepper = styled.div`
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+  height: 28px;
+  flex-shrink: 0;
+  &:focus-within {
+    border-color: ${colors.primary};
+    box-shadow: 0 0 0 2px rgba(19, 106, 99, 0.12);
+  }
+`;
+const StepBtn = styled.button`
+  width: 26px;
+  height: 100%;
+  border: none;
+  background: #f8fafc;
+  color: ${colors.textMain};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.12s, color 0.12s;
+  &:hover {
+    background: #e2e8f0;
+    color: ${colors.primaryDark};
+  }
+`;
+const QtyNumberInput = styled.input`
+  width: 38px;
+  height: 100%;
+  border: none;
+  border-left: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: ${colors.primary};
+  background: #ffffff;
+  outline: none;
+  padding: 0 2px;
+  -moz-appearance: textfield;
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+`;
+const RemoveMedBtn = styled.button`
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+  &:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+  }
+`;
+const PrimaryEntryCard = styled.div`
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  border-radius: 10px;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr 120px auto;
+  gap: 12px;
+  align-items: end;
+  @media (max-width: 760px) {
+    grid-template-columns: 1fr;
+  }
 `;
 
 const FormGrid = styled.div`
@@ -506,12 +619,6 @@ const StyledSelect = styled.select`
   }
 `;
 
-const ActionButtons = styled.div`
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 20px;
-`;
 const AddBtn = styled.button`
   background: ${colors.primary};
   color: white;
@@ -528,16 +635,6 @@ const AddBtn = styled.button`
     cursor: not-allowed;
   }
 `;
-const CancelBtn = styled.button`
-  background: ${colors.textMuted};
-  color: white;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 24px;
-  font-weight: 600;
-  cursor: pointer;
-`;
-
 const TabsBar = styled.div`
   display: flex;
   gap: 15px;
@@ -1359,6 +1456,31 @@ const OTMedicineBilling = () => {
 
   const targetIp = pd.ipNumber || pd.ip_number || "";
 
+  const resolvedBillingMode = (() => {
+    const rawBm = String(pd.billingMode || pd.billing_mode || "")
+      .trim()
+      .toUpperCase();
+    const rawBtn = String(pd.billTypeNo || "").trim().toUpperCase();
+    const rawCat = String(pd.surgeryCategory || pd.surgery_category || "")
+      .trim()
+      .toLowerCase();
+    if (
+      rawBm === "CATH REQUEST" ||
+      rawBtn === "CAT01" ||
+      rawCat.includes("cath")
+    ) {
+      return "CATH REQUEST";
+    }
+    if (
+      rawBm === "OT REQUEST" ||
+      rawBtn === "SUR01" ||
+      rawCat === "surgery"
+    ) {
+      return "OT REQUEST";
+    }
+    return "";
+  })();
+
   const resolvedPatient = {
     ipNo: targetIp || "-",
     uhid: pd.uhid || ipPatientMeta?.uhid || "-",
@@ -1377,6 +1499,7 @@ const OTMedicineBilling = () => {
     surgeryRef: pd.surgeryRef || "",
     billTypeNo: pd.billTypeNo || "",
     surgeryCategory: pd.surgeryCategory || "",
+    billingMode: resolvedBillingMode,
     is_emergency: !!pd.is_emergency,
   };
 
@@ -1416,6 +1539,8 @@ const OTMedicineBilling = () => {
   const [dosageOptions, setDosageOptions] = useState([]);
   const [showDosageModal, setShowDosageModal] = useState(false);
   const [newDosageName, setNewDosageName] = useState("");
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const qtyInputRef = useRef(null);
 
   // ── Init ───────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1488,8 +1613,15 @@ const OTMedicineBilling = () => {
   };
 
   const fetchRequests = async () => {
+    const params = new URLSearchParams({
+      uhid: pd.uhid || "",
+      ipNumber: pd.ipNumber || "",
+    });
+    if (resolvedPatient.billingMode) {
+      params.append("billing_mode", resolvedPatient.billingMode);
+    }
     const res = await apiRequest(
-      `${HmsBaseUrl}get_ot_medicine_ward_requests/?uhid=${pd.uhid || ""}&ipNumber=${pd.ipNumber || ""}`,
+      `${HmsBaseUrl}get_ot_medicine_ward_requests/?${params.toString()}`,
       "GET",
     );
     if (res.success) setRequests(res.data?.data || []);
@@ -1738,6 +1870,9 @@ const OTMedicineBilling = () => {
   const handleConfirm = async () => {
     if (isSubmitting) return;
     if (!selectedMedicines.length) return alert("No medicines added.");
+    if (selectedMedicines.some((m) => !Number(m.qty) || Number(m.qty) <= 0)) {
+      return alert("Enter a valid quantity (> 0) for all selected medicines.");
+    }
 
     // Normalised payload — dispatched_qty is always sent (null for new items)
     const medicine_particulars = selectedMedicines.map((m) => ({
@@ -1793,6 +1928,9 @@ const OTMedicineBilling = () => {
           surgeryRef: resolvedPatient.surgeryRef,
           billTypeNo: resolvedPatient.billTypeNo,
           surgeryCategory: resolvedPatient.surgeryCategory,
+          ...(resolvedPatient.billingMode
+            ? { billing_mode: resolvedPatient.billingMode }
+            : {}),
           Package_id: selectedPackageId || "",
         };
         const res = await apiRequest(
@@ -1815,6 +1953,29 @@ const OTMedicineBilling = () => {
   // Removing an item no longer drops the package — the user can keep editing
   const removeSelectedMed = (i) => {
     setSelectedMedicines((p) => p.filter((_, idx) => idx !== i));
+  };
+
+  const updateSelectedMedQty = (i, rawVal) => {
+    setSelectedMedicines((p) =>
+      p.map((item, idx) =>
+        idx === i
+          ? {
+            ...item,
+            qty: rawVal === "" ? "" : Math.max(0, Number(rawVal)),
+          }
+          : item,
+      ),
+    );
+  };
+
+  const clampSelectedMedQtyOnBlur = (i) => {
+    setSelectedMedicines((p) =>
+      p.map((item, idx) =>
+        idx === i && (!Number(item.qty) || Number(item.qty) <= 0)
+          ? { ...item, qty: 1 }
+          : item,
+      ),
+    );
   };
 
   const getStatusColor = (status) => {
@@ -1863,7 +2024,34 @@ const OTMedicineBilling = () => {
       <TopBar>
         <BackBtn onClick={() => navigate(-1)}>← Back</BackBtn>
         <PageTitle>
-          💊 OT Medicine Request
+          💊{" "}
+          {resolvedPatient.billingMode === "CATH REQUEST"
+            ? "Cath Lab Medicine Request"
+            : "OT Medicine Request"}
+          {resolvedPatient.billingMode && (
+            <span
+              style={{
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                background:
+                  resolvedPatient.billingMode === "CATH REQUEST"
+                    ? "#fef3c7"
+                    : "#e0f2fe",
+                color:
+                  resolvedPatient.billingMode === "CATH REQUEST"
+                    ? "#b45309"
+                    : "#0369a1",
+                border: `1px solid ${resolvedPatient.billingMode === "CATH REQUEST"
+                  ? "#fcd34d"
+                  : "#bae6fd"
+                  }`,
+                borderRadius: "20px",
+                padding: "2px 10px",
+              }}
+            >
+              {resolvedPatient.billingMode}
+            </span>
+          )}
           {resolvedPatient.surgeryRef && (
             <SurgeryRefChip>🔗 {resolvedPatient.surgeryRef}</SurgeryRefChip>
           )}
@@ -1933,52 +2121,18 @@ const OTMedicineBilling = () => {
 
             <RequestFormWrapper>
               <FormPanel>
-                <FormGrid>
-                  {/* Bill type — read-only */}
-                  <FormItem>
-                    <FormLabel>Medicine Bill Type</FormLabel>
-                    <StyledInput
-                      value="IP Pharmacy (Credit)"
-                      readOnly
-                      style={{
-                        background: "#f1f5f7",
-                        color: colors.primary,
-                        fontWeight: 700,
-                      }}
-                    />
-                  </FormItem>
-
-                  {/* Medicine Name — inline dropdown */}
-                  <FormItem style={{ gridColumn: "span 2" }}>
-                    <FormLabel>
-                      Medicine Name{" "}
-                      {(editMode || selectedPackageId) && (
-                        <span
-                          style={{
-                            color: colors.orange,
-                            fontStyle: "italic",
-                            fontWeight: 400,
-                          }}
-                        >
-                          (search to add more medicines)
-                        </span>
-                      )}
-                    </FormLabel>
-                    <MedicineNameField
-                      searchQuery={searchQuery}
-                      setSearchQuery={setSearchQuery}
-                      selectedDrug={selectedDrug}
-                      setSelectedDrug={setSelectedDrug}
-                      onOpenPackageList={handleOpenPackageList}
-                      disabled={false}
-                      onSearch={handleMedicineSearch}
-                      searchResults={searchResults}
-                    />
-                  </FormItem>
-
-                  {/* Doctor */}
-                  <FormItem>
-                    <FormLabel>Doctor</FormLabel>
+                {/* Header strip: Doctor + Bill Type + Package shortcut */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-end",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "12px",
+                  }}
+                >
+                  <FormItem style={{ flex: "1 1 260px", maxWidth: "360px" }}>
+                    <FormLabel>Ordering Doctor</FormLabel>
                     <SearchableDropdown
                       value={doctor}
                       onChange={(val) => {
@@ -1993,68 +2147,95 @@ const OTMedicineBilling = () => {
                     />
                   </FormItem>
 
-                  {/* Dosage (optional) */}
-                  <FormItem>
-                    <FormLabel>Dosage (optional)</FormLabel>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <StyledSelect
-                        value={dosage}
-                        onChange={(e) => setDosage(e.target.value)}
-                        style={{ flex: 1 }}
-                      >
-                        <option value="">Select Dosage</option>
-                        <option value="1-0-0">1-0-0 (Morning)</option>
-                        <option value="0-1-0">0-1-0 (Noon)</option>
-                        <option value="0-0-1">0-0-1 (Night)</option>
-                        <option value="1-0-1">1-0-1 (Morn-Night)</option>
-                        <option value="1-1-1">1-1-1 (Thrice)</option>
-                        {dosageOptions.map((o, i) => (
-                          <option key={i} value={o.dosage_name}>
-                            {o.dosage_name}
-                          </option>
-                        ))}
-                      </StyledSelect>
-                      <button
-                        type="button"
-                        title="Add new dosage"
-                        onClick={() => setShowDosageModal(true)}
-                        style={{
-                          background: colors.primary,
-                          color: "white",
-                          width: "38px",
-                          height: "38px",
-                          borderRadius: "4px",
-                          border: "none",
-                          cursor: "pointer",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Plus size={18} />
-                      </button>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: "#f1f5f9",
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: "6px",
+                        padding: "7px 12px",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        color: colors.primary,
+                      }}
+                    >
+                      IP Pharmacy (Credit)
                     </div>
-                  </FormItem>
 
-                  {/* No. of Days (optional) */}
+                    <button
+                      type="button"
+                      onClick={handleOpenPackageList}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "7px 13px",
+                        borderRadius: "6px",
+                        border: "1.5px solid #1d4ed8",
+                        background: "#eff6ff",
+                        color: "#1d4ed8",
+                        fontSize: "0.8rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <PackageIcon size={15} /> Select Package
+                    </button>
+                  </div>
+                </div>
+
+                {/* Primary fast entry: Medicine + Quantity + Add */}
+                <PrimaryEntryCard>
                   <FormItem>
-                    <FormLabel>No. of Days (optional)</FormLabel>
-                    <StyledInput
-                      type="number"
-                      min="1"
-                      value={noOfDays}
-                      onChange={(e) => setNoOfDays(e.target.value)}
+                    <FormLabel style={{ color: colors.primaryDark }}>
+                      Medicine Name{" "}
+                      {(editMode || selectedPackageId) && (
+                        <span
+                          style={{
+                            color: colors.orangeHover,
+                            fontStyle: "italic",
+                            fontWeight: 500,
+                          }}
+                        >
+                          (search to add more)
+                        </span>
+                      )}
+                    </FormLabel>
+                    <MedicineNameField
+                      searchQuery={searchQuery}
+                      setSearchQuery={setSearchQuery}
+                      selectedDrug={selectedDrug}
+                      setSelectedDrug={(drug) => {
+                        setSelectedDrug(drug);
+                        if (drug) {
+                          setTimeout(() => qtyInputRef.current?.focus(), 0);
+                        }
+                      }}
+                      onOpenPackageList={handleOpenPackageList}
+                      disabled={false}
+                      onSearch={handleMedicineSearch}
+                      searchResults={searchResults}
                     />
                   </FormItem>
 
-                  {/* Quantity — the only mandatory per-item entry */}
                   <FormItem>
-                    <FormLabel>Quantity</FormLabel>
+                    <FormLabel style={{ color: colors.primaryDark }}>
+                      Quantity *
+                    </FormLabel>
                     <StyledInput
+                      ref={qtyInputRef}
                       type="number"
                       min="1"
                       value={qty}
-                      placeholder="Enter quantity"
+                      placeholder="Qty"
+                      style={{ fontWeight: 700, textAlign: "center" }}
                       onChange={(e) => setQty(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
@@ -2065,37 +2246,202 @@ const OTMedicineBilling = () => {
                     />
                   </FormItem>
 
-                  {/* Remark (optional) */}
-                  <FormItem style={{ gridColumn: "span 2" }}>
-                    <FormLabel>Remark (optional)</FormLabel>
-                    <StyledInput
-                      value={remark}
-                      onChange={(e) => setRemark(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleAddMedicine();
-                        }
-                      }}
-                    />
-                  </FormItem>
-                </FormGrid>
+                  <AddBtn
+                    type="button"
+                    onClick={handleAddMedicine}
+                    style={{
+                      height: "38px",
+                      padding: "0 20px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <Plus size={16} /> Add
+                  </AddBtn>
+                </PrimaryEntryCard>
 
-                <ActionButtons>
-                  <CancelBtn onClick={resetDrugFields}>✕ Reset</CancelBtn>
-                  <AddBtn onClick={handleAddMedicine}>＋ Add Medicine</AddBtn>
-                </ActionButtons>
+                {/* Collapsible optional fields + reset */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreOptions((p) => !p)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: showMoreOptions ? "#f1f5f9" : "transparent",
+                      border: `1px solid ${showMoreOptions ? "#cbd5e1" : "#e2e8f0"}`,
+                      borderRadius: "6px",
+                      padding: "5px 11px",
+                      fontSize: "0.78rem",
+                      fontWeight: 600,
+                      color: colors.textMain,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {showMoreOptions ? (
+                      <ChevronDown size={14} />
+                    ) : (
+                      <ChevronRight size={14} />
+                    )}
+                    Additional Options (Dosage, Days, Remark)
+                    {(dosage || noOfDays || remark) && (
+                      <span
+                        style={{
+                          width: "7px",
+                          height: "7px",
+                          borderRadius: "50%",
+                          background: colors.primary,
+                          display: "inline-block",
+                        }}
+                      />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={resetDrugFields}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      background: "transparent",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      padding: "5px 12px",
+                      fontSize: "0.76rem",
+                      fontWeight: 600,
+                      color: colors.textMuted,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <RotateCcw size={13} /> Clear Inputs
+                  </button>
+                </div>
+
+                {showMoreOptions && (
+                  <FormGrid
+                    style={{
+                      marginBottom: 0,
+                      padding: "14px",
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "8px",
+                    }}
+                  >
+                    {/* Dosage (optional) */}
+                    <FormItem>
+                      <FormLabel>Dosage (optional)</FormLabel>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <StyledSelect
+                          value={dosage}
+                          onChange={(e) => setDosage(e.target.value)}
+                          style={{ flex: 1 }}
+                        >
+                          <option value="">Select Dosage</option>
+                          <option value="1-0-0">1-0-0 (Morning)</option>
+                          <option value="0-1-0">0-1-0 (Noon)</option>
+                          <option value="0-0-1">0-0-1 (Night)</option>
+                          <option value="1-0-1">1-0-1 (Morn-Night)</option>
+                          <option value="1-1-1">1-1-1 (Thrice)</option>
+                          {dosageOptions.map((o, i) => (
+                            <option key={i} value={o.dosage_name}>
+                              {o.dosage_name}
+                            </option>
+                          ))}
+                        </StyledSelect>
+                        <button
+                          type="button"
+                          title="Add new dosage"
+                          onClick={() => setShowDosageModal(true)}
+                          style={{
+                            background: colors.primary,
+                            color: "white",
+                            width: "38px",
+                            height: "38px",
+                            borderRadius: "4px",
+                            border: "none",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Plus size={18} />
+                        </button>
+                      </div>
+                    </FormItem>
+
+                    {/* No. of Days (optional) */}
+                    <FormItem>
+                      <FormLabel>No. of Days (optional)</FormLabel>
+                      <StyledInput
+                        type="number"
+                        min="1"
+                        value={noOfDays}
+                        placeholder="Days"
+                        onChange={(e) => setNoOfDays(e.target.value)}
+                      />
+                    </FormItem>
+
+                    {/* Remark (optional) */}
+                    <FormItem>
+                      <FormLabel>Remark (optional)</FormLabel>
+                      <StyledInput
+                        value={remark}
+                        placeholder="Optional note..."
+                        onChange={(e) => setRemark(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddMedicine();
+                          }
+                        }}
+                      />
+                    </FormItem>
+                  </FormGrid>
+                )}
               </FormPanel>
 
               {/* Side panel */}
               <SidePanel>
                 <SidePanelHeader>
-                  {selectedPackageId
-                    ? "📦 Package Items"
-                    : editMode
-                      ? "✏️ Editing Medicines"
-                      : "Selected Items"}{" "}
-                  ({selectedMedicines.length})
+                  <span>
+                    {selectedPackageId
+                      ? "📦 Package Items"
+                      : editMode
+                        ? "✏️ Editing Medicines"
+                        : "💊 Selected Items"}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.73rem",
+                      fontWeight: 700,
+                      background: "#e0f2fe",
+                      color: "#0369a1",
+                      border: "1px solid #bae6fd",
+                      borderRadius: "12px",
+                      padding: "2px 9px",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {selectedMedicines.length}{" "}
+                    {selectedMedicines.length === 1 ? "item" : "items"} • Qty:{" "}
+                    {selectedMedicines.reduce(
+                      (s, it) => s + (Number(it.qty) || 0),
+                      0,
+                    )}
+                  </span>
                 </SidePanelHeader>
                 <SidePanelContent>
                   {packageLoading ? (
@@ -2124,63 +2470,143 @@ const OTMedicineBilling = () => {
                     </div>
                   ) : (
                     selectedMedicines.map((m, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          padding: "12px 0",
-                          borderBottom: "1px solid #F0F0F0",
-                          position: "relative",
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontWeight: "600",
-                            fontSize: "0.85rem",
-                            color: colors.primary,
-                            paddingRight: "24px",
-                          }}
-                        >
-                          {m.itemName}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "0.75rem",
-                            color: colors.textMuted,
-                            marginTop: "4px",
-                          }}
-                        >
-                          {m.dosage ? `${m.dosage} | ` : ""}
-                          {m.noOfDays ? `${m.noOfDays} Days | ` : ""}
-                          Qty: {m.qty}
-                        </div>
-                        {m.remark && (
+                      <MedCard key={i}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
                           <div
                             style={{
-                              fontSize: "0.72rem",
-                              color: colors.orange,
-                              marginTop: "2px",
-                              fontStyle: "italic",
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: "7px",
                             }}
                           >
-                            Remark: {m.remark}
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 700,
+                                color: "#64748b",
+                                background: "#f1f5f9",
+                                borderRadius: "4px",
+                                padding: "1px 5px",
+                                marginTop: "1px",
+                                flexShrink: 0,
+                              }}
+                            >
+                              {i + 1}
+                            </span>
+                            <span
+                              style={{
+                                fontWeight: 600,
+                                fontSize: "0.81rem",
+                                color: colors.primaryDark,
+                                lineHeight: 1.3,
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {m.itemName}
+                            </span>
                           </div>
-                        )}
-                        <button
-                          onClick={() => removeSelectedMed(i)}
+                          {(m.dosage || m.noOfDays || m.remark) && (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "6px",
+                                marginTop: "4px",
+                                paddingLeft: "22px",
+                                fontSize: "0.7rem",
+                                color: colors.textMuted,
+                              }}
+                            >
+                              {m.dosage && (
+                                <span
+                                  style={{
+                                    background: "#f1f5f9",
+                                    padding: "1px 6px",
+                                    borderRadius: "4px",
+                                  }}
+                                >
+                                  {m.dosage}
+                                </span>
+                              )}
+                              {m.noOfDays && (
+                                <span
+                                  style={{
+                                    background: "#f1f5f9",
+                                    padding: "1px 6px",
+                                    borderRadius: "4px",
+                                  }}
+                                >
+                                  {m.noOfDays} Days
+                                </span>
+                              )}
+                              {m.remark && (
+                                <span
+                                  style={{
+                                    color: colors.orangeHover,
+                                    fontStyle: "italic",
+                                  }}
+                                >
+                                  {m.remark}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div
                           style={{
-                            position: "absolute",
-                            right: "0",
-                            top: "12px",
-                            background: "none",
-                            border: "none",
-                            color: "#e53935",
-                            cursor: "pointer",
-                            fontSize: "1rem",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            flexShrink: 0,
                           }}
                         >
-                          ✕
-                        </button>
-                      </div>
+                          <QtyStepper>
+                            <StepBtn
+                              type="button"
+                              aria-label={`Decrease quantity for ${m.itemName}`}
+                              onClick={() =>
+                                updateSelectedMedQty(
+                                  i,
+                                  Math.max(1, (Number(m.qty) || 1) - 1),
+                                )
+                              }
+                            >
+                              <Minus size={12} />
+                            </StepBtn>
+                            <QtyNumberInput
+                              type="number"
+                              min="1"
+                              value={m.qty}
+                              onChange={(e) =>
+                                updateSelectedMedQty(i, e.target.value)
+                              }
+                              onBlur={() => clampSelectedMedQtyOnBlur(i)}
+                            />
+                            <StepBtn
+                              type="button"
+                              aria-label={`Increase quantity for ${m.itemName}`}
+                              onClick={() =>
+                                updateSelectedMedQty(
+                                  i,
+                                  (Number(m.qty) || 0) + 1,
+                                )
+                              }
+                            >
+                              <Plus size={12} />
+                            </StepBtn>
+                          </QtyStepper>
+
+                          <RemoveMedBtn
+                            type="button"
+                            title="Remove medicine"
+                            aria-label={`Remove ${m.itemName}`}
+                            onClick={() => removeSelectedMed(i)}
+                          >
+                            <Trash2 size={14} />
+                          </RemoveMedBtn>
+                        </div>
+                      </MedCard>
                     ))
                   )}
                 </SidePanelContent>
@@ -2304,279 +2730,279 @@ const OTMedicineBilling = () => {
                 <th className="sticky-action">Action</th>
               </tr>
             </thead>
-          <tbody>
-            {requests.length === 0 ? (
-              <tr>
-                <td
-                  colSpan="8"
-                  style={{
-                    textAlign: "center",
-                    padding: "30px",
-                    color: colors.textMuted,
-                  }}
-                >
-                  No request history found.
-                </td>
-              </tr>
-            ) : (
-              requests.map((req, i) => {
-                // Quantity-based dispatch status (Dispatched / Partially Dispatched / Pending / Deleted)
-                const dispatchStatus =
-                  String(req.dispatch_status || "").trim().toLowerCase() === "deleted"
-                    ? "Deleted"
-                    : getRequestDispatchStatus(req);
-                const subMeds = (req.medicines || []).filter(
-                  (m) => getSubstitutedQty(m) > 0,
-                );
-                const trfMeds = (req.medicines || []).filter(
-                  (m) => getTransferredQty(m) > 0,
-                );
-                const delMeds = (req.medicines || []).filter(
-                  (m) =>
-                    getDeletedQty(m) > 0 ||
-                    Boolean(m.is_deleted) ||
-                    String(m.dispatch_status || "").trim().toLowerCase() === "deleted",
-                );
-                const paymentLabel =
-                  dispatchStatus === "Deleted"
-                    ? "Deleted"
-                    : req.billingStatus || "Pending";
-                const canShowReceived =
-                  dispatchStatus !== "Deleted" &&
-                  (Boolean(req.is_dispatched) ||
-                    ["partially billed", "billed", "completed"].includes(
-                      String(paymentLabel).trim().toLowerCase(),
-                    ));
-                return (
-                  <tr key={i}>
-                    <td>
-                      {req.reqDate} {req.reqTime}
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                        <button
-                          title="View medicine details"
-                          onClick={() => setViewingRequest(req)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            color: colors.primary,
-                            cursor: "pointer",
-                            padding: "4px",
-                            display: "inline-flex",
-                            alignItems: "center",
-                          }}
-                        >
-                          <Eye size={16} />
-                        </button>
-                        {subMeds.length > 0 && (
-                          <span
+            <tbody>
+              {requests.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan="8"
+                    style={{
+                      textAlign: "center",
+                      padding: "30px",
+                      color: colors.textMuted,
+                    }}
+                  >
+                    No request history found.
+                  </td>
+                </tr>
+              ) : (
+                requests.map((req, i) => {
+                  // Quantity-based dispatch status (Dispatched / Partially Dispatched / Pending / Deleted)
+                  const dispatchStatus =
+                    String(req.dispatch_status || "").trim().toLowerCase() === "deleted"
+                      ? "Deleted"
+                      : getRequestDispatchStatus(req);
+                  const subMeds = (req.medicines || []).filter(
+                    (m) => getSubstitutedQty(m) > 0,
+                  );
+                  const trfMeds = (req.medicines || []).filter(
+                    (m) => getTransferredQty(m) > 0,
+                  );
+                  const delMeds = (req.medicines || []).filter(
+                    (m) =>
+                      getDeletedQty(m) > 0 ||
+                      Boolean(m.is_deleted) ||
+                      String(m.dispatch_status || "").trim().toLowerCase() === "deleted",
+                  );
+                  const paymentLabel =
+                    dispatchStatus === "Deleted"
+                      ? "Deleted"
+                      : req.billingStatus || "Pending";
+                  const canShowReceived =
+                    dispatchStatus !== "Deleted" &&
+                    (Boolean(req.is_dispatched) ||
+                      ["partially billed", "billed", "completed"].includes(
+                        String(paymentLabel).trim().toLowerCase(),
+                      ));
+                  return (
+                    <tr key={i}>
+                      <td>
+                        {req.reqDate} {req.reqTime}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                          <button
+                            title="View medicine details"
+                            onClick={() => setViewingRequest(req)}
                             style={{
-                              fontSize: "0.7rem",
-                              fontWeight: 700,
-                              background: "#f3e8ff",
-                              color: "#7e22ce",
-                              border: "1px solid #d8b4fe",
-                              borderRadius: "10px",
-                              padding: "1px 7px",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            ⇄ {subMeds.length} Substituted
-                          </span>
-                        )}
-                        {trfMeds.length > 0 && (
-                          <span
-                            style={{
-                              fontSize: "0.7rem",
-                              fontWeight: 700,
-                              background: "#e0f2fe",
-                              color: "#0369a1",
-                              border: "1px solid #bae6fd",
-                              borderRadius: "10px",
-                              padding: "1px 7px",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            ↗ {trfMeds.length} Transferred
-                          </span>
-                        )}
-                        {delMeds.length > 0 && (
-                          <span
-                            style={{
-                              fontSize: "0.7rem",
-                              fontWeight: 700,
-                              background: "#fef2f2",
-                              color: "#dc2626",
-                              border: "1px solid #fecaca",
-                              borderRadius: "10px",
-                              padding: "1px 7px",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            ✕ {delMeds.length} Deleted
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td>{req.wardName || ""}</td>
-                    <td>{req.doctorName || req.doctor}</td>
-                    <td>{req.billName}</td>
-                    <td>
-                      <LegendItem color={getDispatchBadgeColor(dispatchStatus)}>
-                        {dispatchStatus}
-                      </LegendItem>
-                    </td>
-                    <td>
-                      <LegendItem
-                        color={
-                          paymentLabel === "Deleted"
-                            ? "#dc2626"
-                            : getStatusColor(paymentLabel)
-                        }
-                      >
-                        {paymentLabel}
-                      </LegendItem>
-                    </td>
-                    <td className="sticky-action">
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: "6px",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          title="Print requisition slip"
-                          onClick={() => setPrintSingleRequest(req)}
-                          style={{
-                            background: "#f0fdfa",
-                            color: colors.primary,
-                            border: `1px solid ${colors.primary}`,
-                            borderRadius: "5px",
-                            padding: "5px 10px",
-                            fontSize: "0.78rem",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "4px",
-                            transition: "all 0.15s",
-                          }}
-                        >
-                          <Printer size={13} /> Print
-                        </button>
-
-                        <button
-                          disabled={
-                            (req.billingStatus || "Pending") !== "Pending"
-                          }
-                          onClick={() => openEditModal(req)}
-                          style={{
-                            background:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? colors.primary
-                                : "#cbd5e1",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "5px",
-                            padding: "5px 12px",
-                            fontSize: "0.78rem",
-                            fontWeight: 600,
-                            cursor:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? "pointer"
-                                : "not-allowed",
-                            opacity:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? 1
-                                : 0.5,
-                          }}
-                        >
-                          ✏️ Edit
-                        </button>
-                        <button
-                          disabled={
-                            (req.billingStatus || "Pending") !== "Pending"
-                          }
-                          onClick={() => handleDelete(req)}
-                          style={{
-                            background:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? "#e53935"
-                                : "#cbd5e1",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "5px",
-                            padding: "5px 12px",
-                            fontSize: "0.78rem",
-                            fontWeight: 600,
-                            cursor:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? "pointer"
-                                : "not-allowed",
-                            opacity:
-                              (req.billingStatus || "Pending") === "Pending"
-                                ? 1
-                                : 0.5,
-                          }}
-                        >
-                          🗑️ Delete
-                        </button>
-
-                        {canShowReceived && !req.is_received && (
-                          <label
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
+                              background: "none",
+                              border: "none",
                               color: colors.primary,
                               cursor: "pointer",
-                              whiteSpace: "nowrap",
+                              padding: "4px",
+                              display: "inline-flex",
+                              alignItems: "center",
                             }}
                           >
-                            <input
-                              type="checkbox"
-                              checked={false}
-                              onChange={() => handleMarkReceived(req)}
+                            <Eye size={16} />
+                          </button>
+                          {subMeds.length > 0 && (
+                            <span
                               style={{
-                                cursor: "pointer",
-                                accentColor: colors.primary,
+                                fontSize: "0.7rem",
+                                fontWeight: 700,
+                                background: "#f3e8ff",
+                                color: "#7e22ce",
+                                border: "1px solid #d8b4fe",
+                                borderRadius: "10px",
+                                padding: "1px 7px",
+                                whiteSpace: "nowrap",
                               }}
-                            />
-                            Received
-                          </label>
-                        )}
-
-                        {canShowReceived && req.is_received && (
-                          <span
+                            >
+                              ⇄ {subMeds.length} Substituted
+                            </span>
+                          )}
+                          {trfMeds.length > 0 && (
+                            <span
+                              style={{
+                                fontSize: "0.7rem",
+                                fontWeight: 700,
+                                background: "#e0f2fe",
+                                color: "#0369a1",
+                                border: "1px solid #bae6fd",
+                                borderRadius: "10px",
+                                padding: "1px 7px",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              ↗ {trfMeds.length} Transferred
+                            </span>
+                          )}
+                          {delMeds.length > 0 && (
+                            <span
+                              style={{
+                                fontSize: "0.7rem",
+                                fontWeight: 700,
+                                background: "#fef2f2",
+                                color: "#dc2626",
+                                border: "1px solid #fecaca",
+                                borderRadius: "10px",
+                                padding: "1px 7px",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              ✕ {delMeds.length} Deleted
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td>{req.wardName || ""}</td>
+                      <td>{req.doctorName || req.doctor}</td>
+                      <td>{req.billName}</td>
+                      <td>
+                        <LegendItem color={getDispatchBadgeColor(dispatchStatus)}>
+                          {dispatchStatus}
+                        </LegendItem>
+                      </td>
+                      <td>
+                        <LegendItem
+                          color={
+                            paymentLabel === "Deleted"
+                              ? "#dc2626"
+                              : getStatusColor(paymentLabel)
+                          }
+                        >
+                          {paymentLabel}
+                        </LegendItem>
+                      </td>
+                      <td className="sticky-action">
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: "6px",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            title="Print requisition slip"
+                            onClick={() => setPrintSingleRequest(req)}
                             style={{
+                              background: "#f0fdfa",
+                              color: colors.primary,
+                              border: `1px solid ${colors.primary}`,
+                              borderRadius: "5px",
+                              padding: "5px 10px",
                               fontSize: "0.78rem",
-                              fontWeight: 700,
-                              color: colors.legBilled,
-                              display: "flex",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              display: "inline-flex",
                               alignItems: "center",
                               gap: "4px",
+                              transition: "all 0.15s",
                             }}
                           >
-                            ✅ Received
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </StyledTable>
-      </TableScrollWrapper>
+                            <Printer size={13} /> Print
+                          </button>
 
-      <LegendContainer>
+                          <button
+                            disabled={
+                              (req.billingStatus || "Pending") !== "Pending"
+                            }
+                            onClick={() => openEditModal(req)}
+                            style={{
+                              background:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? colors.primary
+                                  : "#cbd5e1",
+                              color: "white",
+                              border: "none",
+                              borderRadius: "5px",
+                              padding: "5px 12px",
+                              fontSize: "0.78rem",
+                              fontWeight: 600,
+                              cursor:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? "pointer"
+                                  : "not-allowed",
+                              opacity:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? 1
+                                  : 0.5,
+                            }}
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            disabled={
+                              (req.billingStatus || "Pending") !== "Pending"
+                            }
+                            onClick={() => handleDelete(req)}
+                            style={{
+                              background:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? "#e53935"
+                                  : "#cbd5e1",
+                              color: "white",
+                              border: "none",
+                              borderRadius: "5px",
+                              padding: "5px 12px",
+                              fontSize: "0.78rem",
+                              fontWeight: 600,
+                              cursor:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? "pointer"
+                                  : "not-allowed",
+                              opacity:
+                                (req.billingStatus || "Pending") === "Pending"
+                                  ? 1
+                                  : 0.5,
+                            }}
+                          >
+                            🗑️ Delete
+                          </button>
+
+                          {canShowReceived && !req.is_received && (
+                            <label
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                fontSize: "0.78rem",
+                                fontWeight: 600,
+                                color: colors.primary,
+                                cursor: "pointer",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={false}
+                                onChange={() => handleMarkReceived(req)}
+                                style={{
+                                  cursor: "pointer",
+                                  accentColor: colors.primary,
+                                }}
+                              />
+                              Received
+                            </label>
+                          )}
+
+                          {canShowReceived && req.is_received && (
+                            <span
+                              style={{
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                color: colors.legBilled,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "4px",
+                              }}
+                            >
+                              ✅ Received
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </StyledTable>
+        </TableScrollWrapper>
+
+        <LegendContainer>
           <LegendItem color={colors.legPending}>Pending</LegendItem>
           <LegendItem color="#0288D1">Partially Dispatched</LegendItem>
           <LegendItem color={colors.legSubstituted}>Substituted</LegendItem>

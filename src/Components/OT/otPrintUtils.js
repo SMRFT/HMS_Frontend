@@ -985,9 +985,10 @@ export const generateMedicineSingleSlipHtml = ({ patient, request, size = "a4" }
       <div class="sig-title">Dispensed By (Pharmacist)</div>
     </div>
     <div class="sig-block">
-      <div class="sig-name">${request.created_by_name || request.userName || request.created_by || ""}</div>
+      <div class="sig-name">${request.is_received ? (request.received_by_name || request.received_by || "") : ""}</div>
       <div class="sig-line"></div>
       <div class="sig-title">Received By (OT Staff)</div>
+      ${request.is_received && (request.received_by_name || request.received_by) ? `<div class="sig-sub">(${request.received_by_name || request.received_by})</div>` : ""}
     </div>
   </div>
 
