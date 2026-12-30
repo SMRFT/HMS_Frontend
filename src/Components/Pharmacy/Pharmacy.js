@@ -4933,21 +4933,23 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         ? wardReq.medicine_particulars.find(p => String(p.item_id) === String(item.item_id))
         : null;
 
-      // Try to find full stock info from already-fetched medicines list
-      const stockMatch =
-        medicines.find(
-          (s) =>
-            (String(s.item_id) === String(item.item_id) ||
-              (s.stock_id != null && String(s.stock_id) === String(item.item_id)) ||
-              (s.id != null && String(s.id) === String(item.item_id))) &&
-            String(s.batch_number) === String(item.batch_number)
-        ) ||
-        medicines.find(
-          (s) =>
-            String(s.item_id) === String(item.item_id) ||
-            (s.stock_id != null && String(s.stock_id) === String(item.item_id)) ||
-            (s.id != null && String(s.id) === String(item.item_id))
-        );
+      // Try to find exact (item_id, batch_number) stock info first; only fall back to item-level match when batch is absent
+      const exactBatchMatch = item.batch_number
+        ? medicines.find(
+            (s) =>
+              (String(s.item_id) === String(item.item_id) ||
+                (s.stock_id != null && String(s.stock_id) === String(item.item_id)) ||
+                (s.id != null && String(s.id) === String(item.item_id))) &&
+              String(s.batch_number).trim().toUpperCase() === String(item.batch_number).trim().toUpperCase()
+          )
+        : null;
+      const anyItemStockMatch = medicines.find(
+        (s) =>
+          String(s.item_id) === String(item.item_id) ||
+          (s.stock_id != null && String(s.stock_id) === String(item.item_id)) ||
+          (s.id != null && String(s.id) === String(item.item_id))
+      );
+      const stockMatch = exactBatchMatch || (!item.batch_number ? anyItemStockMatch : null);
 
       const resolvedItemName =
         (item.item_name && !String(item.item_name).startsWith("Item #") ? item.item_name : null) ||
@@ -4955,13 +4957,17 @@ const Pharmacy = ({ estimateToLoad, onEstimateLoaded, billToEdit, onBillEditLoad
         (item.name && !String(item.name).startsWith("Item #") ? item.name : null) ||
         stockMatch?.name ||
         stockMatch?.item_name ||
+        anyItemStockMatch?.name ||
+        anyItemStockMatch?.item_name ||
         item.item_name ||
         item.medicine_name ||
         item.name ||
         (item.item_id ? `Item #${item.item_id}` : "");
 
-      // Get MRP directly from hospital_pharmacystock without calculation
-      const resolvedMrp = parseFloat(stockMatch?.mrp || item?.mrp || 0);
+      // Get MRP from exact batch match if present; never mix a different batch's MRP onto item.batch_number
+      const resolvedMrp = parseFloat(
+        exactBatchMatch?.mrp || item?.mrp || stockMatch?.mrp || anyItemStockMatch?.mrp || 0
+      );
       const resolvedPrice = resolvedMrp;
 
       const origReq = Number(item.requested_qty ?? item.qty ?? item.quantity ?? 0);
