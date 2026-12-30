@@ -330,7 +330,9 @@ export default function IntentDepartmentAssignmentTab({
     try {
       const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-department-approval/`;
       const res = await apiRequest(url, "GET");
-      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      const list = Array.isArray(res?.data?.data)
+        ? res.data.data
+        : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
       setConfiguredAssignments(list);
     } catch (err) {
       console.warn("Could not fetch configured department assignments:", err);
@@ -349,7 +351,7 @@ export default function IntentDepartmentAssignmentTab({
           setLoading(true);
           const url = `${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-department-approval/${selectedEmployee.employeeId}/`;
           const res = await apiRequest(url, "GET");
-          const data = res?.data || res || {};
+          const data = res?.data?.data || res?.data || res || {};
           const depts = data.departments || [];
           setSelectedDepts(Array.isArray(depts) ? [...depts] : []);
         } catch (err) {
@@ -365,26 +367,38 @@ export default function IntentDepartmentAssignmentTab({
     }
   }, [selectedEmployee?.employeeId, Hmsbaseurl]);
 
-  // 3. Fetch departments if not provided
+  // 3. Always fetch /department-master/ (includes HMS.hospital_department) and merge with initialDepartments
   useEffect(() => {
+    let mounted = true;
     const fetchDepartments = async () => {
-      if (departments && departments.length > 0) return;
       try {
         setLoading(true);
         const url = `${Hmsbaseurl.replace(/\/$/, '')}/department-master/`;
         const res = await apiRequest(url, "GET");
-        const list = Array.isArray(res) ? res : (res?.data || res?.data?.data || []);
-        if (Array.isArray(list) && list.length > 0) {
-          setDepartments(list);
-        }
+        const apiList = Array.isArray(res?.data?.data)
+          ? res.data.data
+          : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+        if (!mounted) return;
+        const mergedMap = new Map();
+        [...(Array.isArray(initialDepartments) ? initialDepartments : []), ...apiList].forEach(d => {
+          const code = getDeptCode(d);
+          if (code && !mergedMap.has(code.toUpperCase())) {
+            mergedMap.set(code.toUpperCase(), d);
+          }
+        });
+        const merged = Array.from(mergedMap.values()).sort((a, b) =>
+          getDeptName(a).localeCompare(getDeptName(b), undefined, { sensitivity: 'base' })
+        );
+        setDepartments(merged);
       } catch (err) {
         console.error("Error fetching departments for intent assignment:", err);
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
     fetchDepartments();
-  }, [departments, Hmsbaseurl]);
+    return () => { mounted = false; };
+  }, [initialDepartments, Hmsbaseurl]);
 
   // Filtered departments based on search
   const filteredDepartments = useMemo(() => {

@@ -348,6 +348,7 @@ import InpatientQRScan from "./Components/QRScan/InpatientQRScan";
 import OutPatientQRScan from "./Components/QRScan/OutPatientQRScan";
 import Registration360 from "./Components/Shanmuga360/360Registration";
 import Reports360 from "./Components/Shanmuga360/Reports";
+import Shanmuga360Bills from "./Components/Pharmacy/Shanmuga360Bills";
 import BreastCancerScreening from "./Components/TANUH/BreastCancerScreening";
 
 
@@ -395,6 +396,10 @@ function App() {
   const [dynamicPermissions, setDynamicPermissions] = useState({});
   const [userOutlets, setUserOutlets] = useState([]);
   const [showOutletModal, setShowOutletModal] = useState(false);
+  const [activeOutletCode, setActiveOutletCode] = useState(
+    () => localStorage.getItem("selected_outlet") || ""
+  );
+  const [switchingOutletName, setSwitchingOutletName] = useState("");
 
   // On mount: get role from localStorage or API
   useEffect(() => {
@@ -846,12 +851,28 @@ function App() {
       <div
         style={{
           display: "flex",
+          flexDirection: "column",
           justifyContent: "center",
           alignItems: "center",
           height: "100vh",
+          background: "#f8fafc",
+          gap: "14px",
         }}
       >
-        Loading...
+        <style>{`@keyframes hmsSpin { to { transform: rotate(360deg); } }`}</style>
+        <div
+          style={{
+            width: "42px",
+            height: "42px",
+            borderRadius: "50%",
+            border: "3.5px solid #ccfbf1",
+            borderTopColor: "#0f766e",
+            animation: "hmsSpin 0.75s linear infinite",
+          }}
+        />
+        <div style={{ fontSize: "0.92rem", fontWeight: 700, color: "#0f172a" }}>
+          Loading Shanmuga HMS...
+        </div>
       </div>
     );
 
@@ -868,6 +889,56 @@ function App() {
     <div>
       <ToastContainer position="top-right" autoClose={2000} hideProgressBar={false} closeOnClick pauseOnHover={false} limit={3} />
 
+      {switchingOutletName && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.35)",
+            backdropFilter: "blur(3px)",
+            WebkitBackdropFilter: "blur(3px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10001,
+          }}
+        >
+          <style>{`@keyframes hmsOutletSpin { to { transform: rotate(360deg); } }`}</style>
+          <div
+            style={{
+              background: "#ffffff",
+              padding: "20px 28px",
+              borderRadius: "16px",
+              boxShadow: "0 20px 40px rgba(15, 23, 42, 0.18)",
+              display: "flex",
+              alignItems: "center",
+              gap: "14px",
+              border: "1px solid #e2e8f0",
+            }}
+          >
+            <div
+              style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                border: "3px solid #ccfbf1",
+                borderTopColor: "#0f766e",
+                animation: "hmsOutletSpin 0.7s linear infinite",
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0d9488", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                Switching Outlet
+              </div>
+              <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "#0f172a" }}>
+                {switchingOutletName}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showOutletModal && (
         <OutletSelectionModal
           outlets={userOutlets}
@@ -883,15 +954,25 @@ function App() {
             localStorage.setItem("selected_outlet_name", outlet.outlet_name);
             localStorage.setItem("is_stock_outlet", String(Boolean(outlet.is_stock_outlet) || outlet.outlet_code === "OLET006"));
             setShowOutletModal(false);
+            setSwitchingOutletName(outlet.outlet_name || outlet.outlet_code);
 
-            const userRole = getUserRole(allowedActions);
+            const dashboardCandidates = [
+              "/Dashboard",
+              "/PharmacyStockDashboard",
+              "/DoctorDashboard",
+              "/DepartmentDashboard",
+              "/OPPharmacy",
+            ];
             const targetPath =
-              userRole === "Pharmacist" ? "/OPPharmacy" : (location.pathname || "/Dashboard");
+              dashboardCandidates.find((r) =>
+                hasPagePermission(r, allowedActions, dynamicPermissions)
+              ) || "/Dashboard";
 
-            navigate(targetPath);
+            setActiveOutletCode(outlet.outlet_code);
+            navigate(targetPath, { replace: true });
             setTimeout(() => {
-              window.location.reload();
-            }, 100);
+              setSwitchingOutletName("");
+            }, 400);
           }}
         />
       )}
@@ -912,7 +993,7 @@ function App() {
           {location.pathname === "/" ? (
             <div>Redirecting based on your role...</div>
           ) : (
-            <Routes>
+            <Routes key={activeOutletCode}>
               <Route
                 path="/MobileRegistration"
                 element={<MobileRegistration />}
@@ -997,7 +1078,7 @@ function App() {
                 return localStorage.getItem("is_stock_outlet") === "true";
               })()}
             />
-            <Routes>
+            <Routes key={activeOutletCode}>
               {/* Dashboard */}
               {hasPagePermission(
                 "/Dashboard",
@@ -2647,6 +2728,7 @@ function App() {
               <Route path="/reports" element={<Reports360 />} />
               <Route path="/Shanmuga360/Reports" element={<Reports360 />} />
               <Route path="/shanmuga360/reports" element={<Reports360 />} />
+              <Route path="/Shanmuga360Bills" element={<Shanmuga360Bills />} />
 
               {/* TANUH Breast Cancer Screening */}
               <Route path="/BreastCancerScreening" element={<BreastCancerScreening isPublic={false} />} />

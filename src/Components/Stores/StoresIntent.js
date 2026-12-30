@@ -7,7 +7,7 @@ import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
 import apiRequest from '../../Auth/apiRequest'; 
 import * as S from '../GlobalStyles';
-import { RotateCcw, Plus, Search, FileText, CheckCircle, Clock, X, ArrowLeft, RefreshCw, Download } from 'lucide-react';
+import { RotateCcw, Plus, Search, FileText, CheckCircle, Clock, X, ArrowLeft, RefreshCw, Download, Package } from 'lucide-react';
 
 const { Option } = Select;
 
@@ -99,6 +99,8 @@ const StoresIntentManager = () => {
     const [itemsMaster, setItemsMaster] = useState([]);
     const [departments, setDepartments] = useState([]);
     const [nursingStations, setNursingStations] = useState([]);
+    const [intentPackages, setIntentPackages] = useState([]);
+    const [selectedPackageId, setSelectedPackageId] = useState(null);
     const [loading, setLoading] = useState(false);
     const formDepartmentSelectRef = useRef(null);
     const reportDepartmentSelectRef = useRef(null);
@@ -375,9 +377,76 @@ const StoresIntentManager = () => {
             setDepartments(depts.data || []);
             const wardsData = extractArray(wardsRes);
             setNursingStations(wardsData);
+            fetchIntentPackages();
         } catch (err) {
             toast.error("Failed to load master data");
         }
+    };
+
+    const fetchIntentPackages = async () => {
+        try {
+            const res = await apiRequest(`${Hmsbaseurl.replace(/\/$/, '')}/stores-intent-packages/`, "GET");
+            const list = Array.isArray(res?.data?.data)
+                ? res.data.data
+                : (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+            setIntentPackages(list);
+        } catch (err) {
+            console.warn("Failed to load intent packages:", err);
+        }
+    };
+
+    const matchingPackages = intentPackages.filter(pkg => {
+        if (!intentForm.department) return true;
+        const selDept = String(intentForm.department || '').trim().toUpperCase();
+        const pkgDepts = Array.isArray(pkg.departments) && pkg.departments.length > 0
+            ? pkg.departments.map(d => String(d || '').trim().toUpperCase())
+            : (pkg.department ? [String(pkg.department).trim().toUpperCase()] : []);
+        if (!pkgDepts.includes(selDept)) return false;
+        if (isNursingDepartment(intentForm.department) && intentForm.nursing_station) {
+            const selNs = String(intentForm.nursing_station).trim().toUpperCase();
+            const pkgStations = Array.isArray(pkg.nursing_stations) && pkg.nursing_stations.length > 0
+                ? pkg.nursing_stations.map(s => String(s || '').trim().toUpperCase())
+                : (pkg.nursing_station ? [String(pkg.nursing_station).trim().toUpperCase()] : []);
+            return pkgStations.length === 0 || pkgStations.includes(selNs);
+        }
+        return true;
+    });
+
+    const handleApplyPackage = (pkgId) => {
+        const pkg = intentPackages.find(p => p.package_id === pkgId);
+        if (!pkg || !Array.isArray(pkg.items) || pkg.items.length === 0) return;
+
+        setIntentForm(prev => {
+            const nextItems = [...prev.items];
+            pkg.items.forEach(pIt => {
+                const idx = nextItems.findIndex(x => String(x.item_id) === String(pIt.item_id));
+                const addQty = Number(pIt.quantity || 0);
+                if (idx >= 0) {
+                    nextItems[idx] = {
+                        ...nextItems[idx],
+                        quantity: (Number(nextItems[idx].quantity || 0) || 0) + addQty
+                    };
+                } else {
+                    nextItems.push({
+                        item_id: pIt.item_id,
+                        name: pIt.name,
+                        hsn: pIt.hsn || '-',
+                        quantity: addQty,
+                        status: 'Pending',
+                        approved_quantity: 0
+                    });
+                }
+            });
+            return {
+                ...prev,
+                department: prev.department || pkg.department || '',
+                nursing_station: prev.nursing_station || pkg.nursing_station || '',
+                nursing_station_id: prev.nursing_station_id || pkg.nursing_station_id || '',
+                items: nextItems
+            };
+        });
+        setSelectedPackageId(null);
+        toast.success(`Loaded package "${pkg.package_name}" (${pkg.items.length} items)`);
     };
 
     const loadIntents = async () => {
@@ -841,9 +910,26 @@ const StoresIntentManager = () => {
                         </SectionFrame>
 
                         <SectionFrame>
-                            <SectionHeader>
+                            <SectionHeader style={{ flexWrap: 'wrap', gap: '10px' }}>
                                 <h3>Items Collection ({intentForm.items.length})</h3>
-                                <div style={{ width: '450px', maxWidth: '100%' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+                                    <Select
+                                        showSearch
+                                        allowClear
+                                        placeholder="Load Package..."
+                                        value={selectedPackageId}
+                                        onSelect={handleApplyPackage}
+                                        onClear={() => setSelectedPackageId(null)}
+                                        style={{ width: '240px', height: '38px' }}
+                                        optionFilterProp="children"
+                                    >
+                                        {matchingPackages.map(pkg => (
+                                            <Option key={pkg.package_id} value={pkg.package_id}>
+                                                {pkg.package_name} ({pkg.items?.length || 0} items)
+                                            </Option>
+                                        ))}
+                                    </Select>
+                                    <div style={{ width: '360px', maxWidth: '100%' }}>
                                     <Select
                                         showSearch
                                         placeholder="+ Add Stock Item"
@@ -893,6 +979,7 @@ const StoresIntentManager = () => {
                                             );
                                         })}
                                     </Select>
+                                    </div>
                                 </div>
                             </SectionHeader>
                             <div style={{ padding: '0 0 24px 0' }}>

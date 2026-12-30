@@ -1534,13 +1534,13 @@ export default function PharmacyBillAnalysis() {
       ) {
         return false;
       }
-      if (!searchTerm) return true;
-      const term = searchTerm.toLowerCase();
+      const term = searchTerm.trim().toLowerCase();
+      if (!term) return true;
       return (
-        (b.bill_number && b.bill_number.toLowerCase().includes(term)) ||
-        (b.uhid && b.uhid.toLowerCase().includes(term)) ||
-        (b.patient_name && b.patient_name.toLowerCase().includes(term)) ||
-        (b.inpatient_number && b.inpatient_number.toLowerCase().includes(term))
+        (b.bill_number && String(b.bill_number).toLowerCase().includes(term)) ||
+        (b.uhid && String(b.uhid).toLowerCase().includes(term)) ||
+        (b.patient_name && String(b.patient_name).toLowerCase().includes(term)) ||
+        (b.inpatient_number && String(b.inpatient_number).toLowerCase().includes(term))
       );
     });
   }, [bills, searchTerm]);
@@ -1775,6 +1775,9 @@ export default function PharmacyBillAnalysis() {
             placeholder="Search Bill No, UHID, Patient Name, IP No..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") fetchBillAnalysis();
+            }}
           />
         </SearchBox>
 
@@ -2546,7 +2549,7 @@ export default function PharmacyBillAnalysis() {
                     <div className="field-item">
                       <div className="label">Shift / Doctor</div>
                       <div className="value">
-                        Shift: {selectedBill.travel?.bill_info?.shift_no || selectedBill.shift_no || selectedBill.shiftno || "—"} | Dr: {selectedBill.travel?.bill_info?.doctor_id || selectedBill.doctor_id || "—"}
+                        Shift: {selectedBill.travel?.bill_info?.shift_no || selectedBill.shift_no || selectedBill.shiftno || "—"} | Dr: {selectedBill.travel?.bill_info?.doctor_name || selectedBill.doctor_name || selectedBill.travel?.bill_info?.doctor_id || selectedBill.doctor_id || "—"}
                       </div>
                     </div>
                     <div className="field-item">
@@ -2628,7 +2631,7 @@ export default function PharmacyBillAnalysis() {
                         </div>
                         <div className="field-item">
                           <div className="label">Admitting Doctor</div>
-                          <div className="value">{selectedBill.travel?.admission?.admittingDoctor || "—"}</div>
+                          <div className="value">{selectedBill.travel?.admission?.admittingDoctorName || selectedBill.travel?.admission?.admittingDoctor || "—"}</div>
                         </div>
                         <div className="field-item">
                           <div className="label">Payer Category / Insurance</div>

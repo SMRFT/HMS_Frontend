@@ -1287,6 +1287,7 @@ const formatBillData = (bills, employeeName = "") => {
       bill_date:      b.bill_date      || b.created_date || "",
       uhid:           b.uhid           || "",
       is_shanmuga360: Boolean(b.is_shanmuga360),
+      order_ID:       b.order_ID       || "",
       patient_name:   b.patient_name   || b.patientname || "",
       payment_method: parsePaymentMethod(b.payment_details) || b.payment_mode || null,
       payment_mode:   b.payment_mode   || parsePaymentMethod(b.payment_details) || "",
@@ -1376,7 +1377,7 @@ const returnStatusVariant = (status) => {
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
-export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, activeTab, refreshTrigger, selectedOutlet }) {
+export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, activeTab, refreshTrigger, selectedOutlet, apiEndpoint = "pharmacy_view_bills/", pageTitle, showOrderId = false }) {
   const { toasts, show: showToast, dismiss: dismissToast } = useToast();
 
   // ── Bills State ───────────────────────────────────────────────────────────
@@ -1658,7 +1659,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
       }
       const queryStr = params.toString() ? `?${params.toString()}` : "";
 
-      const response = await apiRequest(`${HmsBaseUrl}pharmacy_view_bills/${queryStr}`, "GET");
+      const response = await apiRequest(`${HmsBaseUrl}${apiEndpoint}${queryStr}`, "GET");
       const body = response?.data ?? response;
 
       const billsArray  = Array.isArray(body?.data) ? body.data : [];
@@ -1817,7 +1818,7 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
       <ToastRenderer toasts={toasts} dismiss={dismissToast} />
 
       <PageWrapper>
-        <PageTitle>{isOlet001 ? "Pharmacy IP Bills — View Bills" : "Pharmacy OP Bills — View Bills"}</PageTitle>
+        <PageTitle>{pageTitle || (isOlet001 ? "Pharmacy IP Bills — View Bills" : "Pharmacy OP Bills — View Bills")}</PageTitle>
 
         {/* ── Summary Stats ── */}
         {!loading && allBills.length > 0 && (
@@ -1915,6 +1916,9 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                         <Th onClick={() => handleSort("payment_method")}>Payment Mode <SortIcon col="payment_method" currentKey={sortKey} dir={sortDir} /></Th>
                         <Th onClick={() => handleSort("billing_status")}>Status <SortIcon col="billing_status" currentKey={sortKey} dir={sortDir} /></Th>
                         <Th onClick={() => handleSort("bill_number")}>Bill Number <SortIcon col="bill_number" currentKey={sortKey} dir={sortDir} /></Th>
+                        {showOrderId && (
+                          <Th onClick={() => handleSort("order_ID")}>Order ID <SortIcon col="order_ID" currentKey={sortKey} dir={sortDir} /></Th>
+                        )}
                         <Th onClick={() => handleSort("net_amount")}>Bill Amount <SortIcon col="net_amount" currentKey={sortKey} dir={sortDir} /></Th>
                         {showAmountCollected && (
                           <Th onClick={() => handleSort("net_amount")}>Amount Collected <SortIcon col="net_amount" currentKey={sortKey} dir={sortDir} /></Th>
@@ -2008,6 +2012,11 @@ export default function OPPharmacyViewBills({ onEditBill, onSwitchToPharmacy, ac
                                 </div>
                               )}
                             </Td>
+                            {showOrderId && (
+                              <Td style={{ fontFamily: "monospace", fontWeight: 600, color: "#0f766e" }}>
+                                {bill.order_ID || "—"}
+                              </Td>
+                            )}
                             <Td><AmountCell style={{ color: "#2d3748" }}>₹ {bill.net_amount.toFixed(2)}</AmountCell></Td>
                             {showAmountCollected && (
                               <Td>
