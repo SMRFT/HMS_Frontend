@@ -679,15 +679,19 @@ const calcTotals = (items, f) => {
   const roomTax = parseFloat(f.room_tax) || 0;
   const taxable = parseFloat(f.taxable) || 0;
 
-  // Check if MEDICINE CHARGES is in items table to avoid double-counting
+  // Check if MEDICINE CHARGES / IMPLANT CHARGES is in items table to avoid double-counting
   const hasMedItem = items.some(it => 
     String(it.itemName || it.name || "").trim().toUpperCase() === "MEDICINE CHARGES" ||
     it.billTypeNo === "PHARM01" ||
     it.bill_type === 13 ||
     it.source === "hospital_pharmacybilling"
   );
+  const hasImplantItem = items.some(it =>
+    String(it.itemName || it.name || "").trim().toUpperCase() === "IMPLANT CHARGES" ||
+    it.source === "hospital_implant_request"
+  );
   const effectiveMeds = (packageAmount > 0 || hasMedItem) ? 0 : medicines;
-  const effectiveImplant = packageAmount > 0 ? 0 : implantAmount;
+  const effectiveImplant = (packageAmount > 0 || hasImplantItem) ? 0 : implantAmount;
 
   // Check if package_amount is already represented in items table (by name, package_name, or matching amount)
   const hasPkgItem = packageAmount > 0 && items.some(it =>
@@ -2450,6 +2454,28 @@ const DischargeBilling = () => {
             category: "MEDICINE / PHARMACY CHARGES",
           });
         }
+        const impAmt = parseFloat(norm.implant_amount) || 0;
+        const hasImpInRaw = baseInvestItems.some(it => String(it.itemName || it.name || "").trim().toUpperCase() === "IMPLANT CHARGES" || it.source === "hospital_implant_request");
+        if (impAmt > 0 && !hasImpInRaw) {
+          baseInvestItems.push({
+            itemName: "IMPLANT CHARGES",
+            name: "IMPLANT CHARGES",
+            code: "",
+            price: impAmt,
+            rate: String(impAmt),
+            quantity: 1,
+            discount: 0,
+            amount: impAmt,
+            ward: "SEMI-PRIVATE WARD",
+            billTypeNo: "DIS01",
+            bill_type: 2,
+            doctor: norm.doctor || "",
+            payment_status: "Billed",
+            package_name: "",
+            source: "hospital_implant_request",
+            category: "IMPLANT CHARGES",
+          });
+        }
         if (baseInvestItems.length) {
           const groupedInvest = groupInvestigationItems(baseInvestItems);
           setItems(groupedInvest.map((it, idx) => investToRow(it, idx, "SEMI-PRIVATE WARD")));
@@ -2740,7 +2766,32 @@ const DischargeBilling = () => {
       ...(liveImpAmt != null ? { implant_amount: liveImpAmt > 0 ? String(liveImpAmt) : "" } : {}),
     }));
 
-    const liveInvest = Array.isArray(res?.invest_items) ? res.invest_items : [];
+    const rawLiveInvest = Array.isArray(res?.invest_items) ? [...res.invest_items] : [];
+    const hasLiveImp = rawLiveInvest.some(it =>
+      String(it.itemName || it.name || "").trim().toUpperCase() === "IMPLANT CHARGES" ||
+      it.source === "hospital_implant_request"
+    );
+    if (liveImpAmt != null && liveImpAmt > 0 && !hasLiveImp) {
+      rawLiveInvest.push({
+        itemName: "IMPLANT CHARGES",
+        name: "IMPLANT CHARGES",
+        code: "",
+        price: liveImpAmt,
+        rate: String(liveImpAmt),
+        quantity: 1,
+        discount: 0,
+        amount: liveImpAmt,
+        ward: patientWard || "SEMI-PRIVATE WARD",
+        billTypeNo: "DIS01",
+        bill_type: 2,
+        doctor: p.doctor || "",
+        payment_status: "Billed",
+        package_name: "",
+        source: "hospital_implant_request",
+        category: "IMPLANT CHARGES",
+      });
+    }
+    const liveInvest = rawLiveInvest;
     let addedCount = 0;
     let updatedCount = 0;
     let removedCount = 0;
@@ -2749,6 +2800,10 @@ const DischargeBilling = () => {
       const isMedRow = it => {
         const n = String(it.itemName || it.name || "").trim().toUpperCase();
         return n === "MEDICINE CHARGES" || it.billTypeNo === "PHARM01" || it.bill_type === 13 || it.source === "hospital_pharmacybilling";
+      };
+      const isImplantRow = it => {
+        const n = String(it.itemName || it.name || "").trim().toUpperCase();
+        return n === "IMPLANT CHARGES" || it.source === "hospital_implant_request";
       };
       const isLabSummaryRow = it => {
         const n = String(it.itemName || it.name || "").trim().toUpperCase();
@@ -2774,8 +2829,9 @@ const DischargeBilling = () => {
         return true;
       };
 
-      // 1. Remove stale _fromInvest items that were deleted/removed in backend, and deduplicate MED/LAB/Room rows
+      // 1. Remove stale _fromInvest items that were deleted/removed in backend, and deduplicate MED/IMPLANT/LAB/Room rows
       let seenMed = false;
+      let seenImplant = false;
       let seenLabSummary = false;
       const seenRoomNames = new Set();
       const next = [];
@@ -2788,6 +2844,17 @@ const DischargeBilling = () => {
             continue;
           }
           seenMed = true;
+          next.push(it);
+          continue;
+        }
+        if (isImplantRow(it)) {
+          const liveImp = liveInvest.find(isImplantRow);
+          const liveImpItemAmt = parseFloat(liveImp?.amount) || 0;
+          if (!liveImp || liveImpItemAmt <= 0 || seenImplant) {
+            removedCount++;
+            continue;
+          }
+          seenImplant = true;
           next.push(it);
           continue;
         }
@@ -2817,7 +2884,7 @@ const DischargeBilling = () => {
         }
         if (it._fromInvest) {
           const stillExists = liveInvest.some(
-            inv => !isMedRow(inv) && !isLabSummaryRow(inv) && !isRoomSrvRow(inv) && matchFetchedItem(it, inv)
+            inv => !isMedRow(inv) && !isImplantRow(inv) && !isLabSummaryRow(inv) && !isRoomSrvRow(inv) && matchFetchedItem(it, inv)
           );
           if (!stillExists) {
             removedCount++;
@@ -2836,6 +2903,27 @@ const DischargeBilling = () => {
 
         if (isMedRow(inv)) {
           const existingIdx = next.findIndex(isMedRow);
+          if (existingIdx >= 0) {
+            if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
+              next[existingIdx] = {
+                ...next[existingIdx],
+                quantity: 1,
+                rate: String(invAmt),
+                price: invAmt,
+                amount: invAmt,
+                _baseRate: invAmt,
+              };
+              updatedCount++;
+            }
+          } else if (invAmt > 0) {
+            next.push(investToRow(inv, idx, patientWard));
+            addedCount++;
+          }
+          return;
+        }
+
+        if (isImplantRow(inv)) {
+          const existingIdx = next.findIndex(isImplantRow);
           if (existingIdx >= 0) {
             if (invAmt > 0 && Math.abs((parseFloat(next[existingIdx].amount) || 0) - invAmt) > 0.01) {
               next[existingIdx] = {
