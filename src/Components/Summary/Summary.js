@@ -1681,6 +1681,8 @@ const Summary = () => {
   const currentDate = new Date().toLocaleDateString("en-GB");
   const [selectedField, setSelectedField] = useState("");
   const [summaries, setSummaries] = useState([]);
+  const [summariesLoading, setSummariesLoading] = useState(false);
+  const summariesReqIdRef = useRef(0);
   const navigate = useNavigate();
   const location = useLocation();
   const [showInvestigations, setShowInvestigations] = useState(false);
@@ -2539,13 +2541,23 @@ const Summary = () => {
 
 
   const fetchSummaries = async (params = {}) => {
-    const q = new URLSearchParams();
-    if (params.fromDate) q.append("fromDate", params.fromDate);
-    if (params.toDate) q.append("toDate", params.toDate);
-    if (params.summaryType) q.append("summaryType", params.summaryType);
-    const url = `${HMSURL}summaries/${q.toString() ? "?" + q.toString() : ""}`;
-    const r = await apiRequest(url, "GET");
-    if (r.success) setSummaries(r.data);
+    const reqId = ++summariesReqIdRef.current;
+    setSummariesLoading(true);
+    try {
+      const q = new URLSearchParams();
+      if (params.fromDate) q.append("fromDate", params.fromDate);
+      if (params.toDate) q.append("toDate", params.toDate);
+      if (params.summaryType) q.append("summaryType", params.summaryType);
+      const url = `${HMSURL}summaries/${q.toString() ? "?" + q.toString() : ""}`;
+      const r = await apiRequest(url, "GET");
+      if (reqId === summariesReqIdRef.current && r.success) {
+        setSummaries(r.data);
+      }
+    } finally {
+      if (reqId === summariesReqIdRef.current) {
+        setSummariesLoading(false);
+      }
+    }
   };
 
   useEffect(() => {
@@ -4328,7 +4340,7 @@ const Summary = () => {
       (!filters.ipNo ||
         (s.ipNo || "").toLowerCase().includes(filters.ipNo.toLowerCase().trim())) &&
       (!filters.summaryType ||
-        (s.summaryType || "").toLowerCase() === filters.summaryType.toLowerCase())
+        (s.summaryType || "").trim().toLowerCase() === filters.summaryType.trim().toLowerCase())
   );
 
   /* ─── Filter input style (compact) ───────────────────────────────────── */
@@ -6259,7 +6271,9 @@ const Summary = () => {
               </span>
             </div>
             <span style={S.tableCount}>
-              {filteredSummaries.length} of {summaries.length} records
+              {summariesLoading
+                ? "Loading…"
+                : `${filteredSummaries.length} of ${summaries.length} records`}
             </span>
           </div>
 
@@ -6319,6 +6333,7 @@ const Summary = () => {
               <div className="sum-fg1-actions">
                 <button
                   onClick={applyServerFilters}
+                  disabled={summariesLoading}
                   style={{
                     ...S.btn("primary"),
                     height: 38,
@@ -6326,9 +6341,11 @@ const Summary = () => {
                     fontSize: 12.5,
                     flex: 1,
                     justifyContent: "center",
+                    opacity: summariesLoading ? 0.7 : 1,
+                    cursor: summariesLoading ? "wait" : "pointer",
                   }}
                 >
-                  <Search size={14} /> Search
+                  <Search size={14} /> {summariesLoading ? "Loading…" : "Search"}
                 </button>
                 <button
                   onClick={clearFilters}
@@ -6463,7 +6480,14 @@ const Summary = () => {
           </div>
 
           {/* Table */}
-          {summaries.length === 0 ? (
+          {summariesLoading ? (
+            <div style={{ textAlign: "center", padding: "52px 20px", color: T.muted }}>
+              <div className="spinner-border" style={{ color: T.teal }} role="status" />
+              <p style={{ marginTop: 12, fontSize: 13.5, fontWeight: 600, color: T.tealDk }}>
+                Loading discharge summaries…
+              </p>
+            </div>
+          ) : summaries.length === 0 ? (
             <div style={{ textAlign: "center", padding: "48px 20px", color: T.muted }}>
               <FileText size={32} style={{ marginBottom: 10, opacity: 0.5 }} />
               <p style={{ fontSize: 13.5, fontWeight: 500 }}>No summary reports found in database.</p>
