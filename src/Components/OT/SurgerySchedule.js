@@ -2887,8 +2887,71 @@ const SurgerySchedule = () => {
   };
 
 
+  const normalizeSchedDateKey = (val) => {
+    if (!val) return "";
+    const s = String(val).trim();
+    const datePart = s.includes("T") ? s.split("T")[0] : s;
+    return /^\d{4}-\d{2}-\d{2}/.test(datePart) ? datePart.slice(0, 10) : datePart;
+  };
+
+  const findDuplicateConfirmedSchedule = (target, list) => {
+    if (!target || !Array.isArray(list)) return null;
+    const targetRef = String(target.reference_no || "").trim();
+    const targetIp = String(target.ip_number || "").trim();
+    const targetUhid = String(target.uhid || target.uhid_no || "").trim();
+    const targetDate = normalizeSchedDateKey(
+      target.rescheduled_date || target.postponed_date || target.scheduled_date
+    );
+    const targetSurgery = String(target.surgery_name || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+
+    if (!targetDate || !targetSurgery || (!targetIp && !targetUhid)) {
+      return null;
+    }
+
+    return (
+      list.find((item) => {
+        if (!item || item.is_active === false) return false;
+        const itemRef = String(item.reference_no || "").trim();
+        if (targetRef && itemRef === targetRef) return false;
+        const itemStatus = String(item.status || "").trim();
+        if (itemStatus !== "Confirmed" && itemStatus !== "Completed") return false;
+
+        if (targetIp) {
+          if (String(item.ip_number || "").trim() !== targetIp) return false;
+        } else {
+          if (String(item.uhid || item.uhid_no || "").trim() !== targetUhid) return false;
+        }
+
+        const itemSurgery = String(item.surgery_name || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLowerCase();
+        if (itemSurgery !== targetSurgery) return false;
+
+        const itemDate = normalizeSchedDateKey(
+          item.rescheduled_date || item.postponed_date || item.scheduled_date
+        );
+        return itemDate === targetDate;
+      }) || null
+    );
+  };
+
   // ── Open Confirm & Assign Staff Modal ──────────────────────────────────────
   const openConfirmModal = (s) => {
+    const dup = findDuplicateConfirmedSchedule(s, scheduleList);
+    if (dup) {
+      const dupDate = normalizeSchedDateKey(
+        dup.rescheduled_date || dup.postponed_date || dup.scheduled_date
+      );
+      toast.error(
+        `Duplicate schedule: Patient already has a ${dup.status} schedule (${dup.reference_no}) for "${dup.surgery_name}" on ${dupDate}.`
+      );
+      return;
+    }
+
     setConfirmTarget(s);
     setIsConfirming(false);
     setScrubInput("");
@@ -2950,6 +3013,17 @@ const SurgerySchedule = () => {
   };
 
   const submitConfirmSchedule = async () => {
+    const dup = findDuplicateConfirmedSchedule(confirmTarget, scheduleList);
+    if (dup) {
+      const dupDate = normalizeSchedDateKey(
+        dup.rescheduled_date || dup.postponed_date || dup.scheduled_date
+      );
+      toast.error(
+        `Duplicate schedule: Patient already has a ${dup.status} schedule (${dup.reference_no}) for "${dup.surgery_name}" on ${dupDate}.`
+      );
+      return;
+    }
+
     const isMinorSurgeryOnly = isFloorNurseOnlyConfirm(confirmTarget);
     const missingCategories = [];
     if (!isMinorSurgeryOnly) {
@@ -3004,7 +3078,7 @@ const SurgerySchedule = () => {
         setConfirmTarget(null);
         fetchSchedules();
       } else {
-        toast.error(result.message || "Failed to confirm");
+        toast.error(result.message || result.error || "Failed to confirm");
         setIsConfirming(false);
       }
     } catch {

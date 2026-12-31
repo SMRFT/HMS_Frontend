@@ -2102,7 +2102,7 @@ const StockTransfer = () => {
             setSearchQ(val);
             setPage(1);
           }}
-          searchPlaceholder="Search ref no, outlet, status, remarks..."
+          searchPlaceholder="Search ref no, medicine, batch, outlet, status..."
           fromDate={filterFromDate}
           toDate={filterToDate}
           onFromDateChange={(val) => {
