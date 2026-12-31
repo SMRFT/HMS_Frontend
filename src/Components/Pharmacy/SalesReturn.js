@@ -1219,7 +1219,7 @@ const SalesReturn = () => {
   const [form, setForm] = useState({
     uhidNo: "", ipNumber: "", name: "",
     ageY: "", ageM: "", ageD: "",
-    gender: "", requestNo: "", paymentType: "Cash",
+    gender: "", requestNo: "", payment_mode: "",
     billType: "", billName: "", billNumber: "", billAmount: "",
   });
 
@@ -1395,10 +1395,13 @@ const SalesReturn = () => {
   // ── User selects a bill from the modal ───────────────────────────────────────
   const handleSelectBill = async (bill) => {
     setShowUhidModal(false);
+    const rawPm = String(bill.payment_mode || bill.payment_type || "").trim().toLowerCase();
+    const autoPt = rawPm === "credit" ? "Credit" : (rawPm ? "Cash" : "");
     setForm(prev => ({
       ...prev,
       billNumber: bill.bill_no,
       uhidNo:     bill.uhid || prev.uhidNo,
+      payment_mode: autoPt || prev.payment_mode,
     }));
     // Auto-fetch bill details
     await fetchBillDetails(bill.bill_no);
@@ -1424,6 +1427,8 @@ const SalesReturn = () => {
 
       if (data?.status === "success") {
         const d = data.data;
+        const rawPm = String(d.payment_mode || "").trim().toLowerCase();
+        const autoPt = rawPm === "credit" ? "Credit" : (rawPm ? "Cash" : "");
         setForm(prev => ({
           ...prev,
           billAmount:  d.net_amount  ?? d.total_amount ?? "",
@@ -1431,6 +1436,7 @@ const SalesReturn = () => {
           billName:    d.bill_name   ?? prev.billName,
           uhidNo:      prev.uhidNo   || d.uhid             || "",
           ipNumber:    prev.ipNumber || d.inpatient_number  || "",
+          payment_mode: autoPt || prev.payment_mode,
         }));
         const items = (d.items || []).map(item => ({ ...item, returnQty: "" }));
         setBillItems(items);
@@ -1539,7 +1545,7 @@ const SalesReturn = () => {
     setForm({
       uhidNo: "", ipNumber: "", name: "",
       ageY: "", ageM: "", ageD: "",
-      gender: "", requestNo: "", paymentType: "Cash",
+      gender: "", requestNo: "", payment_mode: "",
       billType: billTypes.length > 0 ? billTypes[0].bill_type : "",
       billName: billTypes.length > 0 ? billTypes[0].bill_name : "",
       billNumber: "", billAmount: "",
@@ -1557,7 +1563,7 @@ const SalesReturn = () => {
         age_d:        form.ageD,
         gender:       form.gender,
         request_no:   form.requestNo,
-        payment_type: form.paymentType,
+        payment_mode: form.payment_mode,
       });
       const data = await apiRequest(
         `${HmsBaseUrl}sales_return_medicine/new_return/?${params}`,
@@ -1737,6 +1743,10 @@ const SalesReturn = () => {
       showToast("Please enter a Bill Number before saving.", "warning");
       return;
     }
+    if (!form.payment_mode) {
+      showToast("Please select Payment Mode (Cash or Credit).", "warning");
+      return;
+    }
     if (!billItems.length) {
       showToast("No bill items to save.", "warning");
       return;
@@ -1801,7 +1811,7 @@ const SalesReturn = () => {
       bill_type:             form.billType, 
       return_amount:         totalReturnAmount.toFixed(2),
       medicine_particulars,
-      payment_type:          form.paymentType, 
+      payment_mode:          form.payment_mode, 
     };
 
     try {
@@ -1923,6 +1933,7 @@ const SalesReturn = () => {
                       <ModalTh>#</ModalTh>
                       <ModalTh>Bill No</ModalTh>
                       <ModalTh>Bill Date</ModalTh>
+                      <ModalTh>Payment Mode</ModalTh>
                       <ModalTh>Net Amount (₹)</ModalTh>
                       <ModalTh>Action</ModalTh>
                     </tr>
@@ -1933,6 +1944,7 @@ const SalesReturn = () => {
                         <ModalTd>{idx + 1}</ModalTd>
                         <ModalTd style={{ fontWeight: 600 }}>{bill.bill_no}</ModalTd>
                         <ModalTd>{formatDate(bill.bill_date)}</ModalTd>
+                        <ModalTd>{bill.payment_mode || bill.payment_type || "—"}</ModalTd>
                         <ModalTd>₹ {parseFloat(bill.net_amount || 0).toFixed(2)}</ModalTd>
                         <ModalTd>
                           <SelectBillBtn onClick={() => handleSelectBill(bill)}>
@@ -2104,26 +2116,26 @@ const SalesReturn = () => {
                   </FormGroup>
 
                   <FormGroup style={{ gridColumn: "span 2" }}>
-                    <Label>Payment Type</Label>
+                    <Label>Payment Mode</Label>
                     <div style={{ display: "flex", alignItems: "center", gap: "18px", flexWrap: "wrap" }}>
                       <RadioGroup>
                         <label>
                           <input
                             type="radio"
-                            name="paymentType"
+                            name="payment_mode"
                             value="Cash"
-                            checked={form.paymentType === "Cash"}
-                            onChange={() => handleFormChange("paymentType", "Cash")}
+                            checked={form.payment_mode === "Cash"}
+                            onChange={() => handleFormChange("payment_mode", "Cash")}
                           />
                           Cash
                         </label>
                         <label>
                           <input
                             type="radio"
-                            name="paymentType"
+                            name="payment_mode"
                             value="Credit"
-                            checked={form.paymentType === "Other"}
-                            onChange={() => handleFormChange("paymentType", "Credit")}
+                            checked={form.payment_mode === "Credit"}
+                            onChange={() => handleFormChange("payment_mode", "Credit")}
                           />
                           Credit
                         </label>
