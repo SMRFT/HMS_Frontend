@@ -733,11 +733,11 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
 
               {/* Notes & Change Reason */}
               <Card>
-                <SectionLabel>3. Clinical / Dietary Notes (Optional)</SectionLabel>
+                <SectionLabel>3. Clinical / Dietary Remarks (Optional)</SectionLabel>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                   <input
                     type="text"
-                    placeholder="Special diet note (e.g. No sugar, Less salt)..."
+                    placeholder="Special diet note / Remarks (e.g. No sugar, Less salt)..."
                     value={specialNote}
                     onChange={(e) => setSpecialNote(e.target.value)}
                     style={{ padding: "9px 12px", borderRadius: "10px", border: `1px solid ${C.border}`, fontSize: "0.84rem", outline: "none" }}
@@ -863,6 +863,28 @@ const DietOrderModal = ({ patient, HmsBaseUrl, onClose, onSaved, onBack }) => {
                         </ExtraCard>
                       );
                     })}
+                </div>
+              </Card>
+
+              <Card>
+                <SectionLabel>Clinical / Dietary Remarks (Optional)</SectionLabel>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <input
+                    type="text"
+                    placeholder="Special diet note / Remarks..."
+                    value={specialNote}
+                    onChange={(e) => setSpecialNote(e.target.value)}
+                    disabled={isReadOnly}
+                    style={{ padding: "9px 12px", borderRadius: "10px", border: `1px solid ${C.border}`, fontSize: "0.84rem", outline: "none" }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Kitchen instructions..."
+                    value={instructions}
+                    onChange={(e) => setInstructions(e.target.value)}
+                    disabled={isReadOnly}
+                    style={{ padding: "9px 12px", borderRadius: "10px", border: `1px solid ${C.border}`, fontSize: "0.84rem", outline: "none" }}
+                  />
                 </div>
               </Card>
             </>

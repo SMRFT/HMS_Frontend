@@ -67,19 +67,20 @@ const GlobalStyle = createGlobalStyle`
 
 // ─── Page Shell ──────────────────────────────────────────────────────────────
 const Shell = styled.div`
-  height: calc(100vh - 105px);
+  height: calc(100vh - 96px);
   background: ${C.bg};
-  padding: 10px 16px;
+  padding: 10px 14px;
   font-family: 'Satoshi', -apple-system, BlinkMacSystemFont, sans-serif;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   overflow: hidden;
   box-sizing: border-box;
 
-  @media (max-width: 768px) {
-    height: calc(100vh - 80px);
-    gap: 10px;
+  @media (max-width: 1024px) {
+    height: auto;
+    min-height: calc(100vh - 80px);
+    overflow: visible;
     padding: 8px 10px;
   }
 `;
@@ -89,37 +90,42 @@ const TopBar = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
 `;
 
 const PageTitle = styled.h1`
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: ${C.text};
   letter-spacing: -0.3px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 
   .icon {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     background: ${C.primaryTint};
     border: 1px solid ${C.primaryBorder};
-    border-radius: 10px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
     color: ${C.primary};
     flex-shrink: 0;
+    font-size: 0.95rem;
+  }
+
+  @media (max-width: 640px) {
+    font-size: 1.05rem;
   }
 `;
 
 const HeaderActions = styled.div`
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   align-items: center;
 `;
@@ -128,10 +134,10 @@ const HeaderActions = styled.div`
 const Btn = styled.button`
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 0.82rem;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 0.76rem;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -187,41 +193,46 @@ const IconBtn = styled.button`
 const FilterCard = styled.div`
   background: ${C.surface};
   border: 1px solid ${C.borderStrong};
-  border-radius: 14px;
-  padding: 14px 16px;
+  border-radius: 12px;
+  padding: 9px 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
   align-items: end;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr 1fr;
+  }
 `;
 
 const FormGroup = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
 `;
 
 const Label = styled.label`
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   font-weight: 700;
   color: ${C.textFaint};
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
 `;
 
 const inputBase = css`
   background: ${C.surface};
   border: 1px solid ${C.borderStrong};
-  padding: 9px 12px;
-  border-radius: 10px;
-  font-size: 0.875rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
   font-weight: 500;
   font-family: inherit;
   color: ${C.text};
   width: 100%;
   box-sizing: border-box;
   outline: none;
+  height: 33px;
   transition: border-color 0.15s, box-shadow 0.15s;
   &:focus { border-color: ${C.primary}; box-shadow: 0 0 0 3px rgba(13,148,136,0.1); }
   &::placeholder { color: ${C.textFaint}; font-weight: 400; }
@@ -330,30 +341,60 @@ const Thead = styled.thead`
 `;
 
 const Th = styled.th`
-  padding: 13px 20px;
+  padding: 9px 12px;
   text-align: left;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
   color: ${C.textMuted};
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.7px;
   border-bottom: 1px solid ${C.borderStrong};
   white-space: nowrap;
 `;
 
 const Tr = styled.tr`
-  border-bottom: 1px solid #f8fafc;
+  border-bottom: 1px solid #f1f5f9;
   transition: background 0.12s;
-  &:hover td { background: #fafafa; }
+  &:hover td { background: #f8fafc; }
   &:last-child { border-bottom: none; }
 `;
 
 const Td = styled.td`
-  padding: 16px 20px;
-  font-size: 0.875rem;
+  padding: 9px 12px;
+  font-size: 0.8rem;
   color: ${C.textMuted};
-  vertical-align: top;
+  vertical-align: middle;
   background: ${C.surface};
+`;
+
+const DesktopOnly = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  @media (max-width: 768px) {
+    display: none;
+  }
+`;
+
+const MobileCardList = styled.div`
+  display: none;
+  @media (max-width: 768px) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+`;
+
+const MobileCard = styled.div`
+  background: ${C.surface};
+  border: 1px solid ${C.borderStrong};
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
 `;
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
@@ -592,8 +633,14 @@ const DietOrderReport = () => {
     const handleBulkStatus = async (fromStatus, toStatus) => {
         const ids = filteredOrders.filter(o => o.status === fromStatus).map(o => o.diet_id);
         if (!ids.length) return;
+        const idSet = new Set(ids);
+        const snapshot = orders;
+        setOrders(prev => prev.map(o => (idSet.has(o.diet_id) ? { ...o, status: toStatus } : o)));
         const res = await apiRequest(`${HmsBaseUrl}bulk_update_diet_status/`, "POST", { diet_ids: ids, status: toStatus });
-        if (res.success) fetchOrders({ refresh: true });
+        if (!res.success) {
+            setOrders(snapshot);
+            alert(res.error || "Failed to update statuses");
+        }
     };
 
     // ── Body Scroll Lock ───────────────────────────────────────────────────────
@@ -633,11 +680,20 @@ const DietOrderReport = () => {
         };
     }, [filteredOrders]);
 
-    // ── Status update ──────────────────────────────────────────────────────────
+    // ── Status update (optimistic, zero-refresh) ───────────────────────────────
     const updateStatus = async (id, s) => {
+        const prevOrder = orders.find(o => o.diet_id === id);
+        const prevStatus = prevOrder?.status;
+        setOrders(prev => prev.map(o => (o.diet_id === id ? { ...o, status: s } : o)));
         const res = await apiRequest(`${HmsBaseUrl}update_diet_status/`, "PATCH", { diet_id: id, status: s });
-        if (res.success) fetchOrders();
+        if (!res.success && prevStatus !== undefined) {
+            setOrders(prev => prev.map(o => (o.diet_id === id ? { ...o, status: prevStatus } : o)));
+            alert(res.error || "Failed to update diet status");
+        }
     };
+
+    const formatDietRemarks = (o) =>
+        [o?.remarks, o?.special_diet_note, o?.special_instructions].filter(Boolean).join(" | ");
 
     // ── Export PDF (Dietician Report) ─────────────────────────────────────────
     const handleExportDieticianPDF = () => {
@@ -669,9 +725,6 @@ const DietOrderReport = () => {
             const extrasTxt = Array.isArray(o.extra_items) && o.extra_items.length > 0
                 ? `\n+ Extras: ${o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}`
                 : "";
-            const noteTxt = (o.special_diet_note || o.special_instructions)
-                ? `\nNote: ${[o.special_diet_note, o.special_instructions].filter(Boolean).join(" | ")}`
-                : "";
             return [
                 idx + 1,
                 `${o.meal_time || "-"}\n${o.order_date || ""} ${o.order_time || ""}`,
@@ -679,15 +732,15 @@ const DietOrderReport = () => {
                 `${o.inpatient_number || "-"}\n${o.uhid || "-"}`,
                 o.patient_name || "-",
                 o.diet_type || "-",
-                `${o.food_items || "-"}${extrasTxt}${noteTxt}`,
+                `${o.food_items || "-"}${extrasTxt}`,
                 o.status || "-",
-                o.remarks || "",
+                formatDietRemarks(o),
             ];
         });
 
         autoTable(doc, {
             startY: dietSummary ? 31 : 24,
-            head: [["#", "Time / Session", "Ward / Room", "IP No / UHID", "Patient Name", "Diet Type", "Menu / Extras / Notes", "Status", "Remarks"]],
+            head: [["#", "Time / Session", "Ward / Room", "IP No / UHID", "Patient Name", "Diet Type", "Menu / Extras", "Status", "Remarks"]],
             body: rows,
             styles: { fontSize: 8, cellPadding: 2.2, overflow: "linebreak", valign: "top" },
             headStyles: { fillColor: [13, 148, 136], textColor: 255, fontStyle: "bold" },
@@ -721,6 +774,7 @@ const DietOrderReport = () => {
             "Diet Type": o.diet_type,
             "Food Items": o.food_items,
             "Extras": (o.extra_items || []).map(e => `${e.item || e.item_name} (x${e.qty})`).join(", "),
+            "Remarks / Notes": formatDietRemarks(o),
             "Attenders": o.attender_count,
             "Status": o.status,
         }));
@@ -752,6 +806,7 @@ const DietOrderReport = () => {
         <div class="row"><b>DIET:</b> ${o.diet_type}</div>
         <div class="box"><b>Base:</b> ${o.food_items || "Normal Diet"}
           ${o.extra_items?.length ? `<hr style="border:1px solid #ccc;margin:5px 0"><b>Extras:</b> ${o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}` : ""}
+          ${formatDietRemarks(o) ? `<hr style="border:1px solid #ccc;margin:5px 0"><b>Remarks:</b> ${formatDietRemarks(o)}` : ""}
         </div>
         <div class="delivery">DELIVERY: [ ] RECEIVED</div>
         <div class="footer">Printed: ${new Date().toLocaleString()}</div>
@@ -772,6 +827,7 @@ const DietOrderReport = () => {
         <div class="row"><b>Session:</b> ${o.meal_time} | <b>Diet:</b> ${o.diet_type}</div>
         <div class="items"><b>Base:</b> ${o.food_items || "-"}
           ${o.extra_items?.length ? `<div style="margin-top:4px;border-top:1px solid #ddd;padding-top:4px"><b>Extras:</b> ${o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}</div>` : ""}
+          ${formatDietRemarks(o) ? `<div style="margin-top:4px;border-top:1px solid #ddd;padding-top:4px"><b>Remarks:</b> ${formatDietRemarks(o)}</div>` : ""}
         </div>
         <div class="footer">${new Date().toLocaleTimeString()}</div>
       </div><div class="pb"></div>
@@ -963,7 +1019,7 @@ const DietOrderReport = () => {
                 </div>
 
                 {/* ── Quick Session Pills ── */}
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", alignItems: "center" }}>
                     {[
                         { value: "", label: "All Sessions" },
                         { value: "Morning", label: "🌅 Morning" },
@@ -981,13 +1037,13 @@ const DietOrderReport = () => {
                                 type="button"
                                 onClick={() => setSessionFilter(pill.value)}
                                 style={{
-                                    padding: "6px 12px",
+                                    padding: "4px 10px",
                                     borderRadius: "999px",
                                     border: `1px solid ${active ? C.primary : C.border}`,
                                     background: active ? C.primary : "#ffffff",
                                     color: active ? "#ffffff" : C.textMuted,
                                     fontWeight: active ? 700 : 600,
-                                    fontSize: "0.78rem",
+                                    fontSize: "0.73rem",
                                     cursor: "pointer",
                                     transition: "all 0.15s ease",
                                 }}
@@ -1207,6 +1263,11 @@ const DietOrderReport = () => {
                                                         <span style={{ background: C.primaryTint, color: C.primaryDark, border: `1px solid ${C.primaryBorder}`, padding: "4px 10px", borderRadius: 8, fontWeight: 800, fontSize: "0.82rem" }}>
                                                             🔄 {p.diet_type}
                                                         </span>
+                                                        {(p.special_diet_note || p.special_instructions) && (
+                                                            <div style={{ fontSize: "0.74rem", color: "#b45309", marginTop: 4, fontWeight: 600 }}>
+                                                                📝 {[p.special_diet_note, p.special_instructions].filter(Boolean).join(" | ")}
+                                                            </div>
+                                                        )}
                                                     </Td>
                                                     <Td style={{ fontSize: "0.8rem", color: C.textMuted }}>{p.started_at}</Td>
                                                     <Td style={{ textAlign: "right" }}>
@@ -1293,6 +1354,7 @@ const DietOrderReport = () => {
                                         <Th>Patient Name</Th>
                                         <Th>Diet Type</Th>
                                         <Th>Menu / Extras</Th>
+                                        <Th>Remarks</Th>
                                         <Th>Status</Th>
                                     </tr>
                                 </Thead>
@@ -1301,7 +1363,7 @@ const DietOrderReport = () => {
                                         Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
                                     ) : filteredOrders.length === 0 ? (
                                         <tr>
-                                            <Td colSpan="7" style={{ padding: 0, border: "none" }}>
+                                            <Td colSpan="8" style={{ padding: 0, border: "none" }}>
                                                 <EmptyWrap>
                                                     <div className="icon-box"><FiInbox size={22} color={C.textFaint} /></div>
                                                     <h4>No diet requests found</h4>
@@ -1332,7 +1394,7 @@ const DietOrderReport = () => {
                                                         {o.diet_type}
                                                     </span>
                                                 </Td>
-                                                <Td style={{ maxWidth: "280px" }}>
+                                                <Td style={{ maxWidth: "250px" }}>
                                                     {o.food_items ? (
                                                         <div style={{ fontSize: "0.78rem", color: C.textMuted }}>{o.food_items}</div>
                                                     ) : (
@@ -1343,10 +1405,23 @@ const DietOrderReport = () => {
                                                             + {o.extra_items.map(e => `${e.item || e.item_name} x${e.qty}`).join(", ")}
                                                         </div>
                                                     )}
-                                                    {(o.special_diet_note || o.special_instructions) && (
-                                                        <div style={{ fontSize: "0.72rem", color: "#b45309", marginTop: "2px" }}>
-                                                            Note: {[o.special_diet_note, o.special_instructions].filter(Boolean).join(" · ")}
-                                                        </div>
+                                                </Td>
+                                                <Td style={{ maxWidth: "180px" }}>
+                                                    {formatDietRemarks(o) ? (
+                                                        <span style={{
+                                                            fontSize: "0.73rem",
+                                                            color: "#b45309",
+                                                            background: "#fffbeb",
+                                                            border: "1px solid #fde68a",
+                                                            padding: "2px 7px",
+                                                            borderRadius: 5,
+                                                            fontWeight: 600,
+                                                            display: "inline-block",
+                                                        }}>
+                                                            {formatDietRemarks(o)}
+                                                        </span>
+                                                    ) : (
+                                                        <span style={{ color: C.textFaint }}>—</span>
                                                     )}
                                                 </Td>
                                                 <Td>
@@ -1364,6 +1439,71 @@ const DietOrderReport = () => {
                     </TableCard>
                 ) : (
                 <TableCard>
+                    <MobileCardList style={{ padding: "8px" }}>
+                        {loading ? (
+                            <div style={{ textAlign: "center", padding: 24, color: C.textFaint }}>Loading orders...</div>
+                        ) : filteredOrders.length === 0 ? (
+                            <EmptyWrap>
+                                <div className="icon-box"><FiInbox size={20} color={C.textFaint} /></div>
+                                <h4>No orders found</h4>
+                                <p>Try adjusting your filters or date range.</p>
+                            </EmptyWrap>
+                        ) : (
+                            filteredOrders.map(o => {
+                                const remarks = formatDietRemarks(o);
+                                return (
+                                    <MobileCard key={o.diet_id}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                                            <div>
+                                                <div style={{ fontWeight: 700, color: C.text, fontSize: "0.86rem" }}>{o.patient_name}</div>
+                                                <div style={{ fontSize: "0.72rem", color: C.textFaint }}>
+                                                    {o.uhid} · {o.inpatient_number} · {o.ward_name}{o.room_no && o.room_no !== o.ward_name ? ` (${o.room_no})` : ""}
+                                                </div>
+                                            </div>
+                                            <StatusBadge status={o.status}><Dot /> {o.status}</StatusBadge>
+                                        </div>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "0.76rem" }}>
+                                            <Tag>{o.meal_time}</Tag>
+                                            <strong style={{ color: C.primaryDark }}>{o.diet_type}</strong>
+                                            <span style={{ color: C.textFaint, marginLeft: "auto", fontSize: "0.7rem" }}>{o.order_time}</span>
+                                        </div>
+                                        {o.food_items && (
+                                            <div style={{ fontSize: "0.75rem", color: C.textMuted, background: C.surface2, padding: "4px 8px", borderRadius: 6 }}>
+                                                {o.food_items}
+                                            </div>
+                                        )}
+                                        {remarks && (
+                                            <div style={{ fontSize: "0.72rem", color: "#b45309", background: "#fffbeb", border: "1px solid #fde68a", padding: "3px 8px", borderRadius: 6, fontWeight: 600 }}>
+                                                📝 {remarks}
+                                            </div>
+                                        )}
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, paddingTop: 4, borderTop: "1px solid #f1f5f9" }}>
+                                            <InlineSelect
+                                                value={o.status}
+                                                onChange={e => updateStatus(o.diet_id, e.target.value)}
+                                                style={{ flex: 1, width: "auto" }}
+                                            >
+                                                <option>Ordered</option>
+                                                <option>Received</option>
+                                                <option>Delivered</option>
+                                                <option>Cancelled</option>
+                                            </InlineSelect>
+                                            {o.status !== "Delivered" && o.status !== "Cancelled" && (
+                                                <Btn variant="success" onClick={() => updateStatus(o.diet_id, "Delivered")} style={{ padding: "5px 10px", fontSize: "0.72rem" }}>
+                                                    ✓ Deliver
+                                                </Btn>
+                                            )}
+                                            <IconBtn onClick={() => handlePrintSingleSlip(o)} title="Print slip" style={{ width: 30, height: 30 }}>
+                                                <FiPrinter size={13} />
+                                            </IconBtn>
+                                        </div>
+                                    </MobileCard>
+                                );
+                            })
+                        )}
+                    </MobileCardList>
+
+                    <DesktopOnly>
                     <TableScrollArea>
                         <Table>
                             <Thead>
@@ -1371,6 +1511,7 @@ const DietOrderReport = () => {
                                     <Th>Patient</Th>
                                     <Th>Location</Th>
                                     <Th>Meal & Diet</Th>
+                                    <Th>Remarks</Th>
                                     <Th>Status</Th>
                                     <Th style={{ textAlign: "right" }}>Actions</Th>
                                 </tr>
@@ -1380,7 +1521,7 @@ const DietOrderReport = () => {
                                     Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
                                 ) : filteredOrders.length === 0 ? (
                                     <tr>
-                                        <Td colSpan="5" style={{ padding: 0, border: "none" }}>
+                                        <Td colSpan="6" style={{ padding: 0, border: "none" }}>
                                             <EmptyWrap>
                                                 <div className="icon-box">
                                                     <FiInbox size={22} color={C.textFaint} />
@@ -1391,44 +1532,47 @@ const DietOrderReport = () => {
                                         </Td>
                                     </tr>
                                 ) : (
-                                    filteredOrders.map(o => (
+                                    filteredOrders.map(o => {
+                                        const sameWardRoom = String(o.ward_name || "").trim().toUpperCase() === String(o.room_no || "").trim().toUpperCase();
+                                        const remarks = formatDietRemarks(o);
+                                        return (
                                         <Tr key={o.diet_id}>
                                             {/* ── Patient ─────────────────────────────────────── */}
                                             <Td>
-                                                <div style={{ fontWeight: 700, color: C.text, marginBottom: 5, fontSize: "0.925rem" }}>
+                                                <div style={{ fontWeight: 700, color: C.text, fontSize: "0.84rem", marginBottom: 2 }}>
                                                     {o.patient_name}
                                                 </div>
-                                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+                                                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", fontSize: "0.7rem", color: C.textFaint }}>
                                                     <Tag>{o.uhid}</Tag>
                                                     <Tag>{o.inpatient_number}</Tag>
-                                                </div>
-                                                <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "0.75rem", color: C.textFaint }}>
-                                                    <FiClock size={11} />
-                                                    {o.order_date} · {o.order_time}
+                                                    <span>· {o.order_time}</span>
                                                 </div>
                                             </Td>
 
                                             {/* ── Location ─────────────────────────────────────── */}
                                             <Td>
-                                                <div style={{ fontWeight: 700, color: C.textMuted, fontSize: "0.82rem", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.4px" }}>
-                                                    {o.ward_name}
+                                                <div style={{ fontWeight: 700, color: C.text, fontSize: "0.78rem" }}>
+                                                    {o.ward_name || o.room_no || "—"}
                                                 </div>
-                                                <span style={{
-                                                    display: "inline-block",
-                                                    background: C.indigoBg,
-                                                    color: C.indigo,
-                                                    border: `1px solid ${C.indigoBorder}`,
-                                                    padding: "3px 10px",
-                                                    borderRadius: 8,
-                                                    fontSize: "0.78rem",
-                                                    fontWeight: 700,
-                                                }}>
-                                                    Room {o.room_no || "—"}
-                                                </span>
+                                                {!sameWardRoom && o.room_no && (
+                                                    <span style={{
+                                                        display: "inline-block",
+                                                        background: C.indigoBg,
+                                                        color: C.indigo,
+                                                        border: `1px solid ${C.indigoBorder}`,
+                                                        padding: "1px 7px",
+                                                        borderRadius: 6,
+                                                        fontSize: "0.7rem",
+                                                        fontWeight: 700,
+                                                        marginTop: 2,
+                                                    }}>
+                                                        Room {o.room_no}
+                                                    </span>
+                                                )}
                                             </Td>
 
                                             {/* ── Meal & Diet ───────────────────────────────────── */}
-                                            <Td>
+                                            <Td style={{ maxWidth: "340px" }}>
                                                 {(() => {
                                                     const mealStyles = {
                                                         Breakfast: { icon: "☀️", bg: "#fef3c7", color: "#92400e", border: "#fcd34d" },
@@ -1439,14 +1583,14 @@ const DietOrderReport = () => {
                                                     };
                                                     const ms = mealStyles[o.meal_time] || { icon: "🍽️", bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" };
                                                     return (
-                                                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 5 }}>
+                                                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: o.food_items || remarks ? 4 : 0 }}>
                                                             <span style={{
                                                                 display: "inline-flex",
                                                                 alignItems: "center",
                                                                 gap: 4,
-                                                                padding: "2px 8px",
+                                                                padding: "1px 7px",
                                                                 borderRadius: 6,
-                                                                fontSize: "0.75rem",
+                                                                fontSize: "0.7rem",
                                                                 fontWeight: 800,
                                                                 background: ms.bg,
                                                                 color: ms.color,
@@ -1454,23 +1598,43 @@ const DietOrderReport = () => {
                                                             }}>
                                                                 {ms.icon} {o.meal_time}
                                                             </span>
-                                                            <span style={{ color: C.text, fontWeight: 700, fontSize: "0.85rem" }}>{o.diet_type}</span>
+                                                            <span style={{ color: C.text, fontWeight: 700, fontSize: "0.8rem" }}>{o.diet_type}</span>
                                                         </div>
                                                     );
                                                 })()}
                                                 {o.food_items && (
-                                                    <div style={{ fontSize: "0.78rem", color: C.textMuted, background: C.surface2, padding: "5px 9px", borderRadius: 7, border: `1px solid ${C.borderStrong}`, marginBottom: 6 }}>
+                                                    <div style={{ fontSize: "0.74rem", color: C.textMuted, lineHeight: 1.3 }}>
                                                         {o.food_items}
                                                     </div>
                                                 )}
                                                 {Array.isArray(o.extra_items) && o.extra_items.length > 0 && (
-                                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
                                                         {o.extra_items.map((ex, idx) => (
                                                             <ExtraTag key={idx}>
-                                                                {ex.item || ex.item_name} ×{ex.qty}
+                                                                +{ex.item || ex.item_name} ×{ex.qty}
                                                             </ExtraTag>
                                                         ))}
                                                     </div>
+                                                )}
+                                            </Td>
+
+                                            {/* ── Remarks ──────────────────────────────────────── */}
+                                            <Td style={{ maxWidth: "180px" }}>
+                                                {remarks ? (
+                                                    <span style={{
+                                                        fontSize: "0.72rem",
+                                                        color: "#b45309",
+                                                        background: "#fffbeb",
+                                                        border: "1px solid #fde68a",
+                                                        padding: "2px 7px",
+                                                        borderRadius: 5,
+                                                        fontWeight: 600,
+                                                        display: "inline-block",
+                                                    }}>
+                                                        {remarks}
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ color: C.textFaint }}>—</span>
                                                 )}
                                             </Td>
 
@@ -1483,16 +1647,27 @@ const DietOrderReport = () => {
 
                                             {/* ── Actions ──────────────────────────────────────── */}
                                             <Td style={{ textAlign: "right" }}>
-                                                <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
                                                     <InlineSelect
                                                         value={o.status}
                                                         onChange={e => updateStatus(o.diet_id, e.target.value)}
+                                                        style={{ width: 108, height: 30, fontSize: "0.75rem" }}
                                                     >
                                                         <option>Ordered</option>
                                                         <option>Received</option>
                                                         <option>Delivered</option>
                                                         <option>Cancelled</option>
                                                     </InlineSelect>
+
+                                                    {o.status !== "Delivered" && o.status !== "Cancelled" && (
+                                                        <IconBtn
+                                                            onClick={() => updateStatus(o.diet_id, "Delivered")}
+                                                            title="Mark Delivered"
+                                                            style={{ width: 30, height: 30, color: "#059669", borderColor: "#86efac", background: "#ecfdf5" }}
+                                                        >
+                                                            <FiCheckSquare size={13} />
+                                                        </IconBtn>
+                                                    )}
 
                                                     {o.status === "Ordered" && (
                                                         <IconBtn
@@ -1507,26 +1682,29 @@ const DietOrderReport = () => {
                                                                 setShowEditModal(true);
                                                             }}
                                                             title="Edit Order"
-                                                            style={{ color: C.primary }}
+                                                            style={{ width: 30, height: 30, color: C.primary }}
                                                         >
-                                                            <FiEdit2 size={14} />
+                                                            <FiEdit2 size={13} />
                                                         </IconBtn>
                                                     )}
 
                                                     <IconBtn
                                                         onClick={() => handlePrintSingleSlip(o)}
                                                         title="Print slip"
+                                                        style={{ width: 30, height: 30 }}
                                                     >
-                                                        <FiPrinter size={14} />
+                                                        <FiPrinter size={13} />
                                                     </IconBtn>
                                                 </div>
                                             </Td>
                                         </Tr>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </tbody>
                         </Table>
                     </TableScrollArea>
+                    </DesktopOnly>
 
                     {/* ── Footer ──────────────────────────────────────────────────── */}
                     {!loading && filteredOrders.length > 0 && (
