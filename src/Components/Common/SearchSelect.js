@@ -215,12 +215,20 @@ export default function SearchSelect({
     const rect = wrapRef.current.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     const dropUp = spaceBelow < 250 && rect.top > 250;
-    setDropdownPos({
+    const next = {
       top: dropUp ? Math.round(rect.top - 2) : Math.round(rect.bottom + 2),
       left: Math.round(rect.left),
       width: Math.round(rect.width),
       dropUp,
-    });
+    };
+    setDropdownPos((prev) =>
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.dropUp === next.dropUp
+        ? prev
+        : next
+    );
   }, []);
 
   // Sync position on open, scroll, or resize
