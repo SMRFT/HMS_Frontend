@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
 import {
   PageWrapper, Container, SectionTitle, Input, Button,
   Table, Th, Td, Tr, Label, FormRow, TextArea, FormContent,
@@ -884,10 +885,10 @@ const DuplicateInvoiceModal = ({ info, onClose, onProceed }) => {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#b45309", marginBottom: 14 }}>
           <AlertCircle size={28} />
-          <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>Invoice Number Already Generated</h3>
+          <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>Duplicate Invoice for Same Vendor</h3>
         </div>
         <p style={{ fontSize: "0.85rem", color: "#334155", margin: "0 0 12px", lineHeight: 1.5 }}>
-          GRN for invoice number <strong style={{ color: "#0f766e" }}>{info.invoice_no}</strong> has already been generated in the system.
+          Already there is a GRN with the same invoice number <strong style={{ color: "#0f766e" }}>{info.invoice_no}</strong> for the same vendor{info.vendor_name ? <> (<strong style={{ color: "#0f766e" }}>{info.vendor_name}</strong>)</> : ""}.
         </p>
         <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 6, padding: "10px 14px", fontSize: "0.8rem", marginBottom: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
@@ -1738,6 +1739,26 @@ const GRNGeneration = () => {
     }
   }, [activeTab, listPage, listPageSize, search, fromDate, toDate, fetchGRNList]);
 
+  const location = useLocation();
+  const navigate = useNavigate();
+  const incomingEditRef = useRef(false);
+  useEffect(() => {
+    const incoming = location.state?.editGrn;
+    if (incoming && !incomingEditRef.current) {
+      incomingEditRef.current = true;
+      handleEdit(incoming);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  useEffect(() => {
+    if (grnData.vendor_id && vendors.length > 0 && !vendorInfo) {
+      const matched = vendors.find(x => String(x.vendor_id) === String(grnData.vendor_id));
+      if (matched) setVendorInfo(matched);
+    }
+  }, [vendors, grnData.vendor_id, vendorInfo]);
+
   const fetchLastStock = useCallback(async (item_id) => {
     if (!item_id) { setLastStock(null); return }
     try {
@@ -1752,7 +1773,7 @@ const GRNGeneration = () => {
 
   /* ── Derived ── */
   const isEdit = !!editDraftNo
-  const isVerified = editStatus === "Verified"
+  const isVerified = isEdit && (editStatus || "Draft").toLowerCase() !== "draft"
   const isItemEntryEnabled =
     !!grnData.invoice_no?.trim() &&
     !!grnData.purchase_category?.trim() &&
@@ -1876,12 +1897,33 @@ const GRNGeneration = () => {
   }, [vendors, medicines])
 
   /* ── Handlers ── */
-  const handleVendorChange = (e) => {
+  const checkDuplicateInvoice = async (invVal, vendorVal) => {
+    const inv = String(invVal || "").trim()
+    const vid = String(vendorVal || "").trim()
+    if (!inv || !vid || isEdit) return null
+    try {
+      const checkRes = await apiRequest(
+        `${baseUrl}check-grn-invoice/?invoice_no=${encodeURIComponent(inv)}&vendor_id=${encodeURIComponent(vid)}&draft_number=${editDraftNo || ""}`,
+        "GET"
+      )
+      const chk = checkRes?.data || checkRes
+      if (chk?.exists && chk?.grn) {
+        return chk.grn
+      }
+    } catch { }
+    return null
+  }
+
+  const handleVendorChange = async (e) => {
     if (isVerified) return
     const raw = e.target.value
     const v = vendors.find(x => String(x.vendor_id) === String(raw)) || null
     setVendorInfo(v)
     setGrnData(p => ({ ...p, vendor_id: raw, vendor_name: v?.name || "" }))
+    if (raw && grnData.invoice_no) {
+      const dup = await checkDuplicateInvoice(grnData.invoice_no, raw)
+      if (dup) setDuplicateInvoiceInfo(dup)
+    }
   }
 
   const handleGrnChange = (e) => {
@@ -2159,13 +2201,9 @@ const GRNGeneration = () => {
 
   const handleInvoiceBlur = async () => {
     const inv = String(grnData.invoice_no || "").trim()
-    if (!inv || isEdit) return
-    try {
-      const checkRes = await apiRequest(`${baseUrl}check-grn-invoice/?invoice_no=${encodeURIComponent(inv)}&draft_number=${editDraftNo || ""}`, "GET")
-      if (checkRes?.exists && checkRes?.grn) {
-        setDuplicateInvoiceInfo(checkRes.grn)
-      }
-    } catch { }
+    if (!inv || !grnData.vendor_id || isEdit) return
+    const dup = await checkDuplicateInvoice(inv, grnData.vendor_id)
+    if (dup) setDuplicateInvoiceInfo(dup)
   }
 
   /* ── Save / Update Draft ── */
@@ -2177,16 +2215,12 @@ const GRNGeneration = () => {
     if (isRemarksMandatory && (!grnData.remarks || !String(grnData.remarks).trim())) { toast.error("Remarks is mandatory for Drug Purchase with Opening Stock"); return }
     if (items.length === 0) { toast.error("Add at least one item"); return }
 
-    // Check if invoice number is already in DB
+    // Check if invoice number is already in DB for the same vendor
     if (!forced && !isEdit) {
-      try {
-        const checkRes = await apiRequest(`${baseUrl}check-grn-invoice/?invoice_no=${encodeURIComponent(String(grnData.invoice_no).trim())}&draft_number=${editDraftNo || ""}`, "GET")
-        if (checkRes?.exists && checkRes?.grn) {
-          setDuplicateInvoiceInfo(checkRes.grn)
-          return
-        }
-      } catch (err) {
-        console.warn("Invoice check error:", err)
+      const dup = await checkDuplicateInvoice(grnData.invoice_no, grnData.vendor_id)
+      if (dup) {
+        setDuplicateInvoiceInfo(dup)
+        return
       }
     }
 
@@ -3363,11 +3397,11 @@ const GRNGeneration = () => {
       {menuOpenId && (() => {
         const grn = grnList.find((g) => (g.grn_id || g.grn_number || g.draft_number) === menuOpenId);
         if (!grn) return null;
-        const isVerified = grn.status === "Verified";
+        const isDraft = (grn.status || "Draft").toLowerCase() === "draft";
         return (
           <InvDropMenu {...menuPos}>
             <InvMenuItem onClick={() => { closeMenu(); handleEdit(grn); }}>
-              {isVerified ? "👁 View Details" : "✏️ Edit GRN"}
+              {isDraft ? "✏️ Edit GRN" : "👁 View Details"}
             </InvMenuItem>
           </InvDropMenu>
         );

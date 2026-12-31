@@ -453,13 +453,10 @@ const PrintReturnModal = ({ record, onClose }) => {
         <head>
           <title>Purchase Return - ${record.purchase_return_bill_no}</title>
           <style>
-            body { font-family: monospace; font-size: 14px; padding: 20px; }
-            .header { text-align: center; font-weight: bold; font-size: 16px; margin-bottom: 20px; }
-            .details { margin-bottom: 20px; line-height: 1.5; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            th { border-bottom: 1px solid #000; padding: 5px 0; text-align: left; }
-            td { padding: 5px 0; }
-            .remarks { margin-top: 20px; }
+            body { font-family: Arial, sans-serif; font-size: 12px; color: #000; padding: 16px; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+            th { border-bottom: 1.5px solid #0c4a6e; padding: 6px 4px; text-align: left; font-size: 12px; }
+            td { padding: 6px 4px; font-size: 12px; border-bottom: 1px solid #e2e8f0; }
             @media print {
               body { padding: 0; }
             }
@@ -480,7 +477,7 @@ const PrintReturnModal = ({ record, onClose }) => {
 
   return (
     <ModalOverlay onClick={onClose}>
-      <ViewModalBox onClick={(e) => e.stopPropagation()} style={{ width: "650px" }}>
+      <ViewModalBox onClick={(e) => e.stopPropagation()} style={{ width: "760px", maxWidth: "95vw" }}>
         <ViewModalHeader style={{ background: "linear-gradient(135deg, #0d9488 0%, #0f766e 100%)", color: "white" }}>
           <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>🖨️ Purchase Return Print Preview</div>
           <div style={{ display: "flex", gap: 10 }}>
@@ -491,64 +488,71 @@ const PrintReturnModal = ({ record, onClose }) => {
         <ViewModalBody style={{ background: "#f9fafb", padding: "20px" }}>
           <div id="return-print-area" style={{
             background: "white",
-            padding: "24px",
-            border: "1px solid #e5e7eb",
-            borderRadius: "8px",
-            boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)",
-            fontFamily: "monospace",
-            fontSize: "13px",
+            padding: "20px 24px",
+            border: "1.5px solid #0c4a6e",
+            borderRadius: "6px",
+            fontFamily: "Arial, sans-serif",
+            fontSize: "12.5px",
             color: "#000",
-            lineHeight: "1.4"
+            lineHeight: "1.45"
           }}>
-            <div style={{ textAlign: "center", fontWeight: "bold", fontSize: "16px", marginBottom: "20px" }}>E GSHANMUGA HOSPITAL LIMITED H F</div>
-            <div style={{ marginBottom: "20px" }}>
-              <div style={{ display: "flex" }}>
-                <span style={{ width: "160px" }}>Purchase Type</span>
-                <span>: ${record.purchase_category || 'MEDICINE PURCHASE'}</span>
-              </div>
-              <div style={{ display: "flex" }}>
-                <span style={{ width: "160px" }}>Purchase Return No</span>
-                <span>: ${record.purchase_return_bill_no}</span>
-              </div>
-              <div style={{ display: "flex" }}>
-                <span style={{ width: "160px" }}>Return Date</span>
-                <span>: ${fmtDate(record.purchase_return_bill_date || record.created_date)}</span>
-              </div>
-              <div style={{ display: "flex" }}>
-                <span style={{ width: "160px" }}>Supplier Name</span>
-                <span>: ${record.vendor_name || record.vendor_code || '-'}</span>
-              </div>
-              <div style={{ display: "flex" }}>
-                <span style={{ width: "160px" }}>Credit Note Amount</span>
-                <span>: ${Number(record.purchase_return_amount || 0).toFixed(2)}</span>
+            <div style={{ textAlign: "center", paddingBottom: "10px", marginBottom: "14px", borderBottom: "1.5px solid #0c4a6e" }}>
+              <div style={{ fontSize: "19px", fontWeight: 900, color: "#0c4a6e", letterSpacing: "0.5px" }}>SHANMUGA HOSPITAL LIMITED</div>
+              <div style={{ fontSize: "11.5px", color: "#334155", marginTop: "3px" }}>51/24.Saradha College Road, Salem - 636007</div>
+              <div style={{ fontSize: "11.5px", color: "#334155" }}>Phone : 04272706666, info@smrft.org</div>
+              <div style={{ fontSize: "13px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.4px", marginTop: "6px", color: "#0c4a6e" }}>
+                PURCHASE RETURN
               </div>
             </div>
 
-            <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 24px", marginBottom: "16px", padding: "8px 10px", background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "4px" }}>
+              <div style={{ display: "flex" }}>
+                <span style={{ width: "135px", fontWeight: 600, color: "#334155" }}>Purchase Type</span>
+                <span>: {record.purchase_category || "MEDICINE PURCHASE"}</span>
+              </div>
+              <div style={{ display: "flex" }}>
+                <span style={{ width: "145px", fontWeight: 600, color: "#334155" }}>Purchase Return No</span>
+                <span style={{ fontWeight: 700 }}>: {record.purchase_return_bill_no || "-"}</span>
+              </div>
+              <div style={{ display: "flex" }}>
+                <span style={{ width: "135px", fontWeight: 600, color: "#334155" }}>Return Date</span>
+                <span>: {fmtDate(record.purchase_return_bill_date || record.created_date)}</span>
+              </div>
+              <div style={{ display: "flex" }}>
+                <span style={{ width: "145px", fontWeight: 600, color: "#334155" }}>Credit Note Amount</span>
+                <span style={{ fontWeight: 700 }}>: ₹ {Number(record.purchase_return_amount || 0).toFixed(2)}</span>
+              </div>
+              <div style={{ display: "flex", gridColumn: "1 / -1" }}>
+                <span style={{ width: "135px", fontWeight: 600, color: "#334155" }}>Supplier Name</span>
+                <span style={{ fontWeight: 600 }}>: {record.vendor_name || record.vendor_code || "-"}</span>
+              </div>
+            </div>
+
+            <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "16px" }}>
               <thead>
-                <tr style={{ borderBottom: "1px solid #000" }}>
-                  <th style={{ textAlign: "left", padding: "6px 0", fontSize: "13px" }}>Item Name</th>
-                  <th style={{ textAlign: "left", padding: "6px 0", fontSize: "13px" }}>Batch NO</th>
-                  <th style={{ textAlign: "left", padding: "6px 0", fontSize: "13px" }}>Qty</th>
-                  <th style={{ textAlign: "left", padding: "6px 0", fontSize: "13px" }}>Cost</th>
-                  <th style={{ textAlign: "left", padding: "6px 0", fontSize: "13px" }}>Return Cause</th>
+                <tr style={{ borderBottom: "1.5px solid #0c4a6e", background: "#f1f5f9" }}>
+                  <th style={{ textAlign: "left", padding: "7px 6px", fontSize: "12px" }}>Item Name</th>
+                  <th style={{ textAlign: "left", padding: "7px 6px", fontSize: "12px" }}>Batch NO</th>
+                  <th style={{ textAlign: "right", padding: "7px 6px", fontSize: "12px" }}>Qty</th>
+                  <th style={{ textAlign: "right", padding: "7px 6px", fontSize: "12px" }}>Cost</th>
+                  <th style={{ textAlign: "left", padding: "7px 6px", fontSize: "12px" }}>Return Cause</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((it, idx) => (
-                  <tr key={idx}>
-                    <td style={{ padding: "6px 0", fontSize: "13px" }}>{it.item_name || '-'}</td>
-                    <td style={{ padding: "6px 0", fontSize: "13px" }}>{it.batch_number || '-'}</td>
-                    <td style={{ padding: "6px 0", fontSize: "13px" }}>{it.return_qty || '-'}</td>
-                    <td style={{ padding: "6px 0", fontSize: "13px" }}>{Number(it.price || 0).toFixed(3)}</td>
-                    <td style={{ padding: "6px 0", fontSize: "13px" }}>{it.cause_of_return || '-'}</td>
+                  <tr key={idx} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                    <td style={{ padding: "6px", fontSize: "12px" }}>{it.item_name || "-"}</td>
+                    <td style={{ padding: "6px", fontSize: "12px" }}>{it.batch_number || "-"}</td>
+                    <td style={{ padding: "6px", fontSize: "12px", textAlign: "right" }}>{it.return_qty || "-"}</td>
+                    <td style={{ padding: "6px", fontSize: "12px", textAlign: "right" }}>{Number(it.price || 0).toFixed(3)}</td>
+                    <td style={{ padding: "6px", fontSize: "12px" }}>{it.cause_of_return || "-"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            <div style={{ marginTop: "20px" }}>
-              REMARKS : {record.return_remark || ''}
+            <div style={{ marginTop: "14px", fontSize: "12px" }}>
+              <strong>REMARKS :</strong> {record.return_remark || ""}
             </div>
           </div>
         </ViewModalBody>
@@ -936,6 +940,7 @@ const PurchaseReturn = () => {
         return_price: defPrice.toFixed(2),
         return_amount: "0.00",
         cause_of_return: "",
+        is_manual: true,
       },
     ]);
     setSelectedManualMedId("");
@@ -968,6 +973,7 @@ const PurchaseReturn = () => {
         return_price: defPrice.toFixed(2),
         return_amount: "0.00",
         cause_of_return: "",
+        is_manual: true,
       },
     ]);
     setSelectedManualMedId("");
@@ -1006,6 +1012,7 @@ const PurchaseReturn = () => {
             stock_id: it.stock_id,
             item_id: it.item_id,
             batch_number: it.batch_number,
+            expiry_date: it.expiry_date || "",
             return_qty: it.return_qty,
             price: itemPrice,
             amount: Number(itemAmt.toFixed(2)),
@@ -1257,18 +1264,61 @@ const PurchaseReturn = () => {
                           <tbody>
                             {addedItems.map((item, idx) => {
                               return (
-                                <tr key={`${item.item_id}-${item.batch_number}-${idx}`}>
+                                <tr key={`${item.item_id}-${idx}`}>
                                   <ATd style={{ color: "#6b7280" }}>{idx + 1}</ATd>
-                                  <ATd style={{ fontWeight: 600, color: "#111827" }}>{item.grn_number}</ATd>
+                                  <ATd style={{ fontWeight: 600, color: "#111827" }}>
+                                    {item.is_manual ? (
+                                      <InlineInput
+                                        type="text"
+                                        placeholder="Purchase Ref No"
+                                        value={item.grn_number || ""}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setAddedItems((prev) => prev.map((p, i) => (i === idx ? { ...p, grn_number: val } : p)));
+                                        }}
+                                        style={{ width: 120 }}
+                                      />
+                                    ) : (
+                                      item.grn_number
+                                    )}
+                                  </ATd>
                                   <ATd style={{ fontWeight: 600, color: "#111827", minWidth: 160, textTransform: "uppercase" }}>{String(item.item_name || "").toUpperCase()}</ATd>
                                   <ATd style={{ color: "#6b7280" }}>{item.hsn_code || "-"}</ATd>
                                   <ATd>
-                                    <span style={{ background: "#f0fdfa", color: "#0f766e", padding: "2px 8px", borderRadius: 4, fontSize: "0.76rem", fontWeight: 600 }}>
-                                      {item.batch_number || "-"}
-                                    </span>
+                                    {item.is_manual ? (
+                                      <InlineInput
+                                        type="text"
+                                        placeholder="Batch No"
+                                        value={item.batch_number || ""}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setAddedItems((prev) => prev.map((p, i) => (i === idx ? { ...p, batch_number: val } : p)));
+                                        }}
+                                        style={{ width: 105 }}
+                                      />
+                                    ) : (
+                                      <span style={{ background: "#f0fdfa", color: "#0f766e", padding: "2px 8px", borderRadius: 4, fontSize: "0.76rem", fontWeight: 600 }}>
+                                        {item.batch_number || "-"}
+                                      </span>
+                                    )}
                                   </ATd>
                                   <ATd style={{ color: "#374151", fontWeight: 600 }}>{item.total_stock ?? "-"}</ATd>
-                                  <ATd style={{ color: "#6b7280" }}>{fmtExpiry(item.expiry_date)}</ATd>
+                                  <ATd style={{ color: "#6b7280" }}>
+                                    {item.is_manual ? (
+                                      <InlineInput
+                                        type="text"
+                                        placeholder="MM/YYYY"
+                                        value={item.expiry_date || ""}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setAddedItems((prev) => prev.map((p, i) => (i === idx ? { ...p, expiry_date: val } : p)));
+                                        }}
+                                        style={{ width: 98 }}
+                                      />
+                                    ) : (
+                                      fmtExpiry(item.expiry_date)
+                                    )}
+                                  </ATd>
                                   <ATd>
                                     <InlineInput
                                       placeholder="0"
