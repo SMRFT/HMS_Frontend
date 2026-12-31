@@ -477,6 +477,15 @@ function MedicineTracking() {
     setSelectedName("");
   };
 
+  const medicineOptions = useMemo(
+    () =>
+      medicines.map((m) => ({
+        value: String(m.item_id),
+        label: `${m.item_name}${m.brand_name ? ` (${m.brand_name})` : ""}`,
+      })),
+    [medicines]
+  );
+
   const summary = results?.summary || {};
   const rawTimeline = useMemo(() => results?.data || [], [results]);
   const rawBatches = useMemo(() => results?.batches || [], [results]);
@@ -557,6 +566,7 @@ function MedicineTracking() {
           <FilterGroup>
             <FilterLabel>Medicine</FilterLabel>
             <SearchSelect
+              options={medicineOptions}
               value={selectedItemId}
               onChange={(e) => {
                 const id = e.target.value;
@@ -567,14 +577,7 @@ function MedicineTracking() {
               }}
               placeholder="Select a medicine..."
               style={{ minWidth: 260, width: "100%" }}
-            >
-              <option value="">Select Medicine...</option>
-              {medicines.map((m) => (
-                <option key={m.item_id} value={String(m.item_id)}>
-                  {m.item_name}{m.brand_name ? ` (${m.brand_name})` : ""}
-                </option>
-              ))}
-            </SearchSelect>
+            />
           </FilterGroup>
 
           {!isLockedIP && !isLockedOP && (
@@ -607,13 +610,13 @@ function MedicineTracking() {
                 IP Pharmacy
               </OutletTab>
               <OutletTab
-                $active={selectedOutletTab === "OLET003"}
+                $active={selectedOutletTab === "OLET006"}
                 onClick={() => {
-                  setSelectedOutletTab("OLET003");
-                  if (selectedItemId) handleSearch("OLET003");
+                  setSelectedOutletTab("OLET006");
+                  if (selectedItemId) handleSearch("OLET006");
                 }}
               >
-                Main Store
+                Drug Purchase
               </OutletTab>
             </OutletTabGroup>
           )}
@@ -697,7 +700,7 @@ function MedicineTracking() {
                 <StatLabel><span>Available Stock</span><span>✅</span></StatLabel>
                 <StatValue $color="#059669">{summary.current_stock || "0"}</StatValue>
                 <StatSub>
-                  OP: <b>{summary.current_stock_op || "0"}</b> · IP: <b>{summary.current_stock_ip || "0"}</b> · Store: <b>{summary.current_stock_main || "0"}</b>
+                  OP: <b>{summary.current_stock_op || "0"}</b> · IP: <b>{summary.current_stock_ip || "0"}</b> · Drug Purchase: <b>{summary.current_stock_drug ?? summary.current_stock_main ?? "0"}</b>
                 </StatSub>
               </StatCard>
             </StatsGrid>
