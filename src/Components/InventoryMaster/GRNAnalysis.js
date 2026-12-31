@@ -860,17 +860,26 @@ const GRNAnalysis = () => {
         const grn = grnList.find((g) => (g.grn_id || g.grn_number || g.draft_number) === menuOpenId);
         if (!grn) return null;
         const canGenerate = !grn.grn_number;
+        const isDraft = (grn.status || "Draft").toLowerCase() === "draft";
+        const isDrugPurchaseGrn =
+          String(grn.purchase_category || "").trim().toUpperCase().includes("DRUG") ||
+          String(grn.outlet_code || "").trim().toUpperCase() === "OLET006";
         return (
           <InvDropMenu {...menuPos}>
             <InvMenuItem onClick={() => { closeMenu(); openView(grn); }}>
               👁 View GRN Report
             </InvMenuItem>
+            {isDraft && (
+              <InvMenuItem onClick={() => { closeMenu(); navigate("/GRNGeneration", { state: { editGrn: grn } }); }}>
+                ✏️ Edit GRN
+              </InvMenuItem>
+            )}
             {canGenerate && (
               <InvMenuItem $success onClick={() => { closeMenu(); handleGenerateGRN(grn); }}>
                 🧾 Generate GRN
               </InvMenuItem>
             )}
-            {grn.status === "Verified" && (
+            {grn.status === "Verified" && isDrugPurchaseGrn && (
               <InvMenuItem $success onClick={() => { closeMenu(); navigate("/GRNReceive"); }}>
                 📥 Go to Stock Receipt
               </InvMenuItem>
