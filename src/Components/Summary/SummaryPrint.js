@@ -235,6 +235,53 @@ const GLOBAL_CSS = `
   .sp-verified-text { font-size: 10px; font-style: italic; color: #666; padding: 2px 6px; }
   .sp-outsourced    { font-size: 10px; font-style: italic; color: #888; margin-left: 5px; }
 
+  /* Compact Trend Matrix Table */
+  .sp-trend-table {
+    width: 100%; border-collapse: collapse; table-layout: fixed;
+    font-size: 11px; border: 1px solid #b8c6de; margin-bottom: 5px;
+  }
+  .sp-trend-table thead tr.sp-trend-date-row {
+    background: #e8eef8; border-bottom: 1px solid #b8c6de;
+  }
+  .sp-trend-table thead tr.sp-trend-col-row {
+    background: #f4f7fc; border-bottom: 1.5px solid #94a3b8;
+  }
+  .sp-trend-table th {
+    padding: 3px 5px; font-weight: 700; color: #1a3a6e;
+    font-size: 10.5px; letter-spacing: .2px; vertical-align: middle;
+    border-right: 1px solid #d5dfef; word-wrap: break-word; overflow-wrap: break-word;
+  }
+  .sp-trend-table th:last-child { border-right: none; }
+  .sp-trend-table td {
+    padding: 2.5px 5px; border-bottom: 1px dashed #d5dfef; border-right: 1px solid #e6edf7;
+    vertical-align: middle; color: #111; font-size: 11px; line-height: 1.3;
+    word-wrap: break-word; overflow-wrap: break-word;
+  }
+  .sp-trend-table td:last-child { border-right: none; }
+  .sp-trend-table tbody tr:last-child td { border-bottom: none; }
+  .sp-trend-test-row td {
+    font-weight: 700; color: #1a3a6e; background: #f4f7fc;
+    padding: 3px 6px; font-size: 11.5px; border-bottom: 1px solid #cbd5e1;
+  }
+  .sp-trend-sub-row td {
+    font-weight: 700; font-style: italic; color: #2c4a72;
+    padding: 2px 6px 2px 12px; font-size: 10.5px; background: #fafcff;
+    border-bottom: 1px dashed #d5dfef;
+  }
+  .sp-trend-res {
+    text-align: center; font-variant-numeric: tabular-nums; font-weight: 500;
+  }
+  .sp-trend-res.sp-high, .sp-high { color: #c0392b; font-weight: 700 !important; }
+  .sp-trend-res.sp-low,  .sp-low  { color: #1558a8; font-weight: 700 !important; }
+  .sp-trend-empty { color: #94a3b8; font-weight: 400; }
+  .sp-trend-unit { font-size: 10.5px; font-weight: 600; color: #334155; }
+  .sp-trend-ref  { font-size: 9.5px; color: #64748b; line-height: 1.25; }
+  .sp-trend-subdate { font-size: 9px; font-weight: 600; color: #475569; display: block; margin-top: 1px; }
+  .sp-trend-note-row td {
+    font-style: italic; color: #555; font-size: 9.5px;
+    padding: 2px 6px; background: #fafcff; border-top: 1px solid #d5dfef;
+  }
+
   .sp-micro-test-name { font-weight: 700; font-size: 12px; padding: 3px 6px; color: #1a3a6e; border-left: 3px solid #2563a8; margin-bottom: 2px; background: #f4f7fc; }
   .sp-micro-info { font-size: 12px; padding-left: 3px; margin-bottom: 3px; }
   .sp-micro-info-row { display: flex; align-items: baseline; margin-bottom: 2px; }
@@ -648,12 +695,13 @@ const SummaryPrint = () => {
   const previewScaleRef = useRef(1);
   previewScaleRef.current = zoomScale;
   const [signoffs, setSignoffs] = useState({ prepared: null, approved: null });
+  const [labViewMode, setLabViewMode] = useState("trend"); // "trend" (compact matrix) | "detailed" (by-date)
   const HMSURL = process.env.REACT_APP_BACKEND_HMS_BASE_URL;
 
-  // Invalidate the cached PDF whenever the data or signatures change
+  // Invalidate the cached PDF whenever the data, signatures, or lab layout mode change
   useEffect(() => {
     pdfCacheRef.current = null;
-  }, [summaryData, signoffs]);
+  }, [summaryData, signoffs, labViewMode]);
 
   const fetchEmployeeSign = async (id) => {
     const empId = String(id || "").trim();
@@ -796,16 +844,17 @@ const SummaryPrint = () => {
     calculatePages();
     const timer = setTimeout(calculatePages, 400);
     return () => clearTimeout(timer);
-  }, [summaryData]);
+  }, [summaryData, labViewMode]);
 
   useEffect(() => {
     const id = "summary-print-css";
-    if (!document.getElementById(id)) {
-      const el = document.createElement("style");
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement("style");
       el.id = id;
-      el.textContent = GLOBAL_CSS;
       document.head.appendChild(el);
     }
+    el.textContent = GLOBAL_CSS;
     return () => document.getElementById("summary-print-css")?.remove();
   }, []);
 
@@ -1495,40 +1544,6 @@ const SummaryPrint = () => {
     // still render correctly.
     const fieldsData = normalizeFieldsData(summaryData.fieldsData);
 
-    const signaturesData = summaryData.signatures || [];
-    const microSignaturesData = summaryData.micro_signatures || [];
-
-    const DESIG = {
-      DESIG101: { title: "Consultant Microbiologist" },
-      DESIG100: { title: "Consultant Pathologist" },
-      DESIG099: { title: "Consultant Biochemist" },
-    };
-
-    const getDeptConsultants = (deptTests, isMicro) => {
-      const pool = isMicro ? microSignaturesData : signaturesData;
-      const ids = [
-        ...new Set(
-          deptTests.map((t) => (t.approve_by || "").trim()).filter(Boolean),
-        ),
-      ];
-      const matched = ids
-        .map((id) => pool.find((s) => s.employeeId === id))
-        .filter(Boolean);
-      const src = matched.length > 0 ? matched : pool;
-      return src
-        .map((sig) => {
-          const m = DESIG[sig.designation];
-          return {
-            name: sig.employeeName,
-            title: m ? m.title : sig.designation || "",
-            imgSrc: sig.signatureBase64
-              ? `data:image/png;base64,${sig.signatureBase64}`
-              : null,
-          };
-        })
-        .filter((c) => c.name);
-    };
-
     const DEPT_ORDER = [
       "Haematology",
       "Coagulation",
@@ -1573,23 +1588,6 @@ const SummaryPrint = () => {
         <span className="sp-info-value">{value}</span>
       </div>
     );
-
-    const SigBlock = ({ consultants }) => {
-      if (!consultants?.length) return null;
-      return (
-        <div className="sp-sig-block" data-block-top="1">
-          {consultants.map((c, i) => (
-            <div key={i} className="sp-sig-item">
-              {c.imgSrc && (
-                <img src={c.imgSrc} alt="sig" className="sp-sig-img" />
-              )}
-              <div className="sp-sig-name">{c.name}</div>
-              <div className="sp-sig-title">{c.title}</div>
-            </div>
-          ))}
-        </div>
-      );
-    };
 
     const MicroTest = ({ test, theadId }) => {
       const valid = (test.parameters || []).filter((p) => p.result !== "Nil");
@@ -1653,60 +1651,41 @@ const SummaryPrint = () => {
               </thead>
               <tbody>
                 {valid.map((p, pi) => (
-                  <React.Fragment key={pi}>
-                    <tr>
-                      <td>{safeStr(p.test_name)}</td>
-                      <td
-                        style={{
-                          fontWeight: safeStr(p.value).trim() ? 700 : 400,
-                        }}
-                      >
-                        {safeStr(p.result)}
-                      </td>
-                      <td className="center">{safeStr(p.value)}</td>
-                    </tr>
-                    {safeStr(p.comment).trim() && (
-                      <tr>
-                        <td
-                          colSpan="3"
-                          style={{
-                            fontStyle: "italic",
-                            color: "#777",
-                            fontSize: "8.5px",
-                            borderBottom: "none",
-                          }}
-                        >
-                          Note: {p.comment}
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
+                  <tr key={pi}>
+                    <td>{safeStr(p.test_name)}</td>
+                    <td
+                      style={{
+                        fontWeight: safeStr(p.value).trim() ? 700 : 400,
+                      }}
+                    >
+                      {safeStr(p.result)}
+                    </td>
+                    <td className="center">{safeStr(p.value)}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
-          )}
-          {!valid.length && safeStr(test.comment).trim() && (
-            <div
-              style={{
-                fontStyle: "italic",
-                color: "#777",
-                fontSize: "8.5px",
-                paddingLeft: 5,
-              }}
-            >
-              Note: {test.comment}
-            </div>
-          )}
-          {safeStr(test.verified_by).trim() && (
-            <div className="sp-verified-text" data-block-top="1">
-              Verified by: {test.verified_by}
-            </div>
           )}
         </div>
       );
     };
 
-    const StdRows = ({ test, multi }) => {
+    const StdRows = ({ test }) => {
+      if (isEnclosedOnlyTest(test.testname)) {
+        return (
+          <tr>
+            <td style={{ fontWeight: 700 }}>
+              {safeStr(test.testname)}
+              {test.outsourced && (
+                <span className="sp-outsourced">(Outsourced)</span>
+              )}
+            </td>
+            <td colSpan="5" style={{ fontStyle: "italic", color: "#334155" }}>
+              Test Done{test.test_date ? ` on ${fmtDate(test.test_date)}` : ""} and reports are enclosed.
+            </td>
+          </tr>
+        );
+      }
       const hasP = test.parameters?.length > 0;
       const bySub = {};
       if (hasP)
@@ -1739,8 +1718,13 @@ const SummaryPrint = () => {
               <td
                 className={hl === "H" ? "sp-high" : hl === "L" ? "sp-low" : ""}
               >
-                {safeStr(test.value)}
-                {hl ? ` (${hl})` : ""}
+                {hl ? (
+                  <strong style={{ fontWeight: 700 }}>
+                    {safeStr(test.value)} ({hl})
+                  </strong>
+                ) : (
+                  safeStr(test.value)
+                )}
               </td>
               <td>{safeStr(test.unit)}</td>
               <td>{safeStr(test.reference_range)}</td>
@@ -1749,11 +1733,6 @@ const SummaryPrint = () => {
                   .replace(/\bMethod\b/i, "")
                   .trim()}
               </td>
-            </tr>
-          )}
-          {!hasP && safeStr(test.comment).trim() && (
-            <tr className="sp-note-row">
-              <td colSpan="6">Note: {test.comment}</td>
             </tr>
           )}
           {hasP &&
@@ -1767,51 +1746,601 @@ const SummaryPrint = () => {
                 {bySub[sub].map((p, pi) => {
                   const ps = getHL(p.value, p.reference_range);
                   return (
-                    <React.Fragment key={pi}>
-                      <tr>
-                        <td style={{ paddingLeft: 14 }}>{safeStr(p.name)}</td>
-                        <td>{safeStr(p.specimen_type)}</td>
-                        <td
-                          className={
-                            ps === "H" ? "sp-high" : ps === "L" ? "sp-low" : ""
-                          }
-                        >
-                          {safeStr(p.value)}
-                          {ps ? ` (${ps})` : ""}
-                        </td>
-                        <td>{safeStr(p.unit)}</td>
-                        <td>{safeStr(p.reference_range)}</td>
-                        <td>
-                          {safeStr(p.method)
-                            .replace(/\bMethod\b/i, "")
-                            .trim()}
-                        </td>
-                      </tr>
-                      {safeStr(p.comment).trim() && (
-                        <tr className="sp-note-row">
-                          <td colSpan="6">Note: {p.comment}</td>
-                        </tr>
-                      )}
-                    </React.Fragment>
+                    <tr key={pi}>
+                      <td style={{ paddingLeft: 14 }}>{safeStr(p.name)}</td>
+                      <td>{safeStr(p.specimen_type)}</td>
+                      <td
+                        className={
+                          ps === "H" ? "sp-high" : ps === "L" ? "sp-low" : ""
+                        }
+                      >
+                        {ps ? (
+                          <strong>
+                            {safeStr(p.value)} ({ps})
+                          </strong>
+                        ) : (
+                          safeStr(p.value)
+                        )}
+                      </td>
+                      <td>{safeStr(p.unit)}</td>
+                      <td>{safeStr(p.reference_range)}</td>
+                      <td>
+                        {safeStr(p.method)
+                          .replace(/\bMethod\b/i, "")
+                          .trim()}
+                      </td>
+                    </tr>
                   );
                 })}
               </React.Fragment>
             ))}
-          {multi && safeStr(test.verified_by).trim() && (
-            <tr>
-              <td colSpan="6" className="sp-verified-text">
-                Verified by: {test.verified_by}
-              </td>
-            </tr>
-          )}
         </React.Fragment>
       );
+    };
+
+    const ENCLOSED_ONLY_TEST_KEYWORDS = [
+      "URINE COMPLETE ANALYSIS",
+      "BLOOD GAS ANALYSIS",
+    ];
+
+    const isEnclosedOnlyTest = (testName) => {
+      const upper = String(testName || "").trim().toUpperCase();
+      return ENCLOSED_ONLY_TEST_KEYWORDS.some((kw) => upper.includes(kw));
+    };
+
+    const formatEnclosedTestText = (testInstances = []) => {
+      const dateCounts = new Map();
+      testInstances.forEach((t) => {
+        const d = safeStr(t.test_date).trim();
+        if (!d) return;
+        dateCounts.set(d, (dateCounts.get(d) || 0) + 1);
+      });
+      const sortedDates = Array.from(dateCounts.keys()).sort((a, b) =>
+        a.localeCompare(b)
+      );
+      if (!sortedDates.length) {
+        return "Test Done and reports are enclosed.";
+      }
+      const formattedList = sortedDates.map((d) => {
+        const count = dateCounts.get(d);
+        const label = fmtDate(d);
+        return count > 1 ? `${label} (${count})` : label;
+      });
+      return `Test Done on ${formattedList.join(", ")} and reports are enclosed.`;
     };
 
     const LabReport = () => {
       const tests = summaryData.testdetails || [];
       if (!tests.length) return null;
 
+      /* ── COMPACT TREND MATRIX VIEW (Default) ──────────────────────────── */
+      if (labViewMode === "trend") {
+        const MAX_DATE_COLS = 5;
+        const stdTestsAll = tests.filter((t) => !t.is_microbiology);
+        const microTestsAll = tests.filter((t) => t.is_microbiology);
+
+        const cleanMeta = (val) => {
+          const s = safeStr(val).trim();
+          if (!s) return "";
+          if (["N/A", "NA", "NULL", "NONE", "UNDEFINED", "-"].includes(s.toUpperCase())) return "";
+          return s;
+        };
+
+        const extractShortTime = (approveTime) => {
+          const s = safeStr(approveTime).trim();
+          if (!s || s.toUpperCase() === "N/A") return "";
+          const m = s.match(/(\d{1,2}:\d{2})(?:\s*(AM|PM))?/i);
+          if (!m) return "";
+          return m[2] ? `${m[1]} ${m[2].toUpperCase()}` : m[1];
+        };
+
+        const byDept = stdTestsAll.reduce((a, t) => {
+          const d = t.department || "LABORATORY";
+          if (!a[d]) a[d] = [];
+          a[d].push(t);
+          return a;
+        }, {});
+
+        const stdDepts = Object.keys(byDept).sort((a, b) => {
+          const ia = DEPT_ORDER.indexOf(a),
+            ib = DEPT_ORDER.indexOf(b);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+          return a.localeCompare(b);
+        });
+
+        const renderUnitRefCell = (unit, ref) => {
+          const u = cleanMeta(unit);
+          const r = cleanMeta(ref);
+          if (!u && !r) return <span className="sp-trend-empty">—</span>;
+          return (
+            <div>
+              {u && <div className="sp-trend-unit">{u}</div>}
+              {r && <div className="sp-trend-ref">{r}</div>}
+            </div>
+          );
+        };
+
+        const renderTrendDepartment = (dept, deptIdx) => {
+          const rawDeptTests = byDept[dept] || [];
+          const enclosedRaw = rawDeptTests.filter((t) =>
+            isEnclosedOnlyTest(t.testname)
+          );
+          const matrixRaw = rawDeptTests.filter(
+            (t) => !isEnclosedOnlyTest(t.testname)
+          );
+
+          // Group enclosed-only tests by testKey
+          const enclosedMap = new Map();
+          enclosedRaw.forEach((t) => {
+            const testKey = String(t.test_id || t.testname || "")
+              .trim()
+              .toUpperCase();
+            if (!enclosedMap.has(testKey)) {
+              enclosedMap.set(testKey, {
+                testKey,
+                testname: t.testname,
+                outsourced: Boolean(t.outsourced),
+                instances: [],
+              });
+            }
+            const entry = enclosedMap.get(testKey);
+            if (t.outsourced) entry.outsourced = true;
+            entry.instances.push(t);
+          });
+          const enclosedGroups = Array.from(enclosedMap.values());
+
+          // Sort matrix tests chronologically by test_date then approve_time
+          const sortedTests = [...matrixRaw].sort((a, b) => {
+            const da = safeStr(a.test_date).trim() || "9999-99-99";
+            const db = safeStr(b.test_date).trim() || "9999-99-99";
+            if (da !== db) return da.localeCompare(db);
+            return safeStr(a.approve_time).localeCompare(safeStr(b.approve_time));
+          });
+
+          // Assign each test run to (testKey, dateKey) occurrence slot so
+          // different tests on the same date share a column, while repeat runs
+          // of the same test on the same date get side-by-side columns.
+          const occCounter = {};
+          const slotMap = new Map();
+          const testGroupsMap = new Map();
+
+          sortedTests.forEach((t) => {
+            const testKey = String(t.test_id || t.testname || "")
+              .trim()
+              .toUpperCase();
+            const dateKey = safeStr(t.test_date).trim();
+            const occKey = `${testKey}||${dateKey}`;
+            const occ = occCounter[occKey] || 0;
+            occCounter[occKey] = occ + 1;
+
+            const slotKey = `${dateKey}__${occ}`;
+            const timeTag = extractShortTime(t.approve_time);
+            if (!slotMap.has(slotKey)) {
+              slotMap.set(slotKey, {
+                key: slotKey,
+                date: dateKey,
+                occ,
+                timeTag,
+              });
+            } else {
+              const existing = slotMap.get(slotKey);
+              if (!existing.timeTag && timeTag) existing.timeTag = timeTag;
+            }
+
+            if (!testGroupsMap.has(testKey)) {
+              testGroupsMap.set(testKey, {
+                testKey,
+                testname: t.testname,
+                outsourced: Boolean(t.outsourced),
+                bySlot: new Map(),
+              });
+            }
+            const grp = testGroupsMap.get(testKey);
+            if (t.outsourced) grp.outsourced = true;
+            grp.bySlot.set(slotKey, t);
+          });
+
+          const deptSlots = Array.from(slotMap.values()).sort((a, b) => {
+            if (!a.date && b.date) return 1;
+            if (a.date && !b.date) return -1;
+            if (a.date !== b.date) return a.date.localeCompare(b.date);
+            return a.occ - b.occ;
+          });
+
+          const testGroups = Array.from(testGroupsMap.values());
+          const slotWindows = [];
+          for (let i = 0; i < deptSlots.length; i += MAX_DATE_COLS) {
+            slotWindows.push(deptSlots.slice(i, i + MAX_DATE_COLS));
+          }
+
+          return (
+            <div key={dept} style={{ marginBottom: 4 }}>
+              {slotWindows.length === 0 && enclosedGroups.length > 0 && (
+                <div data-block-top="1">
+                  <div className="sp-dept-header">{dept.toUpperCase()}</div>
+                </div>
+              )}
+              {slotWindows.map((winSlots, winIdx) => {
+                // Only show tests that actually have at least one result in this window
+                const activeGroups = testGroups.filter((grp) =>
+                  winSlots.some((s) => grp.bySlot.has(s.key))
+                );
+                if (!activeGroups.length) return null;
+
+                const numRes = winSlots.length;
+                const resPct =
+                  numRes <= 2 ? 15 : numRes === 3 ? 13 : numRes === 4 ? 12 : 10.8;
+                const leftPct = 100 - numRes * resPct;
+                const testColPct = Math.round(leftPct * 0.6);
+                const refColPct = +(leftPct - testColPct).toFixed(2);
+
+                // Check if any date appears >1 time in this window
+                const dateCounts = {};
+                winSlots.forEach((s) => {
+                  const d = s.date || "Undated";
+                  dateCounts[d] = (dateCounts[d] || 0) + 1;
+                });
+
+                const footnotes = [];
+                const addFootnote = (dateStr, label, text) => {
+                  const idx = footnotes.length + 1;
+                  footnotes.push({ idx, dateStr, label, text });
+                  return idx;
+                };
+
+                const renderResCell = (rawVal, refRange, dateStr, label) => {
+                  const val = safeStr(rawVal).trim();
+                  if (!val) {
+                    return <td className="sp-trend-res sp-trend-empty">—</td>;
+                  }
+                  const isLongText =
+                    val.includes("\n") || (numRes > 2 ? val.length > 22 : val.length > 44);
+                  if (isLongText) {
+                    const fn = addFootnote(dateStr, label, val);
+                    return (
+                      <td className="sp-trend-res" style={{ fontStyle: "italic", color: "#1a3a6e" }}>
+                        Note *{fn}
+                      </td>
+                    );
+                  }
+                  const explicitHL = /\(\s*H\s*\)$/i.test(val)
+                    ? "H"
+                    : /\(\s*L\s*\)$/i.test(val)
+                      ? "L"
+                      : null;
+                  const hl = getHL(val, refRange) || explicitHL;
+                  const displayVal = hl && !explicitHL ? `${val} (${hl})` : val;
+                  return (
+                    <td
+                      className={`sp-trend-res ${hl === "H" ? "sp-high" : hl === "L" ? "sp-low" : ""
+                        }`}
+                    >
+                      {hl ? (
+                        <strong style={{ fontWeight: 700 }}>{displayVal}</strong>
+                      ) : (
+                        displayVal
+                      )}
+                    </td>
+                  );
+                };
+
+                return (
+                  <div key={`${dept}-${winIdx}`}>
+                    {winIdx === 0 && (
+                      <div data-block-top="1">
+                        <div className="sp-dept-header">
+                          {dept.toUpperCase()}
+                        </div>
+                      </div>
+                    )}
+                    <table className="sp-trend-table">
+                      <colgroup>
+                        <col style={{ width: `${testColPct}%` }} />
+                        <col style={{ width: `${refColPct}%` }} />
+                        {winSlots.map((s) => (
+                          <col key={s.key} style={{ width: `${resPct}%` }} />
+                        ))}
+                      </colgroup>
+                      <thead data-thead-id={`trend-${deptIdx}-${winIdx}-${dept}`}>
+                        <tr className="sp-trend-date-row">
+                          <th colSpan={2} style={{ textAlign: "left" }}>
+                            Date :
+                            {slotWindows.length > 1 && (
+                              <span style={{ fontWeight: 500, color: "#475569", marginLeft: 6, fontSize: 9.5 }}>
+                                (Part {winIdx + 1}/{slotWindows.length})
+                              </span>
+                            )}
+                          </th>
+                          {winSlots.map((s) => {
+                            const dKey = s.date || "Undated";
+                            const repeated = dateCounts[dKey] > 1;
+                            const labelDate = s.date ? fmtDate(s.date) : "—";
+                            return (
+                              <th key={s.key} style={{ textAlign: "center" }}>
+                                <span>{labelDate}</span>
+                                {repeated && (
+                                  <span className="sp-trend-subdate">
+                                    {s.timeTag || `#${s.occ + 1}`}
+                                  </span>
+                                )}
+                              </th>
+                            );
+                          })}
+                        </tr>
+                        <tr className="sp-trend-col-row">
+                          <th style={{ textAlign: "left" }}>Test Name</th>
+                          <th style={{ textAlign: "left" }}>Units / Reference Value</th>
+                          {winSlots.map((s) => (
+                            <th key={s.key} style={{ textAlign: "center" }}>
+                              Result
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeGroups.map((grp) => {
+                          const winInstances = winSlots
+                            .map((s) => grp.bySlot.get(s.key))
+                            .filter(Boolean);
+                          const hasParams = winInstances.some(
+                            (inst) => inst.parameters?.length > 0
+                          );
+
+                          if (!hasParams) {
+                            const sample = winInstances[0] || {};
+                            const unit = cleanMeta(sample.unit);
+                            const refRange = cleanMeta(sample.reference_range);
+                            return (
+                              <tr key={grp.testKey}>
+                                <td style={{ fontWeight: 700 }}>
+                                  {safeStr(grp.testname)}
+                                  {grp.outsourced && (
+                                    <span className="sp-outsourced">(Outsourced)</span>
+                                  )}
+                                </td>
+                                <td>{renderUnitRefCell(unit, refRange)}</td>
+                                {winSlots.map((s) => {
+                                  const inst = grp.bySlot.get(s.key);
+                                  if (!inst) {
+                                    return (
+                                      <td key={s.key} className="sp-trend-res sp-trend-empty">
+                                        —
+                                      </td>
+                                    );
+                                  }
+                                  return (
+                                    <React.Fragment key={s.key}>
+                                      {renderResCell(
+                                        inst.value,
+                                        cleanMeta(inst.reference_range) || refRange,
+                                        s.date ? fmtDate(s.date) : "",
+                                        grp.testname
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          }
+
+                          // Multi-parameter test: collect ordered unique parameters
+                          const paramMap = new Map();
+                          const subTitlesOrder = [];
+                          const paramsBySub = {};
+
+                          winInstances.forEach((inst) => {
+                            (inst.parameters || []).forEach((p, pIdx) => {
+                              const sub = safeStr(p.sub_title).trim();
+                              const pCodeOrName = String(
+                                p.test_code || p.name || `p_${pIdx}`
+                              )
+                                .trim()
+                                .toUpperCase();
+                              const pKey = `${sub.toUpperCase()}||${pCodeOrName}`;
+                              if (!paramMap.has(pKey)) {
+                                const entry = {
+                                  pKey,
+                                  name: safeStr(p.name),
+                                  test_code: p.test_code,
+                                  sub_title: sub,
+                                  unit: cleanMeta(p.unit),
+                                  reference_range: cleanMeta(p.reference_range),
+                                };
+                                paramMap.set(pKey, entry);
+                                if (!paramsBySub[sub]) {
+                                  paramsBySub[sub] = [];
+                                  subTitlesOrder.push(sub);
+                                }
+                                paramsBySub[sub].push(entry);
+                              } else {
+                                const entry = paramMap.get(pKey);
+                                if (!entry.unit) entry.unit = cleanMeta(p.unit);
+                                if (!entry.reference_range)
+                                  entry.reference_range = cleanMeta(p.reference_range);
+                              }
+                            });
+                          });
+
+                          const findParamValue = (inst, paramEntry) => {
+                            if (!inst || !inst.parameters) return null;
+                            return inst.parameters.find((p) => {
+                              const sub = safeStr(p.sub_title).trim().toUpperCase();
+                              if (sub !== paramEntry.sub_title.toUpperCase()) return false;
+                              if (paramEntry.test_code && p.test_code) {
+                                return (
+                                  String(p.test_code).trim().toUpperCase() ===
+                                  String(paramEntry.test_code).trim().toUpperCase()
+                                );
+                              }
+                              return (
+                                safeStr(p.name).trim().toUpperCase() ===
+                                paramEntry.name.trim().toUpperCase()
+                              );
+                            });
+                          };
+
+                          return (
+                            <React.Fragment key={grp.testKey}>
+                              <tr className="sp-trend-test-row">
+                                <td colSpan={2 + numRes}>
+                                  {safeStr(grp.testname)}
+                                  {grp.outsourced && (
+                                    <span className="sp-outsourced">(Outsourced)</span>
+                                  )}
+                                </td>
+                              </tr>
+                              {subTitlesOrder.map((sub) => (
+                                <React.Fragment key={`${grp.testKey}-sub-${sub}`}>
+                                  {sub && (
+                                    <tr className="sp-trend-sub-row">
+                                      <td colSpan={2 + numRes}>{sub}</td>
+                                    </tr>
+                                  )}
+                                  {paramsBySub[sub].map((paramEntry) => (
+                                    <tr key={paramEntry.pKey}>
+                                      <td style={{ paddingLeft: 12 }}>
+                                        {paramEntry.name}
+                                      </td>
+                                      <td>
+                                        {renderUnitRefCell(
+                                          paramEntry.unit,
+                                          paramEntry.reference_range
+                                        )}
+                                      </td>
+                                      {winSlots.map((s) => {
+                                        const inst = grp.bySlot.get(s.key);
+                                        const pv = findParamValue(inst, paramEntry);
+                                        if (!pv) {
+                                          return (
+                                            <td
+                                              key={s.key}
+                                              className="sp-trend-res sp-trend-empty"
+                                            >
+                                              —
+                                            </td>
+                                          );
+                                        }
+                                        return (
+                                          <React.Fragment key={s.key}>
+                                            {renderResCell(
+                                              pv.value,
+                                              cleanMeta(pv.reference_range) ||
+                                              paramEntry.reference_range,
+                                              s.date ? fmtDate(s.date) : "",
+                                              paramEntry.name
+                                            )}
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                    </tr>
+                                  ))}
+                                </React.Fragment>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+
+                        {footnotes.length > 0 && (
+                          <tr className="sp-trend-note-row">
+                            <td colSpan={2 + numRes}>
+                              {footnotes.map((fn) => (
+                                <div key={fn.idx}>
+                                  *{fn.idx} {fn.label}
+                                  {fn.dateStr ? ` (${fn.dateStr})` : ""}: {fn.text}
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+
+              {enclosedGroups.length > 0 && (
+                <div style={{ marginTop: slotWindows.length > 0 ? 2 : 0 }}>
+                  {enclosedGroups.map((enc) => (
+                    <div
+                      key={enc.testKey}
+                      data-block-top="1"
+                      style={{
+                        border: "1px solid #b8c6de",
+                        background: "#f8fafc",
+                        padding: "4px 8px",
+                        marginBottom: 4,
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                        color: "#1e293b",
+                      }}
+                    >
+                      <strong style={{ color: "#1a3a6e" }}>
+                        {safeStr(enc.testname)}
+                      </strong>
+                      {enc.outsourced && (
+                        <span className="sp-outsourced">(Outsourced)</span>
+                      )}
+                      <span> : {formatEnclosedTestText(enc.instances)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // Group microbiology tests chronologically by date
+        const microByDate = microTestsAll.reduce((a, t) => {
+          const d = safeStr(t.test_date).trim();
+          if (!a[d]) a[d] = [];
+          a[d].push(t);
+          return a;
+        }, {});
+        const microDateKeys = Object.keys(microByDate).sort((a, b) => {
+          if (!a) return 1;
+          if (!b) return -1;
+          return a.localeCompare(b);
+        });
+
+        return (
+          <div>
+            <div className="sp-lab-title">Laboratory Investigation Report</div>
+            {stdDepts.map((dept, di) => renderTrendDepartment(dept, di))}
+
+            {microDateKeys.length > 0 && (
+              <div style={{ marginTop: 6 }}>
+                <div data-block-top="1">
+                  <div className="sp-dept-header">MICROBIOLOGY</div>
+                </div>
+                {microDateKeys.map((dk, mIdx) => (
+                  <div key={dk || "no-date"}>
+                    {dk && (
+                      <div className="sp-date-header" data-block-top="1">
+                        Date : {fmtDate(dk)}
+                      </div>
+                    )}
+                    {microByDate[dk].map((t, ti) => (
+                      <MicroTest
+                        key={ti}
+                        test={t}
+                        theadId={`micro-trend-${mIdx}-${ti}`}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="sp-end-marker" data-block-top="1">
+              — End of Laboratory Report —
+            </div>
+          </div>
+        );
+      }
+
+      /* ── DETAILED BY-DATE VIEW (Legacy) ───────────────────────────────── */
       // Group every test (standard + microbiology) by its report date.
       // Tests sharing a date are shown together under one date heading.
       const byDate = tests.reduce((a, t) => {
@@ -1846,9 +2375,6 @@ const SummaryPrint = () => {
           return a.localeCompare(b);
         });
 
-        const stdSigs = getDeptConsultants(stdTests, false);
-        const microSigs = getDeptConsultants(microTests, true);
-
         // The date heading is rendered inside the same data-block-top wrapper
         // as the first department header, so a page break can never separate
         // the date from the first table under it.
@@ -1862,10 +2388,6 @@ const SummaryPrint = () => {
               <div>
                 {stdDepts.map((dept, di) => {
                   const dt = byDept[dept];
-                  const vSet = new Set(
-                    dt.map((t) => (t.verified_by || "").trim()).filter(Boolean),
-                  );
-                  const multi = vSet.size > 1;
                   return (
                     <div key={dept}>
                       <div data-block-top="1">
@@ -1885,21 +2407,13 @@ const SummaryPrint = () => {
                         </thead>
                         <tbody>
                           {dt.map((t, ti) => (
-                            <StdRows key={ti} test={t} multi={multi} />
+                            <StdRows key={ti} test={t} />
                           ))}
-                          {!multi && vSet.size > 0 && (
-                            <tr>
-                              <td colSpan="6" className="sp-verified-text">
-                                Verified by: {Array.from(vSet).join(", ")}
-                              </td>
-                            </tr>
-                          )}
                         </tbody>
                       </table>
                     </div>
                   );
                 })}
-                <SigBlock consultants={stdSigs} />
               </div>
             )}
 
@@ -1916,7 +2430,6 @@ const SummaryPrint = () => {
                     theadId={`micro-${dateIdx}-${ti}`}
                   />
                 ))}
-                <SigBlock consultants={microSigs} />
               </div>
             )}
           </div>
@@ -2161,6 +2674,44 @@ const SummaryPrint = () => {
           >
             +
           </button>
+          {summaryData.testdetails?.length > 0 && (
+            <>
+              <div
+                style={{
+                  width: 1,
+                  height: 16,
+                  background: "#cbd5e1",
+                  margin: "0 4px",
+                }}
+              />
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: "#475569",
+                  userSelect: "none",
+                }}
+              >
+                Lab:
+              </span>
+              <button
+                type="button"
+                className={`sp-zoom-btn ${labViewMode === "trend" ? "active" : ""}`}
+                onClick={() => setLabViewMode("trend")}
+                title="Compact Trend Matrix (Dates across columns)"
+              >
+                Trend Matrix
+              </button>
+              <button
+                type="button"
+                className={`sp-zoom-btn ${labViewMode === "detailed" ? "active" : ""}`}
+                onClick={() => setLabViewMode("detailed")}
+                title="Detailed per-date tables (includes Specimen & Method)"
+              >
+                Detailed
+              </button>
+            </>
+          )}
         </div>
 
         <div className="sp-pages">

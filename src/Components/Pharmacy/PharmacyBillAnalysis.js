@@ -2549,7 +2549,7 @@ export default function PharmacyBillAnalysis() {
                     <div className="field-item">
                       <div className="label">Shift / Doctor</div>
                       <div className="value">
-                        Shift: {selectedBill.travel?.bill_info?.shift_no || selectedBill.shift_no || selectedBill.shiftno || "—"} | Dr: {selectedBill.travel?.bill_info?.doctor_id || selectedBill.doctor_id || "—"}
+                        Shift: {selectedBill.travel?.bill_info?.shift_no || selectedBill.shift_no || selectedBill.shiftno || "—"} | Dr: {selectedBill.travel?.bill_info?.doctor_name || selectedBill.doctor_name || selectedBill.travel?.bill_info?.doctor_id || selectedBill.doctor_id || "—"}
                       </div>
                     </div>
                     <div className="field-item">
@@ -2631,7 +2631,7 @@ export default function PharmacyBillAnalysis() {
                         </div>
                         <div className="field-item">
                           <div className="label">Admitting Doctor</div>
-                          <div className="value">{selectedBill.travel?.admission?.admittingDoctor || "—"}</div>
+                          <div className="value">{selectedBill.travel?.admission?.admittingDoctorName || selectedBill.travel?.admission?.admittingDoctor || "—"}</div>
                         </div>
                         <div className="field-item">
                           <div className="label">Payer Category / Insurance</div>

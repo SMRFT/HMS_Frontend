@@ -4,9 +4,10 @@ import * as XLSX from 'xlsx';
 import { 
     Package, Search, RefreshCw, Printer, Download, 
     ArrowUpDown, ChevronLeft, ChevronRight, AlertCircle,
-    Layers, DollarSign, Box, Store, ChevronDown, ChevronUp
+    Layers, DollarSign, Box, Store, ChevronDown, ChevronUp, History
 } from 'lucide-react';
 import apiRequest from '../../Auth/apiRequest';
+import PurchaseHistoryModal from '../InventoryMaster/PurchaseHistoryModal';
 import {
     PageWrapper,
     Container,
@@ -47,6 +48,7 @@ const OutletWiseStockReport = () => {
     const [loading, setLoading] = useState(false);
     const [itemsList, setItemsList] = useState([]);
     const [expandedRows, setExpandedRows] = useState({});
+    const [historyItem, setHistoryItem] = useState(null);
     const [summary, setSummary] = useState({
         total_items: 0,
         total_stock_units: 0,
@@ -346,26 +348,30 @@ const OutletWiseStockReport = () => {
         <thead>
             <tr>
                 <th style="width: 45px;" class="text-center">SL NO</th>
-                <th class="text-left" style="min-width: 220px;">ITEMNAME</th>
-                <th style="width: 75px;" class="text-right">STOCK</th>
-                <th style="width: 80px;" class="text-right">MRP</th>
-                <th style="width: 105px;" class="text-right">SALES VALUE</th>
-                <th style="width: 110px;" class="text-right">MRP</th>
+                <th class="text-left" style="min-width: 180px;">ITEMNAME</th>
+                <th style="width: 65px;" class="text-right">STOCK</th>
+                <th style="width: 75px;" class="text-right">MRP</th>
+                <th style="width: 95px;" class="text-right">SALES VALUE</th>
+                <th style="width: 105px;" class="text-right">PURCHASE VALUE</th>
             </tr>
         </thead>
         <tbody>
             ${filteredItems.map((item, idx) => `
                 <tr>
                     <td class="text-center">${idx + 1}</td>
-                    <td class="text-left" style="font-weight: 600;">${item.item_name}</td>
+                    <td class="text-left" style="font-weight: 600; white-space: normal;">${item.item_name}</td>
                     <td class="text-right" style="font-weight: 700;">${item.stock}</td>
                     <td class="text-right">${fmt(item.mrp)}</td>
+                    <td class="text-right">${fmt(item.sales_value)}</td>
+                    <td class="text-right">${fmt(item.purchase_value)}</td>
                 </tr>
             `).join('')}
             <tr class="total-row">
                 <td colspan="2" class="text-left" style="padding-left: 10px;">TOTAL SUMMARY (${filteredItems.length} ITEMS)</td>
-                <td class="text-right">${filteredItems.reduce((acc, curr) => acc + curr.stock, 0)}</td>
+                <td class="text-right">${filteredItems.reduce((acc, curr) => acc + (Number(curr.stock) || 0), 0)}</td>
                 <td class="text-right">-</td>
+                <td class="text-right">${fmt(filteredItems.reduce((acc, curr) => acc + (Number(curr.sales_value) || 0), 0))}</td>
+                <td class="text-right">${fmt(filteredItems.reduce((acc, curr) => acc + (Number(curr.purchase_value) || 0), 0))}</td>
             </tr>
         </tbody>
     </table>
@@ -692,6 +698,25 @@ const OutletWiseStockReport = () => {
                         </div>
                     </div>
 
+                    <div style={{
+                        background: '#ffffff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                        padding: '14px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '14px',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
+                    }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#f0fdfa', color: '#0f766e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <DollarSign size={20} />
+                        </div>
+                        <div>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: '700', textTransform: 'uppercase' }}>Total Purchase Cost</div>
+                            <div style={{ fontSize: '20px', fontWeight: '800', color: '#0f766e' }}>₹ {fmt(filteredItems.reduce((acc, curr) => acc + (Number(curr.purchase_value) || 0), 0))}</div>
+                        </div>
+                    </div>
+
                 </div>
 
                 {/* Filters & Controls */}
@@ -805,7 +830,7 @@ const OutletWiseStockReport = () => {
                                         MRP <ArrowUpDown size={12} color="#94a3b8" />
                                     </div>
                                 </Th>
-                                <Th style={{ width: '40px', textAlign: 'center' }}></Th>
+                                <Th style={{ width: '80px', textAlign: 'center', fontSize: '11px' }}>ACTION</Th>
                             </Tr>
                         </thead>
                         <tbody>
@@ -859,15 +884,34 @@ const OutletWiseStockReport = () => {
                                                     {fmt(item.mrp)}
                                                 </Td>
                                                 <Td style={{ textAlign: 'center' }}>
-                                                    {batchList.length > 0 && (
-                                                        <button 
-                                                            onClick={() => toggleRow(item.item_id)}
-                                                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
-                                                            title={isExpanded ? "Collapse batches" : "View batch details"}
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                        <button
+                                                            onClick={() => setHistoryItem(item)}
+                                                            style={{
+                                                                background: '#f0fdfa',
+                                                                border: '1px solid #99f6e4',
+                                                                borderRadius: '5px',
+                                                                cursor: 'pointer',
+                                                                color: '#0f766e',
+                                                                padding: '4px 6px',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                            }}
+                                                            title="View Purchase History (P.Cost)"
                                                         >
-                                                            {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                                            <History size={14} />
                                                         </button>
-                                                    )}
+                                                        {batchList.length > 0 && (
+                                                            <button 
+                                                                onClick={() => toggleRow(item.item_id)}
+                                                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
+                                                                title={isExpanded ? "Collapse batches" : "View batch details"}
+                                                            >
+                                                                {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </Td>
                                             </Tr>
 
@@ -887,6 +931,7 @@ const OutletWiseStockReport = () => {
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>Stock Qty</th>
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>MRP (₹)</th>
                                                                         <th style={{ padding: '6px 10px', textAlign: 'right' }}>Selling Price (₹)</th>
+                                                                        <th style={{ padding: '6px 10px', textAlign: 'right', color: '#0f766e' }}>Purchase Cost (₹)</th>
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
@@ -897,6 +942,7 @@ const OutletWiseStockReport = () => {
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: '700' }}>{b.stock}</td>
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right' }}>{fmt(b.mrp)}</td>
                                                                             <td style={{ padding: '5px 10px', textAlign: 'right' }}>{fmt(b.selling_price)}</td>
+                                                                            <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: '700', color: '#0f766e' }}>{fmt(b.purchase_cost)}</td>
                                                                         </tr>
                                                                     ))}
                                                                 </tbody>
@@ -960,6 +1006,18 @@ const OutletWiseStockReport = () => {
                         </div>
                     </div>
                 </TableWrapper>
+
+                <PurchaseHistoryModal
+                    item={historyItem}
+                    baseUrl={getBaseUrl}
+                    endpoint="outlet-stock-purchase-history/"
+                    inStockBatches={
+                        historyItem?.batches
+                            ?.filter(b => stockFilter === 'zero_stock' ? true : Number(b.stock) > 0)
+                            ?.map(b => b.batch_number) || []
+                    }
+                    onClose={() => setHistoryItem(null)}
+                />
 
             </Container>
         </PageWrapper>
