@@ -36,7 +36,7 @@ const shiftLocalDate = (baseDate, { days = 0, months = 0 } = {}) => {
   return getLocalDateStr(d);
 };
 
-const formatDisplayDateTime = (dtStr) => {
+const formatDisplayDateTime = (dtStr, includeYear = false) => {
   if (!dtStr) return "N/A";
   const normalized = String(dtStr).replace(" ", "T");
   const parsed = new Date(normalized);
@@ -44,6 +44,7 @@ const formatDisplayDateTime = (dtStr) => {
   return parsed.toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
+    ...(includeYear ? { year: "numeric" } : {}),
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
@@ -302,14 +303,18 @@ const FilterControlBar = styled.div`
 
     .date-box {
       flex: 1 1 140px;
+      min-width: 0;
       input {
         width: 100% !important;
+        min-width: 0 !important;
       }
     }
 
     .filter-btn {
-      flex: 1 1 auto;
-      height: 36px !important;
+      flex: 1 1 105px;
+      height: 34px !important;
+      padding: 0 10px !important;
+      font-size: 0.76rem !important;
     }
   }
 `;
@@ -324,7 +329,7 @@ const ResponsiveTableWrapper = styled(TableWrapper)`
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 
   table {
-    min-width: 780px;
+    min-width: 820px;
     border-collapse: separate;
     border-spacing: 0;
   }
@@ -348,15 +353,100 @@ const ResponsiveTableWrapper = styled(TableWrapper)`
     padding: 10px 12px;
     vertical-align: middle;
     border-bottom: 1px solid #f1f5f9;
+    background: #ffffff;
   }
 
   tbody tr {
     transition: background-color 0.15s ease;
-    &:hover {
+    &:hover td {
       background: #f0fdfa;
     }
     &:last-child td {
       border-bottom: none;
+    }
+  }
+
+  th.sticky-patient,
+  td.sticky-patient {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: #ffffff;
+    box-shadow: 4px 0 8px -4px rgba(15, 23, 42, 0.14);
+    border-right: 1px solid #e2e8f0;
+  }
+
+  thead th.sticky-patient {
+    background: #f1f5f9;
+    z-index: 9;
+  }
+
+  th.sticky-action,
+  td.sticky-action {
+    position: sticky;
+    right: 0;
+    z-index: 4;
+    background: #ffffff;
+    box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.14);
+    border-left: 1px solid #e2e8f0;
+  }
+
+  thead th.sticky-action {
+    background: #f1f5f9;
+    z-index: 9;
+  }
+
+  tbody tr:hover td.sticky-patient,
+  tbody tr:hover td.sticky-action {
+    background: #f0fdfa;
+  }
+
+  .action-btn-group {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    flex-wrap: nowrap;
+  }
+
+  @media (max-width: 768px) {
+    max-height: 62vh !important;
+
+    thead th {
+      padding: 8px 8px;
+      font-size: 0.7rem;
+    }
+
+    tbody td {
+      padding: 8px 8px;
+      font-size: 0.76rem;
+    }
+
+    th.sticky-patient,
+    td.sticky-patient {
+      min-width: 118px !important;
+      max-width: 135px !important;
+      white-space: normal !important;
+      word-break: break-word;
+    }
+
+    th.sticky-action,
+    td.sticky-action {
+      min-width: 96px !important;
+      width: 96px !important;
+      padding: 6px 6px !important;
+    }
+
+    .action-btn-group {
+      flex-direction: column;
+      gap: 4px;
+      align-items: stretch;
+
+      button {
+        width: 100%;
+        height: 26px !important;
+        padding: 0 6px !important;
+        font-size: 0.69rem !important;
+      }
     }
   }
 `;
@@ -513,6 +603,10 @@ const QuickFilterGroup = styled.div`
   border: 1px solid #e2e8f0;
   gap: 3px;
   flex-wrap: wrap;
+
+  @media (max-width: 768px) {
+    width: 100%;
+  }
 `;
 
 const QuickFilterPill = styled.button`
@@ -532,6 +626,13 @@ const QuickFilterPill = styled.button`
   &:hover {
     color: #0f766e;
     background: ${(props) => (props.$active ? "#ffffff" : "rgba(255, 255, 255, 0.6)")};
+  }
+
+  @media (max-width: 600px) {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 6px 8px;
+    font-size: 0.73rem;
   }
 `;
 
@@ -652,9 +753,32 @@ const ModalCard = styled.div`
   border-radius: 12px;
   width: 92%;
   max-width: 650px;
+  max-height: 90vh;
+  overflow-y: auto;
   padding: 22px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22);
   border: 1px solid #cbd5e1;
+
+  @media (max-width: 600px) {
+    width: 96% !important;
+    padding: 14px !important;
+    border-radius: 10px;
+  }
+`;
+
+const ResponsiveActionFooter = styled(ButtonContainer)`
+  margin-top: 22px;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  @media (max-width: 600px) {
+    justify-content: stretch;
+    button {
+      flex: 1 1 130px;
+      width: 100%;
+    }
+  }
 `;
 
 const ModalHeader = styled.div`
@@ -875,6 +999,7 @@ const Vaccination = () => {
   }, [HMSURL]);
 
   const [whatsappSentCount, setWhatsappSentCount] = useState(0);
+  const [whatsappHistoryPatient, setWhatsappHistoryPatient] = useState(null);
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [reminderTargetDate, setReminderTargetDate] = useState(todayStr);
   const [previewReminders, setPreviewReminders] = useState([]);
@@ -1047,6 +1172,8 @@ const Vaccination = () => {
       "Mobile Phone",
       "Mother's UHID",
       "Pending Vaccine(s)",
+      "WhatsApp Sent Count",
+      "Last WhatsApp Sent",
     ];
 
     const rows = filteredPendingList.map((item, index) => {
@@ -1063,6 +1190,8 @@ const Vaccination = () => {
         `"${item.mobilePhone || ""}"`,
         `"${item.mother_uhid || ""}"`,
         `"${vaccinesStr}"`,
+        item.whatsapp_sent_count || 0,
+        `"${item.last_whatsapp_sent_at ? formatDisplayDateTime(item.last_whatsapp_sent_at, true) : "Not sent"}"`,
       ];
     });
 
@@ -1258,6 +1387,7 @@ const Vaccination = () => {
                 <th>Mobile Phone</th>
                 <th>Mother's UHID</th>
                 <th>Pending Vaccine(s)</th>
+                <th>WhatsApp Count & Last Sent</th>
               </tr>
             </thead>
             <tbody>
@@ -1281,6 +1411,10 @@ const Vaccination = () => {
                 .join(" ")
               : ""
             }
+                  </td>
+                  <td>
+                    <strong>${item.whatsapp_sent_count || 0} Sent</strong>
+                    ${item.last_whatsapp_sent_at ? `<br/><small>${formatDisplayDateTime(item.last_whatsapp_sent_at, true)}</small>` : ""}
                   </td>
                 </tr>
               `
@@ -1339,18 +1473,27 @@ const Vaccination = () => {
   const handleConfirmSendReminders = async () => {
     setSendingReminders(true);
     try {
+      const employeeId = localStorage.getItem("employeeId") || "";
       const res = await apiRequest(`${HMSURL}send-vaccination-reminders/`, "POST", {
         date: reminderTargetDate || getLocalDateStr(),
+        ...(employeeId ? { employee_id: employeeId } : {}),
       });
       if (res.success && res.data) {
         const d = res.data.data || res.data;
         const sent = d.reminders_sent ?? 0;
         const skipped = d.reminders_skipped ?? 0;
         const failed = d.failed_sends ?? 0;
-        toast.success(
-          `Reminders Processed! Sent: ${sent}, Skipped: ${skipped}, Failed: ${failed}`,
-          { position: "top-right", autoClose: 5000 }
-        );
+        if (sent === 0 && skipped > 0 && failed === 0) {
+          toast.info(
+            `Already sent! All ${skipped} reminder(s) for ${reminderTargetDate || getLocalDateStr()} were skipped to avoid duplication.`,
+            { position: "top-right", autoClose: 5000 }
+          );
+        } else {
+          toast.success(
+            `Reminders Processed! Sent: ${sent}, Skipped: ${skipped}, Failed: ${failed}`,
+            { position: "top-right", autoClose: 5000 }
+          );
+        }
         setShowReminderModal(false);
         fetchPendingPatients();
       } else {
@@ -1376,22 +1519,27 @@ const Vaccination = () => {
 
     setSendingReminders(true);
     try {
+      const employeeId = localStorage.getItem("employeeId") || "";
       const res = await apiRequest(`${HMSURL}send-vaccination-reminders/`, "POST", {
         date: matchingPendingDate,
         uhid: targetUhid,
+        ...(employeeId ? { employee_id: employeeId } : {}),
       });
       if (res.success && res.data) {
         const d = res.data.data || res.data;
         const sent = d.reminders_sent ?? 0;
         const skipped = d.reminders_skipped ?? 0;
         const detail = d.details?.[0];
-        const isSuccess = sent > 0 || detail?.status === "Success" || detail?.result?.success === true;
         const isSkipped = skipped > 0 || detail?.status === "Skipped" || detail?.result?.skipped === true;
+        const isSuccess = !isSkipped && (sent > 0 || detail?.status === "Success" || detail?.result?.success === true);
 
-        if (isSuccess) {
+        if (isSkipped) {
+          toast.info(
+            `Reminder already sent to ${patientName || targetUhid} for ${matchingPendingDate} — duplicate skipped.`,
+            { autoClose: 4500 }
+          );
+        } else if (isSuccess) {
           toast.success(`WhatsApp reminder sent successfully to ${patientName || targetUhid}!`, { autoClose: 4000 });
-        } else if (isSkipped) {
-          toast.info(`Reminder already sent today to ${patientName || targetUhid}.`, { autoClose: 4000 });
         } else {
           const errMsg = detail?.result?.error || detail?.result?.response?.error || "Please check phone number.";
           toast.warn(`Failed to send reminder to ${patientName || targetUhid}. ${errMsg}`, { autoClose: 5000 });
@@ -1919,13 +2067,13 @@ const Vaccination = () => {
                   <Tr>
                     <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
                     <Th style={{ width: "125px" }}>UHID</Th>
-                    <Th style={{ minWidth: "175px" }}>Patient Name</Th>
+                    <Th className="sticky-patient" style={{ minWidth: "175px" }}>Patient Name</Th>
                     <Th style={{ width: "110px" }}>Gender / Age</Th>
                     <Th style={{ width: "115px" }}>Mobile Phone</Th>
                     <Th style={{ width: "115px" }}>Mother's UHID</Th>
                     <Th style={{ minWidth: "230px" }}>Vaccination(s) Entered</Th>
                     <Th style={{ width: "145px" }}>Entered At</Th>
-                    <Th style={{ width: "120px", textAlign: "center" }}>Action</Th>
+                    <Th className="sticky-action" style={{ width: "125px", textAlign: "center" }}>Action</Th>
                   </Tr>
                 </thead>
                 <tbody>
@@ -1944,7 +2092,7 @@ const Vaccination = () => {
                         <Td style={{ fontWeight: "700", color: colors.primary, whiteSpace: "nowrap" }}>
                           {item.uhid}
                         </Td>
-                        <Td style={{ fontWeight: "600", color: "#1e293b" }}>
+                        <Td className="sticky-patient" style={{ fontWeight: "600", color: "#1e293b" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                             <span>{item.patient_name || item.uhid}</span>
                             {item.is_new_record && (
@@ -2004,26 +2152,27 @@ const Vaccination = () => {
                             </div>
                           )}
                         </Td>
-                        <Td style={{ textAlign: "center" }}>
-                          <Button
-                            type="button"
-                            onClick={() => {
-                              setSearchUhid(item.uhid);
-                              handleSearchByUhid(item.uhid, true);
-                            }}
-                            style={{
-                              background: colors.primary,
-                              height: "30px",
-                              padding: "0 12px",
-                              fontSize: "0.75rem",
-                              fontWeight: "600",
-                              borderRadius: "6px",
-                              whiteSpace: "nowrap",
-                              margin: "0 auto",
-                            }}
-                          >
-                            Load Record
-                          </Button>
+                        <Td className="sticky-action" style={{ textAlign: "center" }}>
+                          <div className="action-btn-group">
+                            <Button
+                              type="button"
+                              onClick={() => {
+                                setSearchUhid(item.uhid);
+                                handleSearchByUhid(item.uhid, true);
+                              }}
+                              style={{
+                                background: colors.primary,
+                                height: "30px",
+                                padding: "0 12px",
+                                fontSize: "0.75rem",
+                                fontWeight: "600",
+                                borderRadius: "6px",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              Load Record
+                            </Button>
+                          </div>
                         </Td>
                       </Tr>
                     ))
@@ -2229,13 +2378,13 @@ const Vaccination = () => {
                   <Tr>
                     <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
                     <Th style={{ width: "125px" }}>UHID</Th>
-                    <Th style={{ minWidth: "165px" }}>Patient Name</Th>
+                    <Th className="sticky-patient" style={{ minWidth: "165px" }}>Patient Name</Th>
                     <Th style={{ width: "105px" }}>Gender / Age</Th>
                     <Th style={{ width: "110px" }}>Mobile Phone</Th>
                     <Th style={{ width: "110px" }}>Mother's UHID</Th>
                     <Th style={{ minWidth: "220px" }}>Pending Vaccine(s)</Th>
-                    <Th style={{ width: "115px", textAlign: "center" }}>WhatsApp Count</Th>
-                    <Th style={{ width: "215px", textAlign: "center" }}>Action</Th>
+                    <Th style={{ minWidth: "170px", textAlign: "center" }}>WhatsApp Count</Th>
+                    <Th className="sticky-action" style={{ width: "215px", textAlign: "center" }}>Action</Th>
                   </Tr>
                 </thead>
                 <tbody>
@@ -2256,7 +2405,7 @@ const Vaccination = () => {
                           <Td style={{ fontWeight: "700", color: colors.primary, whiteSpace: "nowrap" }}>
                             {item.uhid}
                           </Td>
-                          <Td style={{ fontWeight: "600", color: "#1e293b" }}>
+                          <Td className="sticky-patient" style={{ fontWeight: "600", color: "#1e293b" }}>
                             {item.patient_name || item.uhid}
                           </Td>
                           <Td style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}>
@@ -2306,25 +2455,64 @@ const Vaccination = () => {
                             </div>
                           </Td>
                           <Td style={{ textAlign: "center" }}>
-                            <span
-                              style={{
-                                background: "#ecfdf5",
-                                color: "#047857",
-                                fontSize: "0.74rem",
-                                fontWeight: "700",
-                                padding: "3px 8px",
-                                borderRadius: "10px",
-                                border: "1px solid #a7f3d0",
-                                display: "inline-block",
-                                whiteSpace: "nowrap",
-                              }}
-                              title="Total WhatsApp Reminders Sent Successfully to this Patient"
-                            >
-                              📲 {item.whatsapp_sent_count || 0} Sent
-                            </span>
+                            {(() => {
+                              const totalSent = item.whatsapp_sent_count || 0;
+                              const lastSent = item.last_whatsapp_sent_at;
+                              return (
+                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => totalSent > 0 && setWhatsappHistoryPatient(item)}
+                                    style={{
+                                      background: totalSent > 0 ? "#ecfdf5" : "#f1f5f9",
+                                      color: totalSent > 0 ? "#047857" : "#64748b",
+                                      fontSize: "0.74rem",
+                                      fontWeight: "700",
+                                      padding: "3px 10px",
+                                      borderRadius: "10px",
+                                      border: totalSent > 0 ? "1px solid #a7f3d0" : "1px solid #cbd5e1",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "5px",
+                                      whiteSpace: "nowrap",
+                                      cursor: totalSent > 0 ? "pointer" : "default",
+                                    }}
+                                    title={
+                                      totalSent > 0
+                                        ? "Click to view all WhatsApp sent dates & times"
+                                        : "No WhatsApp reminders sent yet"
+                                    }
+                                  >
+                                    <span>📲 {totalSent} Sent</span>
+                                    {totalSent > 1 && (
+                                      <span style={{ fontSize: "0.66rem", opacity: 0.85 }}>
+                                        (History)
+                                      </span>
+                                    )}
+                                  </button>
+                                  {lastSent ? (
+                                    <span
+                                      style={{
+                                        fontSize: "0.71rem",
+                                        color: "#475569",
+                                        fontWeight: "600",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                      title={`Last sent at: ${lastSent}`}
+                                    >
+                                      🕒 {formatDisplayDateTime(lastSent, true)}
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontSize: "0.7rem", color: "#94a3b8" }}>
+                                      Not sent yet
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </Td>
-                          <Td style={{ textAlign: "center" }}>
-                            <div style={{ display: "flex", gap: "6px", justifyContent: "center", flexWrap: "nowrap" }}>
+                          <Td className="sticky-action" style={{ textAlign: "center" }}>
+                            <div className="action-btn-group">
                               <Button
                                 type="button"
                                 onClick={() => {
@@ -2414,7 +2602,7 @@ const Vaccination = () => {
               </span>
             </div>
 
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <Button
                 type="button"
                 onClick={() => setShowPatientDetailModal(true)}
@@ -2516,7 +2704,7 @@ const Vaccination = () => {
           </StatusBanner>
 
           <FormRow style={{ marginBottom: "16px" }}>
-            <InputWrapper style={{ width: "200px", flex: "none" }}>
+            <InputWrapper style={{ width: "min(220px, 100%)", flex: "none" }}>
               <Label>Record Entry Date</Label>
               <Input
                 type="date"
@@ -2660,16 +2848,16 @@ const Vaccination = () => {
             </h3>
           </div>
 
-          <ResponsiveTableWrapper style={{ maxHeight: "400px", overflowY: "auto" }}>
+          <ResponsiveTableWrapper style={{ maxHeight: "420px", overflowY: "auto" }}>
             <Table>
               <thead>
                 <Tr>
                   <Th style={{ width: "50px", textAlign: "center" }}>#</Th>
-                  <Th style={{ minWidth: "220px" }}>Vaccination Name</Th>
+                  <Th className="sticky-patient" style={{ minWidth: "200px" }}>Vaccination Name</Th>
                   <Th style={{ width: "160px" }}>Vaccination Date</Th>
                   <Th style={{ width: "150px", textAlign: "center" }}>Is Vaccination Given?</Th>
                   <Th style={{ width: "140px", textAlign: "center" }}>Status</Th>
-                  <Th style={{ width: "90px", textAlign: "center" }}>Action</Th>
+                  <Th className="sticky-action" style={{ width: "95px", textAlign: "center" }}>Action</Th>
                 </Tr>
               </thead>
               <tbody>
@@ -2681,13 +2869,13 @@ const Vaccination = () => {
                         <Td style={{ textAlign: "center", fontWeight: "700", color: "#64748b" }}>
                           {index + 1}
                         </Td>
-                        <Td>
+                        <Td className="sticky-patient">
                           <Select
                             value={item.vaccination_id}
                             onChange={(e) =>
                               handleItemChange(index, "vaccination_id", e.target.value)
                             }
-                            style={{ fontSize: "0.85rem", padding: "5px 8px" }}
+                            style={{ fontSize: "0.85rem", padding: "5px 8px", width: "100%" }}
                           >
                             {vaccineMasters.map((v) => (
                               <option key={v.vaccination_id} value={v.vaccination_id}>
@@ -2725,7 +2913,7 @@ const Vaccination = () => {
                             </StatusChip>
                           )}
                         </Td>
-                        <Td style={{ textAlign: "center" }}>
+                        <Td className="sticky-action" style={{ textAlign: "center" }}>
                           <Button
                             type="button"
                             onClick={() => handleRemoveRow(index)}
@@ -2739,6 +2927,7 @@ const Vaccination = () => {
                               borderRadius: "4px",
                               opacity: isVaccinated ? 0.6 : 1,
                               border: isVaccinated ? "1px solid #cbd5e1" : "none",
+                              margin: "0 auto",
                             }}
                           >
                             Remove
@@ -2758,7 +2947,7 @@ const Vaccination = () => {
             </Table>
           </ResponsiveTableWrapper>
 
-          <ButtonContainer style={{ marginTop: "22px", justifyContent: "flex-end", gap: "12px" }}>
+          <ResponsiveActionFooter>
             <Button
               type="button"
               onClick={handleReset}
@@ -2790,7 +2979,7 @@ const Vaccination = () => {
             >
               {saving ? "Saving Record..." : "Save Vaccination Details"}
             </Button>
-          </ButtonContainer>
+          </ResponsiveActionFooter>
         </ContentCard>
       )}
 
@@ -2804,7 +2993,7 @@ const Vaccination = () => {
             </ModalHeader>
 
             {/* Add New Master Form */}
-            <div style={{ display: "flex", gap: "10px", marginBottom: "16px" }}>
+            <div style={{ display: "flex", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
               <Input
                 type="text"
                 placeholder="Enter new vaccine name (e.g. Pneumococcal Booster)"
@@ -3028,7 +3217,7 @@ const Vaccination = () => {
                                     border: "1px solid #fde68a",
                                   }}
                                 >
-                                  ✔ Already Sent Today
+                                  ✔ Already Sent
                                 </span>
                               ) : (
                                 <span
@@ -3079,7 +3268,11 @@ const Vaccination = () => {
                 <Button
                   type="button"
                   onClick={handleConfirmSendReminders}
-                  disabled={sendingReminders || previewReminders.length === 0}
+                  disabled={
+                    sendingReminders ||
+                    previewReminders.length === 0 ||
+                    previewReminders.every((p) => p.already_sent)
+                  }
                   style={{
                     background: "#128c7e",
                     color: "#ffffff",
@@ -3258,6 +3451,153 @@ const Vaccination = () => {
                   Close
                 </Button>
               </div>
+            </div>
+          </ModalCard>
+        </ModalOverlay>
+      )}
+
+      {/* ── WhatsApp Sent History Modal ── */}
+      {whatsappHistoryPatient && (
+        <ModalOverlay onClick={() => setWhatsappHistoryPatient(null)}>
+          <ModalCard
+            style={{ maxWidth: "700px", width: "94%", maxHeight: "88vh", overflowY: "auto" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ModalHeader>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <h3 style={{ margin: 0, color: colors.primary, fontSize: "1.06rem", fontWeight: 700 }}>
+                  📲 WhatsApp Reminder History
+                </h3>
+                <span
+                  style={{
+                    background: "#ecfdf5",
+                    color: "#047857",
+                    fontSize: "0.76rem",
+                    fontWeight: 700,
+                    padding: "3px 10px",
+                    borderRadius: "999px",
+                    border: "1px solid #a7f3d0",
+                  }}
+                >
+                  {whatsappHistoryPatient.whatsapp_sent_count || 0} Total Sent
+                </span>
+              </div>
+              <CloseBtn type="button" onClick={() => setWhatsappHistoryPatient(null)}>
+                ✕
+              </CloseBtn>
+            </ModalHeader>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "8px",
+                background: "#f8fafc",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                padding: "10px 14px",
+                marginBottom: "14px",
+                fontSize: "0.84rem",
+              }}
+            >
+              <div>
+                <strong>Patient:</strong> {whatsappHistoryPatient.patient_name || whatsappHistoryPatient.uhid}{" "}
+                <span style={{ color: colors.primary, fontWeight: 700 }}>
+                  ({whatsappHistoryPatient.uhid})
+                </span>
+              </div>
+              <div>
+                <strong>Mobile:</strong> {whatsappHistoryPatient.mobilePhone || "N/A"}
+              </div>
+            </div>
+
+            <ResponsiveTableWrapper style={{ maxHeight: "360px" }}>
+              <Table style={{ minWidth: "600px" }}>
+                <thead>
+                  <Tr>
+                    <Th style={{ width: "45px", textAlign: "center" }}>#</Th>
+                    <Th style={{ width: "185px" }}>Sent Date & Time</Th>
+                    <Th style={{ width: "120px" }}>Recipient</Th>
+                    <Th style={{ width: "110px" }}>Sent By</Th>
+                    <Th style={{ minWidth: "180px" }}>Details</Th>
+                  </Tr>
+                </thead>
+                <tbody>
+                  {(whatsappHistoryPatient.whatsapp_history || []).length > 0 ? (
+                    whatsappHistoryPatient.whatsapp_history.map((log, idx) => {
+                      const isTodayLog = (log.sent_at || "").startsWith(getLocalDateStr());
+                      const cleanDetail = (log.details || "").split("Botify Response:")[0].trim();
+                      const sentBy = log.created_by || "system";
+                      return (
+                        <Tr key={`${log.sent_at}-${idx}`}>
+                          <Td style={{ textAlign: "center", fontWeight: "700", color: "#64748b" }}>
+                            {idx + 1}
+                          </Td>
+                          <Td style={{ fontWeight: "600", color: "#0f172a", whiteSpace: "nowrap" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                              <span>{formatDisplayDateTime(log.sent_at, true)}</span>
+                              {isTodayLog && (
+                                <span
+                                  style={{
+                                    background: "#ecfeff",
+                                    color: "#0e7490",
+                                    border: "1px solid #a5f3fc",
+                                    fontSize: "0.66rem",
+                                    fontWeight: 700,
+                                    padding: "1px 6px",
+                                    borderRadius: "999px",
+                                  }}
+                                >
+                                  Today
+                                </span>
+                              )}
+                            </div>
+                          </Td>
+                          <Td style={{ fontSize: "0.82rem", color: "#334155", whiteSpace: "nowrap" }}>
+                            {log.recipient || "N/A"}
+                          </Td>
+                          <Td style={{ whiteSpace: "nowrap" }}>
+                            <span
+                              style={{
+                                background: sentBy === "system" ? "#f1f5f9" : "#ccfbf1",
+                                color: sentBy === "system" ? "#475569" : "#0f766e",
+                                border: sentBy === "system" ? "1px solid #cbd5e1" : "1px solid #99f6e4",
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                              }}
+                            >
+                              {sentBy === "system" ? "🤖 Auto (system)" : `👤 ${sentBy}`}
+                            </span>
+                          </Td>
+                          <Td style={{ fontSize: "0.78rem", color: "#475569" }}>
+                            {cleanDetail || log.template_name || "WhatsApp reminder sent"}
+                          </Td>
+                        </Tr>
+                      );
+                    })
+                  ) : (
+                    <Tr>
+                      <Td colSpan={5} style={{ textAlign: "center", color: "#94a3b8", padding: "24px" }}>
+                        No WhatsApp history found.
+                      </Td>
+                    </Tr>
+                  )}
+                </tbody>
+              </Table>
+            </ResponsiveTableWrapper>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "14px" }}>
+              <Button
+                type="button"
+                onClick={() => setWhatsappHistoryPatient(null)}
+                style={{ background: "#64748b", height: "34px", padding: "0 18px", fontSize: "0.82rem" }}
+              >
+                Close
+              </Button>
             </div>
           </ModalCard>
         </ModalOverlay>
